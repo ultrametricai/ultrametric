@@ -570,6 +570,24 @@ describe('invariants', () => {
     ).toThrow(/vested outstanding/)
   })
 
+  it('counts an assessment dated on the vest date, freezes cancelled units, and leaves future grants out of unrecognized cost', () => {
+    const onTheDay = simple({ performance: [{ asOf: '2025-01-01', probable: false }, { asOf: '2027-01-01', probable: true }] })
+    const r = stockCompensationReport({ ...base, grants: [onTheDay], report: years('2025-01-01', '2027-12-31') })
+    expect(r.optionRollForwards[0].outstandingEnding.units).toBe(100)
+    expect(r.totalExpense).toBe(100)
+    const cancelled = simple({ performance: [{ asOf: '2025-01-01', probable: true }, { asOf: '2026-06-01', probable: false }] })
+    const c = stockCompensationReport({
+      ...base,
+      grants: [cancelled],
+      events: [{ type: 'cancel', grantId: 's', date: '2026-01-01' }],
+      report: years('2025-01-01', '2027-12-31'),
+    })
+    expect(c.totalExpense).toBe(100)
+    const future = stockCompensationReport({ ...base, grants: [grant, simple({ grantDate: '2027-01-01', tranches: [{ vestDate: '2028-01-01', quantity: 100 }] })], report: years('2026-01-01', '2026-12-31') })
+    const alone = stockCompensationReport({ ...base, report: years('2026-01-01', '2026-12-31') })
+    expect(future.unrecognizedCost).toBe(alone.unrecognizedCost)
+  })
+
   it('rejects malformed forfeiture estimates and performance quantities', () => {
     const two = { tranches: [{ vestDate: '2026-01-01', quantity: 50 }, { vestDate: '2027-01-01', quantity: 50 }] }
     const run = (g: StockCompGrant) => stockCompensationReport({ policy: { attribution: 'graded', forfeitures: 'estimate' }, grants: [g], report: years('2025-01-01', '2025-12-31') })

@@ -810,10 +810,12 @@ function rebaseAll(l: Layer, at: number): void {
   l.award.push({ from: at, fromFrac: fracAt(l.award, at - 1, at - 1), end: at })
 }
 
-/** The performance outcome is fixed when service completes: later assessments do not
- * change units that have already vested or been forfeited. */
+/** The performance outcome is fixed on the vest date (an assessment dated that day counts),
+ * or on the cancellation date for cancelled units: later assessments do not change units
+ * that have already vested, been forfeited or been cancelled. */
 function outcomeFactor(m: GrantModel, p: Piece, k: number): number {
-  return performanceFactor(m, p, Math.min(k, vestDayAt(p, k) - 1))
+  const fixedOn = p.closed && p.closed.day <= k ? p.closed.day : vestDayAt(p, k)
+  return performanceFactor(m, p, Math.min(k, fixedOn))
 }
 /** Units that vested: the outcome at the vest date, allocated in whole units across the
  * pieces of one condition so their total equals the rounded outcome (largest remainder). */
@@ -1320,7 +1322,7 @@ export function stockCompensationReport(input: StockCompInput): StockCompReport 
   let weighted = 0
   for (const m of models) {
     const far = Math.max(m.awardEnd, ...m.pieces.flatMap((p) => p.layers.flatMap((l) => [...l.tranche, ...l.award].map((s) => s.end)))) + 1
-    if (m.liability) continue
+    if (m.liability || m.grantDay > to) continue
     if (policy.attribution === 'straight-line') {
       const u = grantCost(m, far, to, policy) - grantCost(m, to, to, policy)
       if (u > 0.005) {
