@@ -1,7 +1,7 @@
 // Merge-field engine for the open document templates (open-documents/templates/).
 //
-// Pure, dependency-free, and clean under noUncheckedIndexedAccess and exactOptionalPropertyTypes,
-// so a consumer can pin this file by content hash and render the same
+// Pure, dependency-free, clean under noUncheckedIndexedAccess and exactOptionalPropertyTypes, and
+// runnable with Node's type stripping, so a consumer can pin this file by content hash and render the same
 // bytes from the same template and values. The template body is a small Markdown subset
 // (headings, paragraphs, "- " lists, **bold**, "[[page-break]]") with merge tags:
 //
@@ -52,9 +52,11 @@ type EachNode = { kind: 'each'; list: string; alias: string; body: Node[] }
 type Node = { kind: 'text'; text: string } | { kind: 'field'; path: string } | IfNode | EachNode
 
 export class TemplateError extends Error {
-  constructor(readonly errors: string[]) {
+  readonly errors: string[]
+  constructor(errors: string[]) {
     super(errors.join('; '))
     this.name = 'TemplateError'
+    this.errors = errors
   }
 }
 

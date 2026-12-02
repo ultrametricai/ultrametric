@@ -1,3 +1,6 @@
+import fs from 'node:fs'
+import { stripTypeScriptTypes } from 'node:module'
+import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
   escapeTemplateText,
@@ -141,6 +144,11 @@ describe('document template engine', () => {
     expect(validateTemplateValues(fields, { companyName: 'a\nb' } as never)).toContain(
       'companyName: text must be one line without control characters',
     )
+  })
+
+  it('runs under Node type stripping, as the API loads it', () => {
+    const source = fs.readFileSync(path.join(process.cwd(), 'lib/documentTemplate.ts'), 'utf8')
+    expect(() => stripTypeScriptTypes(source, { mode: 'strip' })).not.toThrow()
   })
 
   it('throws every problem at render time', () => {
