@@ -72,8 +72,9 @@ export const Form3921OptionsSchema = z.object({
 export interface Form3921Options {
   /** Limit the output to exercises in this calendar year. */
   taxYear?: number
-  /** Other information returns the filer must file in the same filing year; with the
-   * Forms 3921 it decides the e-file requirement. Unknown leaves a short year as needs_review. */
+  /** Other information returns the filer must file in the filing year for `taxYear`
+   * (required with it); with the Forms 3921 it decides the e-file requirement. Unknown
+   * leaves a year under the threshold as needs_review. */
   otherInformationReturnCount?: number
 }
 
@@ -231,9 +232,14 @@ export function form3921Csv(rows: readonly Form3921Row[]): string {
  */
 export function form3921Returns(exercises: readonly IsoExerciseRecord[], options?: Form3921Options): Form3921Returns {
   form3921ReturnsEntry.validate(exercises, options)
+  const taxYear = options?.taxYear
+  if (taxYear !== undefined) form3921DueDates(taxYear)
   const other = options?.otherInformationReturnCount
   if (other !== undefined && (!Number.isInteger(other) || other < 0)) {
     throw new RangeError('otherInformationReturnCount must be a non-negative integer')
+  }
+  if (other !== undefined && taxYear === undefined) {
+    throw new RangeError('otherInformationReturnCount counts one filing year: pass taxYear with it')
   }
   const ids = new Set<string>()
   for (const e of exercises) {
@@ -242,7 +248,7 @@ export function form3921Returns(exercises: readonly IsoExerciseRecord[], options
   }
   const rows = exercises
     .map(form3921Row)
-    .filter((r) => options?.taxYear === undefined || r.taxYear === options.taxYear)
+    .filter((r) => taxYear === undefined || r.taxYear === taxYear)
     .sort(
       (a, b) =>
         a.box2DateOptionExercised.localeCompare(b.box2DateOptionExercised) || a.exerciseId.localeCompare(b.exerciseId),

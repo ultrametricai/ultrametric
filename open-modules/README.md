@@ -819,7 +819,7 @@ that are not ISO exercises are rejected.
 
 | Function | Inputs | Returns |
 | --- | --- | --- |
-| `form3921Returns` | exercises (`exerciseId`, `employeeRef`, `optionType`, `grantDate`, `exerciseDate`, `exercisePricePerShare`, `fmvPerShareOnExerciseDate`, `sharesTransferred`, optional `transferorIsIssuer`); optional `taxYear` and `otherInformationReturnCount` | rows grouped by calendar year of exercise, each year's due dates and e-file requirement, and one CSV |
+| `form3921Returns` | exercises (`exerciseId`, `employeeRef`, `optionType`, `grantDate`, `exerciseDate`, `exercisePricePerShare`, `fmvPerShareOnExerciseDate`, `sharesTransferred`, optional `transferorIsIssuer`); optional `taxYear`, and `otherInformationReturnCount` for that year | rows grouped by calendar year of exercise, each year's due dates and e-file requirement, and one CSV |
 | `form3921Row` | one exercise | Box 1 grant date, Box 2 exercise date, Box 3 exercise price per share, Box 4 FMV per share on the exercise date, Box 5 shares transferred, and `box6Required` |
 | `form3921DueDates` | calendar year of exercise | furnish-to-employee, paper-filing and e-filing dates |
 | `form3921Csv` | rows | CSV with a header row of the box columns |

@@ -143,8 +143,9 @@ describe('form3921Returns', () => {
 
   it('decides e-filing at 10 information returns, aggregated', () => {
     expect(form3921Returns(exercises).years[0]!.eFileRequired).toBe('needs_review')
-    expect(form3921Returns(exercises, { otherInformationReturnCount: 8 }).years[0]!.eFileRequired).toBe(true)
-    expect(form3921Returns(exercises, { otherInformationReturnCount: 7 }).years[0]!.eFileRequired).toBe(false)
+    expect(form3921Returns(exercises, { taxYear: 2025, otherInformationReturnCount: 8 }).years[0]!.eFileRequired).toBe(true)
+    expect(form3921Returns(exercises, { taxYear: 2025, otherInformationReturnCount: 7 }).years[0]!.eFileRequired).toBe(false)
+    expect(() => form3921Returns(exercises, { otherInformationReturnCount: 8 })).toThrow(/pass taxYear/)
     const ten = Array.from({ length: 10 }, (_, i) => ({ ...base, exerciseId: `t${i}` }))
     expect(form3921Returns(ten).years[0]!.eFileRequired).toBe(true)
   })
@@ -152,7 +153,8 @@ describe('form3921Returns', () => {
   it('rejects duplicate exercise ids and malformed input', () => {
     expect(() => form3921Returns([base, base])).toThrow(/duplicate/)
     expect(() => form3921Returns([{ ...base, sharesTransferred: '1' as unknown as number }])).toThrow(RangeError)
-    expect(() => form3921Returns([base], { otherInformationReturnCount: -1 })).toThrow(RangeError)
+    expect(() => form3921Returns([base], { taxYear: 2025, otherInformationReturnCount: -1 })).toThrow(RangeError)
+    expect(() => form3921Returns([base], { taxYear: 2025.5 })).toThrow(/taxYear/)
   })
 })
 
