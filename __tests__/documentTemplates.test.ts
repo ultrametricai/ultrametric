@@ -9,6 +9,7 @@ import {
   type TemplateRegistry,
 } from '@/lib/documentTemplates'
 import { renderTemplate } from '@/lib/documentTemplate'
+import { waterfallAnalysis } from '@/lib/openstartup/waterfall'
 
 // The fillable templates: every body parses, every merge field is declared and used, the
 // fictional example renders, licence and source are recorded, and citations resolve.
@@ -51,7 +52,9 @@ describe('document templates', () => {
         const out = renderTemplate(body, safe.fields, { ...safe.example, valuationBasis, variant })
         expect(out).toContain(TEMPLATE_NOTICE)
         expect(out.includes('Most favored nation')).toBe(variant === 'mfn')
-        expect(out.includes('"Liquidity Price"')).toBe(variant === 'cap' || variant === 'cap-and-discount')
+        expect(out.includes('"Liquidity Price"')).toBe(variant !== 'mfn')
+        expect(out.includes('the greater of (i) a cash payment equal to the Purchase Amount')).toBe(variant !== 'mfn')
+        expect(out.includes('"Liquidity Capitalization"')).toBe(variant === 'cap' || variant === 'cap-and-discount')
         expect(out.includes('excludes shares issuable on conversion of this SAFE')).toBe(valuationBasis === 'pre-money')
       }
     }
@@ -74,6 +77,31 @@ describe('document templates', () => {
       const actions = Object.fromEntries(Object.entries(t.example).filter(([key]) => !t.requires_any!.includes(key)))
       expect(() => renderTemplate(loadTemplateBody(t), t.fields, actions, t.requires_any)).toThrow(/one of .* is required/)
     }
+  })
+
+  it('states discount-only liquidity terms that reproduce waterfallAnalysis ($1M, 20% off, $11.25M sale)', () => {
+    const safe = loadTemplateRegistry().templates.find((t) => t.id === 'us-de-safe')!
+    const out = renderTemplate(loadTemplateBody(safe), safe.fields, {
+      ...safe.example,
+      variant: 'discount',
+      purchaseAmount: '1000000',
+      discountRate: '20',
+    })
+    expect(out).toContain(
+      '"Liquidity Price" means the per-share consideration payable to holders of Common Stock in the Liquidity Event multiplied by the difference between 100% and the Discount Rate.',
+    )
+    // The template's terms: Conversion Amount = (Purchase Amount / Liquidity Price) x common price,
+    // paid if greater than the Cash-Out Amount (the Purchase Amount).
+    const purchase = 1_000_000
+    const discount = 0.2
+    const result = waterfallAnalysis(
+      { common: [{ name: 'Founders', shares: 10_000_000 }], safes: [{ name: 'Discount', amount: purchase, discountPct: 20 }] },
+      11_250_000,
+    )
+    const price = result.commonValuePerShare
+    const conversionAmount = (purchase / (price * (1 - discount))) * price
+    expect(Math.max(purchase, conversionAmount)).toBe(result.rows.find((r) => r.kind === 'safe')?.total)
+    expect(conversionAmount).toBe(1_250_000)
   })
 
   it('values the SAFE liquidity payout in dollars', () => {
