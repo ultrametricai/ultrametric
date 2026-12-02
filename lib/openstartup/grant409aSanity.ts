@@ -55,7 +55,7 @@
 // ---------------------------------------------------------------------------
 
 import { z } from 'zod'
-import { roundPrice } from './capTable'
+import { roundPrice } from './rounding'
 import { entrySpec } from './entryValidation'
 
 /** The rule cards this module is allowed to cite. The vitest gate asserts every id
@@ -130,10 +130,10 @@ export function strikeFloorCheck(strikePerShare: number, fmvPerShare: number): S
 export interface FmvAgeOptions {
   /** A priced-round term sheet signed after the FMV date: most 409A firms treat it as a
    * material event ending the old price's use for grants — YC User Guide §B.6. */
-  termSheetSignedSinceFmv?: boolean
+  termSheetSignedSinceFmv?: boolean | undefined
   /** Any other material change since the FMV date (new financing, major contract, ...).
    * 'unknown' is the honest default: whether information is material is a judgment. */
-  materialChangeSinceFmv?: boolean | 'unknown'
+  materialChangeSinceFmv?: boolean | 'unknown' | undefined
 }
 
 /**
@@ -610,7 +610,7 @@ export interface PenaltyIllustration {
   additionalTax20Pct: number
   /** Σ underpayment × (rate + 1)/100 × years — simple-interest illustration of
    * § 409A(a)(1)(B)(i)(I)/(ii)'s premium interest. Absent when no hypotheticals given. */
-  premiumInterestIllustration?: number
+  premiumInterestIllustration?: number | undefined
   ruleId: string
   jurisdiction: 'US-FED'
   producesValuation: false
@@ -859,8 +859,8 @@ export function fmvHistoryReport(inputs: FmvHistoryInputs): FmvHistoryReport {
   }
   valuations.sort((a, b) => a.effectiveDate.localeCompare(b.effectiveDate))
   for (let i = 1; i < valuations.length; i++) {
-    if (valuations[i].effectiveDate === valuations[i - 1].effectiveDate) {
-      throw new RangeError(`two valuations share the effective date ${valuations[i].effectiveDate}; record one per date`)
+    if (valuations[i]!.effectiveDate === valuations[i - 1]!.effectiveDate) {
+      throw new RangeError(`two valuations share the effective date ${valuations[i]!.effectiveDate}; record one per date`)
     }
   }
   const ids = new Set<string>()
@@ -885,7 +885,7 @@ export function fmvHistoryReport(inputs: FmvHistoryInputs): FmvHistoryReport {
     const findings = [
       strikeFloorCheck(g.exercisePrice, valuation.fmvPerShare),
       ...refresh.findings,
-      ...staleEventFindings(refresh.findings[0], since),
+      ...staleEventFindings(refresh.findings[0]!, since),
       ...sameDayFindings(valuation, events),
     ]
     return {
@@ -912,7 +912,7 @@ export function fmvHistoryReport(inputs: FmvHistoryInputs): FmvHistoryReport {
   } else {
     const since = events.filter((e) => e.date > latest.effectiveDate && e.date <= inputs.asOf)
     const refresh = refreshTriggerChecklist(latest.effectiveDate, inputs.asOf, eventFlags(since))
-    const findings = [...refresh.findings, ...staleEventFindings(refresh.findings[0], since), ...sameDayFindings(latest, events)]
+    const findings = [...refresh.findings, ...staleEventFindings(refresh.findings[0]!, since), ...sameDayFindings(latest, events)]
     const staleAfter = addUtcMonths(latest.effectiveDate, 12)
     const worstLevel = worstOf(findings)
     current = {

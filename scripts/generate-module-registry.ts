@@ -31,9 +31,11 @@ import * as payrollTax from '../lib/openstartup/payrollTax'
 import * as qsbs from '../lib/openstartup/qsbs'
 import * as rdCredit from '../lib/openstartup/rdCredit'
 import * as round from '../lib/openstartup/round'
+import * as roundAllocation from '../lib/openstartup/roundAllocation'
 import * as roundComposer from '../lib/openstartup/roundComposer'
 import * as rule701 from '../lib/openstartup/rule701'
 import * as runway from '../lib/openstartup/runway'
+import * as secondaryLiquidity from '../lib/openstartup/secondaryLiquidity'
 import * as unitEconomics from '../lib/openstartup/unitEconomics'
 import * as valuation409a from '../lib/openstartup/valuation409a'
 import * as vesting from '../lib/openstartup/vesting'
@@ -276,6 +278,19 @@ export const REGISTRY_ENTRIES: readonly RegistryEntryDef[] = [
     ],
   },
   {
+    id: 'roundAllocation',
+    ns: roundAllocation,
+    entry: roundAllocation.allocateProRataEntry,
+    title: 'Decimal pro rata allocation and multiple closings',
+    anchor: 'decimal-pro-rata-allocation-and-multiple-closings',
+    note: 'Decimal-string companion of round.ts: pro rata entitlements on the NVCA IRA, outstanding or YC side letter basis, super pro rata multiples, partial take-up, oversubscription and cutbacks (allocateProRata; proRataBasisShares builds the basis), and per-closing pro formas for initial and additional closings at one price (planClosings).',
+    exampleArgs: [{
+      offeredShares: '4486719',
+      rights: [{ holderId: 'investor-b', source: 'safe_side_letter', heldShares: '1176470', basisShares: '11764705', takeUp: 'full' }],
+      newInvestors: [{ holderId: 'lead', shares: '3589375', lead: true }, { holderId: 'other-new-investors', shares: '897344' }],
+    }],
+  },
+  {
     id: 'roundComposer',
     ns: roundComposer,
     entry: roundComposer.replayPricedRoundEntry,
@@ -312,6 +327,25 @@ export const REGISTRY_ENTRIES: readonly RegistryEntryDef[] = [
       { cash: 200_000, monthlyRevenue: 10_000, monthlyExpenses: 30_000, revenueGrowthPctMoM: 10 },
       [{ monthlyCost: 15_000, startMonth: 3 }],
     ],
+  },
+  {
+    id: 'secondaryLiquidity',
+    ns: secondaryLiquidity,
+    entry: secondaryLiquidity.modelSecondaryLiquidityEntry,
+    note: 'mode "secondary_transfer" runs the NVCA ROFR, Secondary Refusal and co-sale sequence; mode "tender_offer" runs eligibility, per-holder caps, Rule 13e-4(f)(3) proration and buyer allocation. Decimal strings; whole shares floor; every result carries needsReview and proposed ledger events.',
+    exampleArgs: [{
+      mode: 'secondary_transfer', sellerId: 'founder-a', buyerId: 'buyer', classId: 'common', shares: '10000',
+      pricePerShare: '2.5', sellerShares: '4000000', sellerVestedShares: '4000000',
+      restrictions: { bylawsRef: 'Bylaws transfer restrictions' },
+      rofr: { documentRef: 'ROFR and Co-Sale Agreement § 2.1', company: { decision: 'waived' } },
+      coSale: {
+        documentRef: 'ROFR and Co-Sale Agreement § 2.2',
+        participants: [
+          { holderId: 'founder-b', capitalStock: '4000000', electedShares: '10000' },
+          { holderId: 'investor', capitalStock: '2000000', electedShares: '10000' },
+        ],
+      },
+    }],
   },
   {
     id: 'unitEconomics',

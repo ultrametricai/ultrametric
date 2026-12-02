@@ -78,7 +78,9 @@ lines; edit the map, rerun the script.
 | --- | --- | --- | --- | --- |
 | [Convertible notes](#convertible-notes) | Interest, cap/discount conversion, maturity paths, pricing with notes | Raise pre-seed funding · Convert fundraising instruments at the priced round | Cooley GO convertible-debt primers | verified |
 | [Priced-round mechanics](#priced-round-mechanics) | Pro rata, pool-from-hiring-plan, down-round model, secondaries | Close a priced equity round · Convert fundraising instruments at the priced round | YC User Guide §E; Rewarding Talent; Springmeyer; Cooley GO | verified |
+| [Decimal pro rata allocation and multiple closings](#decimal-pro-rata-allocation-and-multiple-closings) | Pro rata entitlements and bases, super pro rata, take-up, oversubscription, cutbacks; per-closing pro formas | Close a priced equity round · Convert fundraising instruments at the priced round | YC Appendix II Ex. 1; NVCA IRA §4.1; NVCA SPA §1.2(b) | verified + property-tested |
 | [Priced-round composer](#priced-round-composer) | The round end-to-end: term sheet → wires/issuance → post-close | Close a priced equity round · Convert fundraising instruments at the priced round | YC Appendix II Ex. 1, replayed end-to-end | verified by composition-equality |
+| [Secondary transfers and tender offers](#secondary-transfers-and-tender-offers) | ROFR and co-sale legs of a secondary; tender eligibility, proration, buyer allocation, seller proceeds, ledger events | Update cap table | Cooley GO co-sale example; NVCA ROFR and Co-Sale Agreement; Rule 13e-4(f)(3) | verified + property-tested |
 | [Anti-dilution](#anti-dilution) | NVCA weighted-average / full-ratchet conversion-price adjustments, Exempted Securities, waivers, splits and the pay-to-play conversion | Close a priced equity round · Take a down round or recap | NVCA model COD; Springmeyer worked example | verified + property-tested |
 | [Liquidity-event waterfall](#liquidity-event-waterfall) | Per-holder and per-class proceeds at an exit value, breakpoints, exit-value sweeps | Raise pre-seed funding · Close a priced equity round | YC User Guide Appendix II Ex. 1 Q3/Q4; Equidam; Hustle Fund; CPA Journal (Sept 2020) | verified + property-tested |
 
@@ -338,6 +340,8 @@ a § 83(b) election from explicit share, price, FMV, and rate inputs.
 | `scenarioTax83b` | the same facts plus a sale price and hypothetical rates | total tax on each path and the election savings |
 | `forfeitureAfterElection` | shares, price paid, FMV at transfer, repurchase price | gain or capped loss and the unrecovered inclusion |
 | `earlyExercise83b` | early-exercise flag, shares, strike, FMV at exercise | the NSO income or ISO AMT inclusion the election locks in |
+| `election83bStatement` | restricted stock or early exercise, shares, class, transfer date, restrictions, FMV, price paid | the Treas. Reg. § 1.83-2(e) fields and statement text, with personal data as placeholders and absent facts listed as missing |
+| `election83bFilingStatus` | transfer date, as-of date, recorded filing date, proof type, copy dates | timely, late, pending, or missing; days remaining; gaps in the recorded evidence |
 
 **Worked example.** Rev. Proc. 2012-29's own fact pattern (§ 5, Examples 1 and 2),
 replayed in `lib/openstartup/__tests__/election83b.test.ts`: 25,000 substantially
@@ -348,6 +352,14 @@ and a $40,000 basis. Selling at $2.40 ($60,000 total) yields a $35,000 capital g
 the election versus $20,000 without. At the test's hypothetical 37% ordinary and 20%
 capital-gains rates: with = 0.20 × 35,000 = $7,000; without = 0.37 × 15,000 +
 0.20 × 20,000 = $9,550; savings $2,550.
+
+The statement follows the Rev. Proc. 2012-29 § 6 sample election (rule
+`us-fed.83b-statement-contents`). The tests complete it with the Example 1 facts: items 5
+and 6 read $1.00 per share x 25,000 shares = $25,000.00, the amount to include is $0.00,
+and nominal day 30 after the 2012-04-01 transfer is 2012-05-01. Name, address, and
+taxpayer identification number are never inputs; the taxpayer completes them on the
+signed copy. The filing status reads a recorded filing date and proof; it does not file
+an election.
 
 **Serves:** [Incorporate the company](https://ultrametric.ai/processes/incorporate-the-company) (n8a `compare83bScenario`) · [Sign the founder agreement & split equity](https://ultrametric.ai/processes/sign-the-founder-agreement-split-equity) (n4b `compare83bScenario`) · [Change the company legal form](https://ultrametric.ai/processes/change-the-company-legal-form) (n8a `compare83bScenario`) · [Recover from a missed 83(b) deadline](https://ultrametric.ai/processes/recover-from-a-missed-83-b-deadline) (n3 `compare83bScenario`)
 
@@ -530,6 +542,8 @@ breakpoint schedule that the 409A prototype's option-pricing method reuses.
 | `waterfallAnalysis` | common, options/warrants with exercise prices, preferred series (multiple, participation, cap, seniority, dividends, conversion ratio), post-money, pre-money, discount-only and unelected MFN safes, notes (day count, simple or annual compounding, maturity stop), debt, expenses, carve-out, escrow, exit value | per-holder rows in cents with decisions and escrow split, per-class totals and per-share values, the reconciliation |
 | `waterfallBreakpoints` | the same inputs | the equity values where each security starts or stops sharing, and each tranche's share fractions by security and class |
 | `waterfallSweep` | the same inputs, a list or range of exit values | per-class proceeds at each exit value |
+| `waterfallScenarios` | the same inputs, a list of exit values | per-holder rows, per-class totals and the reconciliation at each exit value, with the breakpoint schedule |
+| `earnoutWaterfall` | the same inputs, the closing consideration, contingent payments (earnouts, escrow releases) with probabilities and timing | each holder's closing and per-payment proceeds, the all-paid total, and probability-weighted expected and present values |
 | `conversionEquilibrium` | the same inputs, an equity value | each convertible's best-response route solved directly (the cross-check on the breakpoint schedule) |
 | `accruedSeriesDividends` | a series' dividend terms, exit date | accrued cumulative (simple or annual) plus declared-but-unpaid dividends |
 
@@ -556,6 +570,15 @@ shares × $3.00 more). At a $45M exit the per-share level is $3.00 + $9M ÷ 8M =
 Seed takes 2M × $4.125 = $8.25M, founders $22.275M, employees $2.475M and Series A its
 $12M cap. The same file replays Equidam's four structures at five exits and the CPA
 Journal's seven breakpoints and per-range participation percentages.
+
+`earnoutWaterfall` follows the NVCA model charter's allocation of escrow and contingent
+consideration: the closing payment runs through the waterfall alone, and each later payment
+is allocated after the earlier ones as part of the same transaction, so a preference is
+measured against the whole deal. The tests replay WilmerHale's $10 million sale with a
+$3 million escrow: Investor X (20%, $5 million 1x non-participating) takes $5 million of the
+$7 million closing payment and the common take the whole release, or $3.5 million each at
+closing and $1.5 million each from escrow under the pro-rata alternative. Expected values
+enumerate every outcome of independent contingencies.
 
 **Serves:** [Raise pre-seed funding](https://ultrametric.ai/processes/raise-pre-seed-funding) (n6 `liquidityWaterfall`) · [Close a priced equity round](https://ultrametric.ai/processes/close-a-priced-equity-round)
 
@@ -599,7 +622,12 @@ linked from https://www.ycombinator.com/documents · YC "Safe: Discount, no Valu
 (2016 pre-money form) — https://web.archive.org/web/20160305022620/http://www.ycombinator.com/docs/SAFE_Discount.rtf
 · Ashurst Perkins Coie, "What is the Difference Between 'Pre-Money' and 'Post-Money'
 Valuation Cap SAFEs?" (June 15, 2021) —
-https://www.ashurstperkinscoie.com/en/insights/what-is-the-difference-between-pre-money-and-post-money-valuation-cap-safes/.
+https://www.ashurstperkinscoie.com/en/insights/what-is-the-difference-between-pre-money-and-post-money-valuation-cap-safes/
+· NVCA Model Certificate of Incorporation, Art. Fourth B §2.3.4 (allocation of escrow and
+contingent consideration); filed copy: Via Transportation, Inc., Form S-1 Exhibit 3.1 §3(h) —
+https://www.sec.gov/Archives/edgar/data/1603015/000162828025040484/exhibit31-sx1.htm
+· John Demeter, "Liquidation Preference and Why it Matters", WilmerHale Launch (2015) —
+https://launch.wilmerhale.com/research/blog/liquidation-preference-matters.
 
 ### Anti-dilution
 
@@ -704,6 +732,57 @@ Provisions in Venture Capital Transactions"
 (https://www.calstartuplawfirm.com/business-lawyer-blog/anti-dilution-provisions.php) ·
 Cooley GO glossary, "Secondary Sale" (https://www.cooleygo.com/glossary/secondary-sale/).
 
+### Decimal pro rata allocation and multiple closings
+
+`lib/openstartup/roundAllocation.ts` allocates the shares a priced round offers between
+holders with pro rata rights and the new investors, and lays the round out across an
+initial closing and additional closings. Share counts are integer strings and the
+arithmetic is exact; percentages carry 8 decimal places. Invalid inputs raise `RangeError`.
+
+| Function | Required inputs | Returns |
+| --- | --- | --- |
+| `proRataBasisShares` | a basis, the holder's and the company's share counts (outstanding, derivatives, converting, unissued pool) | `heldShares` and `basisShares` for that basis |
+| `allocateProRata` | `offeredShares`, `rights`, `newInvestors` | per right: entitlement, election, cutback, oversubscription and allocation; per new investor: allocation and cutback; unsold shares |
+| `planClosings` | holdings before the round, pool before and top-up, conversions, `closings` | per closing and final: shares issued, pool, fully diluted shares and ownership by holder |
+
+The `fully_diluted` basis follows NVCA IRA §4.1(b): common held including common issuable
+on the holder's preferred and Derivative Securities, over all common outstanding on the same
+assumption, so the unissued reserve is left out. `fully_diluted_with_pool` adds the reserve
+to the denominator; `outstanding` counts issued stock only. `safe_company_capitalization`
+is the YC Pro Rata Side Letter ratio: the holder's conversion shares from its post-money
+safes over the Company Capitalization.
+
+Entitlement is floor(offered × held × multiple ÷ basis), where `multiple` (default 1) is a
+super pro rata term. Each right is taken up in full, in part (`partialShares`, at most the
+entitlement) or not at all. Elections above the shares offered are cut back in proportion
+to the elections. The unsubscribed entitlement goes to holders that took up in full and set
+`oversubscribeShares`, in proportion to held shares and capped at each request, as in NVCA
+IRA §4.1(b). The pro rata purchases come out of the new investors' requests: investors
+without `lead: true` are cut back first, in proportion to their requests.
+
+`planClosings` issues safe and note conversions at the initial closing and every purchase
+at the round's single price (NVCA SPA §1.2(b) additional closings sell on the same terms).
+`poolTopUp: 'initial'` reserves the whole top-up at the initial closing; `'spread'` adds it
+in proportion to the shares sold so far, rounded up. It rejects an additional closing after
+`additionalClosingDeadline`, additional shares above `maxAdditionalShares`, and purchases
+after the initial closing by holders in `initialClosingOnly` (a YC side letter right ends
+at the initial closing). `modelDecimalRound` takes `sizingNewMoney` so an initial closing,
+or a round whose purchases changed under pro rata carve-outs, prices and sizes its pool on
+the whole round's new money.
+
+**Sources and tests.** `roundAllocation.test.ts` replays YC Post-Money Safe User Guide
+Appendix II Example 1: Investor B's 1,176,470 conversion shares over the 11,764,705
+Company Capitalization give 448,671 of the 4,486,719 Series A shares, the lead keeps
+3,589,375 and the other new investors take 448,673. It compares entitlements with
+`round.ts` `proRataShares` across generated inputs and checks that allocations never exceed
+the shares offered. The module quotes the
+[YC Pro Rata Side Letter and post-money safe](https://www.ycombinator.com/documents), the
+[NVCA model IRA, SPA and charter](https://nvca.org/model-legal-documents/) and the
+[Holloway pro rata section](https://holloway.com/g/venture-capital/sections/pro-rata-rights).
+The cutback and pool-spread rules are module conventions, stated in each result's notes.
+Anti-dilution across closings (the charter's Multiple Closing Dates clause) is computed by
+the anti-dilution module from each closing's issuance.
+
 ### Priced-round composer
 
 `lib/openstartup/roundComposer.ts` — replays a priced equity round end to end by
@@ -740,6 +819,80 @@ stage reports `needsReview`.
 Example 1 (https://www.ycombinator.com/documents) · NVCA model Certificate of
 Incorporation via the anti-dilution module (https://nvca.org/model-legal-documents/) ·
 Cooley GO definitions via the round and waterfall modules (https://www.cooleygo.com/).
+
+### Secondary transfers and tender offers
+
+**Serves:** [Update cap table](https://ultrametric.ai/processes/update-cap-table) (n2 `modelSecondaryLiquidity`)
+
+`lib/openstartup/secondaryLiquidity.ts` models a holder's sale of shares to a buyer and a
+company-led tender offer, in the decimal-string contract of `capTableDecimal.ts`. Shares
+are integer strings and cash is exact to 18 decimal places. `modelSecondaryLiquidity`
+takes `mode: "secondary_transfer"` or `mode: "tender_offer"` and calls
+`modelSecondaryTransfer` or `modelTenderOffer`.
+
+| Function | Inputs | Returns |
+| --- | --- | --- |
+| `modelSecondaryTransfer` | seller, buyer, class, shares, price, the seller's holding; ROFR decisions, Secondary Refusal and co-sale elections, each with its document reference; bylaw reference and consents; optional FMV, surplus and class rows | the legs (company ROFR, investor ROFR, undersubscription, co-sale, seller sale), restriction checks, premium notes, proposed `repurchase` and `transfer` events, holding changes and a class pro forma |
+| `modelTenderOffer` | price, `maxShares` and/or `maxAmount`, eligible classes and holders, per-holder cap, buyers (company or third party) with caps, buyer allocation, holder positions and tenders; optional FMV, surplus, reporting status and offer dates | capacity, proration factor, per-seller report (tendered, eligible, accepted, returned, gross, exercise cost, net), buyer shares and cash, Rule 13e-4, Rule 14e-1 and § 160 checks, tax notes, proposed `exercise`, `repurchase` and `transfer` events, pro forma outstanding and fully diluted |
+
+The secondary transfer follows the NVCA Right of First Refusal and Co-Sale Agreement in
+order. The company buys all, some or none of the offered shares (§ 2.1(b)). Each Investor
+may buy up to floor(remaining × its Capital Stock ÷ all Investors' Capital Stock)
+(§ 2.1(c)), and Investors who took their full portion split any shares left over pro rata
+to those purchases (§ 2.1(d)); shares a capped request leaves go round again to the other
+requesters. The bracketed forfeiture in § 2.1(e) is an input. Co-sale
+participants then include floor(shares left for the buyer × their Capital Stock ÷ (all
+participants' Capital Stock + the seller's Transfer Stock)), where participants are the
+holders with a positive election, and the seller's shares fall
+by the same amount (§ 2.2(b)). Restriction checks read the stated references: a missing
+bylaw reference, ROFR decision or vesting figure returns `needs_review`; an unvested sale or
+an outstanding consent returns `blocked`.
+
+In the tender offer, stock is eligible to its vested amount and options to their vested,
+in-the-money amount. Options tender through a cashless exercise, so the exercise cost is
+deducted from proceeds and an `exercise` event precedes the sale. Each holder's request is
+capped at its eligible shares and the per-holder cap. When requests exceed capacity, each
+holder takes floor(capacity × its request ÷ all requests), the Rule 13e-4(f)(3) method,
+and the shares lost to rounding are reported as `unallocatedShares`. Buyers fill in listed
+order (`priority`) or by capacity with largest remainders (`pro_rata`). Company purchases
+become `repurchase` events and are tested against a stated surplus under 8 Del. C. § 160;
+third-party purchases become `transfer` events.
+
+Tax notes flag the premium over a supplied FMV for each service-provider seller, separately
+for company and third-party purchases, and the NSO spread or ISO disqualifying disposition
+on options exercised into the tender. The spread is measured at the supplied FMV, or at the
+offer price when no FMV is given. The offer-period check counts business days with and
+without the commencement date; supplied federal holidays are excluded, and without them the
+check returns `needs_review`. A `minimumBusinessDays` below twenty returns `needs_review`,
+since a shorter period depends on exemptive relief.
+
+**Worked example.** The Cooley GO co-sale example, pinned in
+`lib/openstartup/__tests__/secondaryLiquidity.test.ts`. Two founders hold 40% each and an
+investor 20%; one founder finds a buyer for 10,000 shares. With everyone party to the
+co-sale right, the other founder sells 10,000 × 40 ÷ (40 + 20 + 40) = 4,000, the investor
+2,000 and the selling founder 4,000. With the right in favor of the investor only, the
+investor sells floor(10,000 × 20 ÷ 60) = 3,333 and the founder 6,667. The tender tests use
+a fictional offer: requests of 85,000 shares after a 50% per-holder cap against 68,000 of
+capacity prorate at 0.8.
+
+**Honesty boundaries.** The bylaws, the ROFR and co-sale agreement, the offer documents and
+the stock plan control; the module reads their terms from inputs and does not read the
+documents. Whether a purchase program is a tender offer, whether a premium is compensation,
+and the company's surplus are legal and accounting determinations. Odd-lot priority,
+conditional tenders and repurchased options returning to the pool are not modeled. Every
+result carries `needsReview`, and the ledger events are proposals for review.
+
+**Sources.** NVCA Model Right of First Refusal and Co-Sale Agreement, April 2026
+(https://nvca.org/wp-content/uploads/2026/04/NVCA-Model-ROFRA.docx) · Cooley GO, Founder
+Basics: Founder's Stock, Vesting and Founder Departures
+(https://www.cooleygo.com/founder-basics-founders-stock/) · 17 CFR § 240.13e-4, § 240.14e-1
+and § 240.14d-1(g)(3) (https://www.law.cornell.edu/cfr/text/17/240.13e-4) · 8 Del. C. §§ 154
+and 160 (https://delcode.delaware.gov/title8/c001/sc05/index.html) · 26 U.S.C. § 61(a)(1)
+(https://www.law.cornell.edu/uscode/text/26/61) · The Tax Adviser, "Premium or paycheck?
+Tax treatment of secondary sales above FMV", October 31, 2025
+(https://www.thetaxadviser.com/issues/2025/oct/premium-or-paycheck-tax-treatment-of-secondary-sales-above-fmv/).
+Rule cards: `us-fed.tender-offer-minimum-period`, `us-fed.issuer-tender-offer-proration`,
+`us-de.stock-repurchase-capital-impairment`.
 
 ### 409A grant sanity
 
