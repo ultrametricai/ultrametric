@@ -65,7 +65,7 @@ const FIELD_RE = new RegExp(`^(${PATH})$`)
 const IF_RE = new RegExp(`^#if (${PATH})(?: (==|!=) "([^"]*)")?$`)
 const EACH_RE = new RegExp(`^#each (${NAME}) as (${NAME})$`)
 const NAME_RE = new RegExp(`^${NAME}$`)
-const MAX_TEXT = 2000
+const MAX_TEXT = 8000
 const MAX_ITEMS = 100
 
 /** Parse a template body into a tree. Throws TemplateError on malformed or unbalanced tags. */
