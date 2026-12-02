@@ -625,6 +625,17 @@ describe('invariants', () => {
     expect(r.optionRollForwards[0].exercised.units).toBe(50)
   })
 
+  it('a partial acceleration adds incremental value only to the accelerated units', () => {
+    const r = stockCompensationReport({
+      ...base,
+      grants: [simple()],
+      events: [{ type: 'modify', grantId: 's', date: '2026-01-01', kind: 'accelerate', quantity: 20, fairValueBefore: 1, fairValueAfter: 2 }],
+      report: years('2025-01-01', '2027-12-31'),
+    })
+    expect(r.modifications[0]).toMatchObject({ unitsAffected: 20, incrementalCost: 20 })
+    expect(r.totalExpense).toBe(120)
+  })
+
   it('rejects malformed forfeiture estimates and performance quantities', () => {
     const two = { tranches: [{ vestDate: '2026-01-01', quantity: 50 }, { vestDate: '2027-01-01', quantity: 50 }] }
     const run = (g: StockCompGrant) => stockCompensationReport({ policy: { attribution: 'graded', forfeitures: 'estimate' }, grants: [g], report: years('2025-01-01', '2025-12-31') })

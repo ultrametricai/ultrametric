@@ -987,7 +987,11 @@ function applyEvent(m: GrantModel, e: StockCompEvent, framework: Framework): voi
     m.priceHistory.push({ from: d, price: e.newExercisePrice })
   }
   if (e.newExpirationDate !== undefined) m.expiryHistory.push({ from: d, day: day(e.newExpirationDate, `${label}.newExpirationDate`) })
+  // An acceleration modifies only the units it accelerates; other modifications reach every
+  // outstanding unit.
+  let targets: Piece[] | null = null
   if (e.kind === 'accelerate') {
+    targets = []
     const unvested = live().filter((p) => outstandingUnvested(m, p, d) > 0).sort((a, b) => vestDayAt(b, d) - vestDayAt(a, d))
     const total = unvested.reduce((s, p) => s + outstandingUnvested(m, p, d), 0)
     const qty = e.quantity ?? total
@@ -999,11 +1003,12 @@ function applyEvent(m: GrantModel, e: StockCompEvent, framework: Framework): voi
       const target = splitPiece(m, p, take, d)
       target.vestHistory.push({ from: d, vestDay: d })
       for (const l of target.layers) rebaseAll(l, d)
+      targets.push(target)
       left -= take
     }
   }
   let affected = 0
-  for (const p of live()) {
+  for (const p of targets ?? live()) {
     const vestedUnits = outstandingVested(m, p, d)
     const unvestedUnits = outstandingUnvested(m, p, d)
     if (vestedUnits + unvestedUnits === 0) continue
