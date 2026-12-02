@@ -61,6 +61,21 @@ describe('Exempted Securities (§4.4.1(d))', () => {
     expect(r.asConvertedAfter).toBe(4_954_787)
   })
 
+  it('exercising options already in the broad base leaves A unchanged for the next issue', () => {
+    // 1,000,000 counted options exercised at $0.10 before the round: an exempt change of form,
+    // so the round still sees A = 12,000,000 and gives $1.7059.
+    const exercise: Issuance = { label: 'Exercise', category: 'option-exercise-or-conversion', commonShares: 1_000_000, considerationDollars: 100_000 }
+    const r = adjustForIssuances(SERIES_A, [exercise, SERIES_B], 'broad-based', { broadBaseShares: BROAD_BASE })
+    expect(r.steps[1]).toMatchObject({ baseShares: 12_000_000, conversionPriceAfter: 1.7059 })
+    expect(r.broadBaseAfter).toBe(17_689_606) // 12,000,000 + 5,000,000 + the 689,606 own increase
+  })
+
+  it('a split is not an issuance here: §4.5 adjusts it', () => {
+    expect(() =>
+      adjustForIssuances(SERIES_A, [{ label: 'Split', category: 'common-split-or-dividend', commonShares: 12_000_000, considerationDollars: 0 }], 'narrow-based'),
+    ).toThrow(/§4.5/)
+  })
+
   it('an approval-conditioned clause is not exempt when the approval condition fails', () => {
     const [c] = classifyIssuances(
       [{ label: 'Vendor shares', category: 'supplier-or-service-provider', commonShares: 10_000, considerationDollars: 0, approvalConditionMet: false }],
@@ -160,6 +175,22 @@ describe('requisite-holder waiver (§4.4.2)', () => {
     expect(r.notes.join(' ')).toContain('§4.4.2')
   })
 
+  it('waiving one closing of a group drops only that closing; naming the group waives it all', () => {
+    // Only the second 2,000,000-share closing adjusts: $2 × (12,000,000 + 1,000,000) / 14,000,000
+    // = $1.85714… → $1.8571; 8,000,000 / 1.8571 → 4,307,791.
+    const group: Issuance[] = [
+      { label: 'First closing', category: 'financing', commonShares: 3_000_000, considerationDollars: 3_000_000, closingGroup: 'Series B' },
+      { label: 'Second closing', category: 'financing', commonShares: 2_000_000, considerationDollars: 2_000_000, closingGroup: 'Series B' },
+    ]
+    const one = adjustForIssuances(SERIES_A, group, 'broad-based', { broadBaseShares: BROAD_BASE, waived: ['First closing'] })
+    expect(one.steps[0]).toMatchObject({ status: 'adjusted', additionalShares: 2_000_000, waivedIssuanceLabels: ['First closing'] })
+    expect(one.conversionPriceAfter).toBe(1.8571)
+    expect(one.asConvertedAfter).toBe(4_307_791)
+    const all = adjustForIssuances(SERIES_A, group, 'broad-based', { broadBaseShares: BROAD_BASE, waived: ['Series B'] })
+    expect(all.steps[0].status).toBe('waived')
+    expect(all.adjusted).toBe(false)
+  })
+
   it('waived: true waives every issuance; an unrelated label waives nothing', () => {
     expect(adjustForIssuances(SERIES_A, [SERIES_B], 'full-ratchet', { waived: true }).adjusted).toBe(false)
     expect(adjustForIssuances(SERIES_A, [SERIES_B], 'full-ratchet', { waived: ['Series C'] }).conversionPriceAfter).toBe(1)
@@ -206,6 +237,22 @@ describe('a down round into the existing protected series (§4.4.3, §4.4.4, §4
     // The new shares carry the series' $2.00 OIP: $5,000,000 of 1x preference for $2,500,000.
     expect(r.preferenceOnNewShares).toBe(5_000_000)
     expect(r.preferenceInExcessOfConsideration).toBe(2_500_000)
+  })
+
+  it('a later issue adjusts the combined series from the returned base', () => {
+    // broadBaseAfter = 12,000,000 + (7,113,153 − 4,000,000) = 15,113,153. A later 1,000,000
+    // shares at $1.00: $1.8276 × (15,113,153 + 1,000,000 / 1.8276) / 16,113,153 = $1.77618… →
+    // $1.7762 on all 6,500,000 preferred: 13,000,000 / 1.7762 → 7,318,995.
+    const first = downRoundIntoExistingSeries(SERIES_A, 2_500_000, 2_500_000, 'broad-based', { broadBaseShares: BROAD_BASE })
+    expect(first.broadBaseAfter).toBe(15_113_153)
+    const later = adjustForIssuances(
+      first.seriesAfter,
+      [{ label: 'Bridge', category: 'financing', commonShares: 1_000_000, considerationDollars: 1_000_000 }],
+      'broad-based',
+      { broadBaseShares: first.broadBaseAfter as number },
+    )
+    expect(later.conversionPriceAfter).toBe(1.7762)
+    expect(later.asConvertedAfter).toBe(7_318_995)
   })
 
   it('narrow-based counts only the outstanding series in the base', () => {

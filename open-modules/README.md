@@ -538,8 +538,9 @@ preference beyond the $2,500,000 paid.
 supplies its own Exempted Securities list, cap headroom, approval facts, closing groups and
 pay-to-play terms; the defaults are the model's unbracketed clauses. A capped clause's excess
 takes a pro-rata share of the consideration, where the charter leaves the split to the board.
-Between unrelated issues the broad base adds the issued shares and the series' own
-as-converted increase; other series' increases are the caller's to add. Liquidation
+Between unrelated issues the broad base adds the issued shares (exercises and conversions
+excepted, since the base already counts them) and the series' own as-converted increase;
+other series' increases are the caller's to add. Liquidation
 preference here is shares × OIP × multiple, before dividends. Adjusted prices round to 4
 decimals, the model's "nearest [one-hundredth of a cent]" (a barely-dilutive issuance can
 round back to CP1); split and stock-dividend adjustments are proportionate and unrounded.

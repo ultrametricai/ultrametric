@@ -634,7 +634,8 @@ export interface IssuanceAdjustmentOptions {
   /** The charter's Exempted Securities definition (default NVCA_CORE_EXEMPTIONS). */
   exemptions?: CharterExemptions
   /** §4.4.2 waiver: written notice from the requisite holders that no adjustment be made.
-   * true waives every issuance; a list waives the named issuance labels or closing groups. */
+   * true waives every issuance. A list names issuance labels (that issuance alone is dropped
+   * from its group's adjustment) or closing groups (the whole group). */
   waived?: boolean | readonly string[]
   /** Full ratchet only: the aggregate consideration deemed received for an issue without
    * consideration (§4.4.4 full-ratchet alternative, "[$.001]" in the model). Default 0.001. */
@@ -667,6 +668,8 @@ export interface AdjustmentStep {
   considerationDollars: number
   conversionPriceBefore: number
   conversionPriceAfter: number
+  /** Dilutive issuances in this step that the requisite holders waived (§4.4.2). */
+  waivedIssuanceLabels: string[]
   status: 'adjusted' | 'not-dilutive' | 'waived' | 'exempt'
 }
 
@@ -682,6 +685,8 @@ export interface IssuancesAdjustmentResult {
   adjusted: boolean
   classifications: IssuanceClassification[]
   steps: AdjustmentStep[]
+  /** A after every issuance, for chaining a later call (null unless broad-based). */
+  broadBaseAfter: number | null
   needsReview: true
   notes: string[]
 }
@@ -700,11 +705,17 @@ export interface IssuancesAdjustmentResult {
  *    less than the Conversion Price ... in effect immediately prior" adjust (§4.4.4); tranches
  *    at or above it pass through. An issue without consideration has B = 0 under the weighted
  *    average and, under the full ratchet, the deemed $0.001 aggregate.
- * 4. §4.4.2: a waived issuance or group makes no adjustment.
- * 5. Between groups, A grows by every share issued in the earlier group (exempt or not: A is
- *    the common "outstanding immediately prior", options and convertibles included) and by
+ * 4. §4.4.2: a waived issuance drops out of its group's adjustment; a waived group makes none.
+ * 5. Between groups, A grows by every share issued in the earlier group, exempt or not (A is
+ *    the common "outstanding immediately prior", options and convertibles included), except
+ *    shares issued on exercise or conversion ('option-exercise-or-conversion'): A already
+ *    counts them as-exercised or as-converted, so only their form changes. It also grows by
  *    this series' own as-converted increase. Other series' increases are the caller's to add
  *    (a single-series call cannot see them); a single-group call is unaffected.
+ *
+ * Splits and stock dividends on the Common are adjusted by §4.5 and §4.6, not by this
+ * formula: apply splitAdjustedConversionPrice or stockDividendAdjustedConversionPrice, and
+ * leave 'common-split-or-dividend' issuances out of the list.
  *
  * Prices round to 4 decimals ("the nearest [one-hundredth of a cent]", §4.4.4).
  */
@@ -723,10 +734,15 @@ export function adjustForIssuances(
     throw new RangeError('broad-based adjustment requires broadBaseShares > 0 (see broadBase())')
   const ratchetZero = options.ratchetDeemedConsideration ?? 0.001
   if (!(ratchetZero > 0)) throw new RangeError('ratchetDeemedConsideration must be > 0')
+  if (issuances.some((i) => i.category === 'common-split-or-dividend'))
+    throw new RangeError(
+      'a split or stock dividend on the Common adjusts by §4.5/§4.6: use splitAdjustedConversionPrice or ' +
+        'stockDividendAdjustedConversionPrice instead of listing it as an issuance',
+    )
   const classifications = classifyIssuances(issuances, options.exemptions)
 
   type Tranche = { label: string; shares: number; consideration: number }
-  const groups = new Map<string, { labels: string[]; allShares: number; tranches: Tranche[] }>()
+  const groups = new Map<string, { labels: string[]; baseIncrease: number; tranches: Tranche[] }>()
   const labels = new Set(issuances.map((i) => i.label))
   if (labels.size !== issuances.length) throw new RangeError('issuance labels must be unique')
   for (const i of issuances) {
@@ -735,17 +751,17 @@ export function adjustForIssuances(
   }
   issuances.forEach((i, idx) => {
     const key = i.closingGroup ?? i.label
-    const g = groups.get(key) ?? { labels: [], allShares: 0, tranches: [] }
+    const g = groups.get(key) ?? { labels: [], baseIncrease: 0, tranches: [] }
     g.labels.push(i.label)
-    g.allShares += i.commonShares
+    if (i.category !== 'option-exercise-or-conversion') g.baseIncrease += i.commonShares
     const c = classifications[idx]
     if (c.additionalShares > 0)
       g.tranches.push({ label: i.label, shares: c.additionalShares, consideration: c.additionalConsideration })
     groups.set(key, g)
   })
   const waived = options.waived
-  const isWaived = (key: string, labels: readonly string[]): boolean =>
-    waived === true || (Array.isArray(waived) && (waived.includes(key) || labels.some((l) => waived.includes(l))))
+  const waivedList: readonly string[] = Array.isArray(waived) ? waived : []
+  const groupWaived = (key: string): boolean => waived === true || waivedList.includes(key)
 
   const cpStart = series.conversionPriceBefore
   const asConvertedStart = asConvertedShares(series.preferredShares, series.originalIssuePrice, cpStart)
@@ -755,14 +771,16 @@ export function adjustForIssuances(
   for (const [key, g] of groups) {
     const ownBefore = asConvertedShares(series.preferredShares, series.originalIssuePrice, cp)
     const base = basis === 'broad-based' ? a : basis === 'narrow-based' ? ownBefore : null
-    const dilutive = g.tranches.filter((t) => t.consideration / t.shares < cp)
+    const belowPrice = g.tranches.filter((t) => t.consideration / t.shares < cp)
+    const waivedTranches = groupWaived(key) ? belowPrice : belowPrice.filter((t) => waivedList.includes(t.label))
+    const dilutive = belowPrice.filter((t) => !waivedTranches.includes(t))
     const shares = dilutive.reduce((s, t) => s + t.shares, 0)
     const consideration = dilutive.reduce((s, t) => s + t.consideration, 0)
     let cp2 = cp
     let status: AdjustmentStep['status']
     if (g.tranches.length === 0) status = 'exempt'
-    else if (dilutive.length === 0) status = 'not-dilutive'
-    else if (isWaived(key, g.labels)) status = 'waived'
+    else if (belowPrice.length === 0) status = 'not-dilutive'
+    else if (dilutive.length === 0) status = 'waived'
     else {
       if (basis === 'full-ratchet') {
         const lowest = Math.min(...dilutive.map((t) => (t.consideration > 0 ? t.consideration : ratchetZero) / t.shares))
@@ -780,16 +798,20 @@ export function adjustForIssuances(
       considerationDollars: consideration,
       conversionPriceBefore: cp,
       conversionPriceAfter: cp2,
+      waivedIssuanceLabels: waivedTranches.map((t) => t.label),
       status,
     })
     const ownAfter = asConvertedShares(series.preferredShares, series.originalIssuePrice, cp2)
-    a += g.allShares + (ownAfter - ownBefore)
+    a += g.baseIncrease + (ownAfter - ownBefore)
     cp = cp2
   }
 
   const asConvertedAfter = asConvertedShares(series.preferredShares, series.originalIssuePrice, cp)
   const notes = [
     ...classifications.map((c) => `${c.label}: ${c.reason}.`),
+    ...steps
+      .filter((s) => s.status !== 'waived' && s.waivedIssuanceLabels.length > 0)
+      .map((s) => `${s.group}: ${s.waivedIssuanceLabels.join(', ')} waived by the requisite holders (§4.4.2).`),
     ...steps.map((s) =>
       s.status === 'adjusted'
         ? `${s.group}: ${basis} adjustment $${s.conversionPriceBefore} → $${s.conversionPriceAfter} on ` +
@@ -814,6 +836,7 @@ export function adjustForIssuances(
     adjusted: cp < cpStart,
     classifications,
     steps,
+    broadBaseAfter: basis === 'broad-based' ? a : null,
     needsReview: true,
     notes,
   }
@@ -829,8 +852,12 @@ export interface ExistingSeriesDownRoundResult {
   /** §4.4.3: the common deemed issued for the new preferred, at the conversion price in effect
    * immediately before the issue. */
   deemedCommonShares: number
-  /** The whole series after the round: old plus new preferred, one conversion price. */
+  /** The whole series after the round: old plus new preferred, one conversion price. Pass it
+   * to adjustForIssuances, with broadBaseAfter, for any later issuance. */
   seriesAfter: AdjustableSeries
+  /** A after the round (null unless broad-based): the prior base plus the series' whole
+   * as-converted increase, new shares included. */
+  broadBaseAfter: number | null
   newPreferredShares: number
   newSharesAsConverted: number
   totalAsConvertedAfter: number
@@ -862,14 +889,14 @@ export interface ExistingSeriesDownRoundResult {
  *
  * A charter or financing that prices the new money as a separate series (the usual practice)
  * is modelled with adjustForIssuances instead: that new series has its own OIP and conversion
- * price.
+ * price. Later issuances adjust seriesAfter (old and new shares together) from broadBaseAfter.
  */
 export function downRoundIntoExistingSeries(
   series: AdjustableSeries,
   newPreferredShares: number,
   considerationDollars: number,
   basis: AdjustmentBasis,
-  options: IssuanceAdjustmentOptions & { otherIssuances?: readonly Issuance[]; label?: string } = {},
+  options: IssuanceAdjustmentOptions & { label?: string } = {},
 ): ExistingSeriesDownRoundResult {
   if (!(newPreferredShares > 0)) throw new RangeError('newPreferredShares must be > 0')
   if (!(considerationDollars >= 0)) throw new RangeError('considerationDollars must be >= 0')
@@ -879,9 +906,9 @@ export function downRoundIntoExistingSeries(
   if (!(deemedCommonShares > 0)) throw new RangeError('the new preferred converts into no whole common share')
   const label = options.label ?? `${series.name} additional shares`
   const deemed: Issuance = { label, category: 'financing', commonShares: deemedCommonShares, considerationDollars }
-  const { otherIssuances, label: _label, ...adjustmentOptions } = options
+  const { label: _label, ...adjustmentOptions } = options
   void _label
-  const adjustment = adjustForIssuances(series, [deemed, ...(otherIssuances ?? [])], basis, adjustmentOptions)
+  const adjustment = adjustForIssuances(series, [deemed], basis, adjustmentOptions)
   const cp2 = adjustment.conversionPriceAfter
   const seriesAfter: AdjustableSeries = {
     name: series.name,
@@ -889,6 +916,7 @@ export function downRoundIntoExistingSeries(
     originalIssuePrice: series.originalIssuePrice,
     conversionPriceBefore: cp2,
   }
+  const totalAsConvertedAfter = asConvertedShares(seriesAfter.preferredShares, series.originalIssuePrice, cp2)
   const preferenceOnNewShares = newPreferredShares * series.originalIssuePrice
   const excess = Math.max(0, preferenceOnNewShares - considerationDollars)
   return {
@@ -896,8 +924,12 @@ export function downRoundIntoExistingSeries(
     deemedCommonShares,
     seriesAfter,
     newPreferredShares,
+    broadBaseAfter:
+      basis === 'broad-based'
+        ? (options.broadBaseShares as number) + (totalAsConvertedAfter - adjustment.asConvertedBefore)
+        : null,
     newSharesAsConverted: asConvertedShares(newPreferredShares, series.originalIssuePrice, cp2),
-    totalAsConvertedAfter: asConvertedShares(seriesAfter.preferredShares, series.originalIssuePrice, cp2),
+    totalAsConvertedAfter,
     preferenceOnNewShares,
     considerationDollars,
     preferenceInExcessOfConsideration: excess,
