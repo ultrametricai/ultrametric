@@ -46,14 +46,15 @@
 //   options with exercise prices, notes, escrows and carve-outs are in waterfallAnalysis
 //   (the second half of this file), replayed against the Equidam, Hustle Fund, CPA Journal
 //   and CRV worked examples in __tests__/waterfallAnalysis.test.ts.
-// - Uncapped (discount-only / pre-amendment MFN) safes are rejected: their liquidity
-//   treatment needs a fair-market-value input this module refuses to invent (Appendix I).
+// - liquidityWaterfall takes post-money capped safes only. waterfallAnalysis also takes
+//   pre-money capped, discount-only and unelected MFN safes (sources below).
 // Educational model, not legal advice.
 // ---------------------------------------------------------------------------
 
 import { z } from 'zod'
 import { floorShares, roundPrice } from './rounding'
 import { accruedSimpleInterest, daysBetween } from './convertibleNote'
+import { noteAccruedInterest } from './capTableSchedules'
 import { entrySpec } from './entryValidation'
 
 function round2(x: number): number {
@@ -519,8 +520,25 @@ export function liquidityWaterfall(inputs: WaterfallInputs, price: number): Wate
 //   is reproduced here from its published description and replayed against the reachable
 //   worked examples cited in the tests.
 // - YC Post-Money Safe User Guide §A.3, §C.1 (via safeLiquidityShares above) for safes.
+// - YC "Safe: Valuation Cap" pre-money form (2016 edition, archived at
+//   https://web.archive.org/web/20160414103913/http://www.ycombinator.com/docs/SAFE_Cap.rtf),
+//   §1(b) and the Liquidity Capitalization and Liquidity Price definitions, for pre-money safes
+//   (safeConversionShares).
+// - YC "Post-Money Safe - MFN Only" (linked from https://www.ycombinator.com/documents, verified
+//   2026-12-02), §1(b): an MFN safe's Liquidity Event payment is "equal to the Purchase Amount
+//   (the 'Cash-Out Amount')".
+// - YC "Post-Money Safe - Discount Only" (same page), §1(b), §1(d) and "Liquidity Price": the
+//   greater of the Purchase Amount and the Conversion Amount, where the Liquidity Price is "the
+//   fair market value of the Common Stock at the time of the Liquidity Event, as determined by
+//   reference to the purchase price payable in connection with such Liquidity Event,
+//   multiplied by the Discount Rate", and the Conversion Amount ranks "on par with payments
+//   for Common Stock". The 2016 pre-money discount form (archived at
+//   https://web.archive.org/web/20160305022620/http://www.ycombinator.com/docs/SAFE_Discount.rtf)
+//   defines the same Liquidity Price.
 // - Cooley GO, "Primer on Convertible Debt" (https://www.cooleygo.com/convertible-debt/) for
-//   notes as indebtedness with accrued interest (via accruedSimpleInterest's convention).
+//   notes as indebtedness with accrued interest (via accruedSimpleInterest's convention), and
+//   capTableSchedules.noteAccruedInterest for a stated day count (actual/365, actual/360,
+//   30/360 under FINRA Rule 11620(b)), annual compounding and accrual stopping at maturity.
 //
 // Scope notes (repeated on every report as `notes`, with needsReview: true):
 // - Every per-security payout is a piecewise-linear function of the equity value, read off
@@ -607,10 +625,34 @@ export interface AnalysisOption {
   class?: string
 }
 
-export interface AnalysisSafe extends WaterfallSafe {
+export interface AnalysisSafe {
+  name: string
+  /** Purchase Amount in dollars: the Cash-Out Amount. */
+  amount: number
+  /** Post-money safe: the Post-Money Valuation Cap. Conversion shares come from the
+   * simultaneous Liquidity Capitalization solve (User Guide §C.1, safeLiquidityShares). */
+  postMoneyCap?: number
+  /** Pre-money safe (YC 2016 form): the Valuation Cap. Liquidity Price = Valuation Cap ÷
+   * Liquidity Capitalization, where the capitalization excludes the unissued pool, this safe,
+   * every other safe and convertible notes, so each pre-money safe converts on the same fixed
+   * base. The 2014 discount-only form's stated liquidity valuation ("$[____] divided by the
+   * Liquidity Capitalization") is entered here too. */
+  preMoneyCap?: number
+  /** MFN safe with no election recorded: a Cash-Out Amount of the Purchase Amount only (Post-Money
+   * Safe MFN Only §1(b)); the pre-money MFN form converts at fair market value, which is worth
+   * the same Purchase Amount. Give exactly one of postMoneyCap, preMoneyCap or mfn. */
+  mfn?: boolean
+  /** The discount in percent (20 for a 20% discount; the YC Discount Rate is 100 − discountPct).
+   * With no cap and no MFN this is a discount-only safe: its Liquidity Price is the fair market
+   * value of the common "determined by reference to the purchase price payable in connection
+   * with such Liquidity Event, multiplied by the Discount Rate" (Post-Money Safe Discount Only
+   * and the 2016 pre-money discount form), so converting pays Purchase Amount ÷ Discount Rate
+   * on par with the common. Ignored when a cap is given: both capped forms set the Liquidity
+   * Price from the cap alone. */
+  discountPct?: number
   /** Seniority rank; default: pari passu with the most junior preferred series (the post-money
    * safe ranks "on par with payments for other Safes and/or Preferred Stock", User Guide §A.5;
-   * with a stacked preferred the caller states which tier). */
+   * the pre-money form states no rank against preferred, so the caller states which tier). */
   seniority?: number
 }
 
@@ -620,7 +662,18 @@ export interface AnalysisNote {
   /** Annual simple interest rate, percent. */
   annualRatePct: number
   issuedOn: string
+  /** Actual-day basis for simple interest (default 365). Superseded by dayCount. */
   basisDays?: 360 | 365
+  /** Day-count convention (capTableSchedules.noteAccruedInterest). Give basisDays or dayCount,
+   * not both. */
+  dayCount?: 'actual_365' | 'actual_360' | '30_360'
+  /** Default 'simple'. 'annual' adds each completed year's interest to the balance (Cooley GO
+   * primer: interest "turned into principal on a regular basis"). */
+  compounding?: 'simple' | 'annual'
+  /** ISO maturity date; with stopAtMaturity, interest accrues to the earlier of maturity and the
+   * exit date. */
+  maturityDate?: string
+  stopAtMaturity?: boolean
   /** Change-of-control repayment multiple of principal plus interest (default 1). */
   repaymentMultiple?: number
   /** Common shares the note may take instead of repayment at the exit, computed by the caller
@@ -673,6 +726,8 @@ const DividendTermsSchema = z.object({
   survivesConversion: z.boolean().optional(),
 })
 
+const safeBase = { name: z.string(), amount: z.number(), seniority: z.number().optional() }
+
 /** Structural schema of WaterfallAnalysisInputs (value rules stay in the functions). */
 export const WaterfallAnalysisInputsSchema = z.object({
   exitDate: z.string().optional(),
@@ -705,8 +760,17 @@ export const WaterfallAnalysisInputsSchema = z.object({
       }),
     )
     .optional(),
+  // One branch per safe form (post-money cap, pre-money cap, unelected MFN, discount-only);
+  // the function also rejects a safe that gives more than one form.
   safes: z
-    .array(z.object({ name: z.string(), amount: z.number(), postMoneyCap: z.number(), seniority: z.number().optional() }))
+    .array(
+      z.union([
+        z.object({ ...safeBase, postMoneyCap: z.number(), discountPct: z.number().optional() }),
+        z.object({ ...safeBase, preMoneyCap: z.number(), discountPct: z.number().optional() }),
+        z.object({ ...safeBase, mfn: z.literal(true) }),
+        z.object({ ...safeBase, discountPct: z.number() }),
+      ]),
+    )
     .optional(),
   notes: z
     .array(
@@ -716,6 +780,10 @@ export const WaterfallAnalysisInputsSchema = z.object({
         annualRatePct: z.number(),
         issuedOn: z.string(),
         basisDays: z.union([z.literal(360), z.literal(365)]).optional(),
+        dayCount: z.enum(['actual_365', 'actual_360', '30_360']).optional(),
+        compounding: z.enum(['simple', 'annual']).optional(),
+        maturityDate: z.string().optional(),
+        stopAtMaturity: z.boolean().optional(),
         repaymentMultiple: z.number().optional(),
         conversionShares: z.number().optional(),
       }),
@@ -762,7 +830,7 @@ export type SecurityKind = 'common' | 'option' | 'warrant' | 'preferred' | 'safe
  * notes) take the greater of the claim and the as-converted route; participating preferred
  * takes both; capped participation takes both up to the cap, then the greater of the cap
  * and conversion; repay-only notes take the claim. */
-export type SecurityMode = 'common' | 'option' | 'convertible' | 'participating' | 'capped' | 'claim-only'
+export type SecurityMode = 'common' | 'option' | 'convertible' | 'participating' | 'capped' | 'claim-only' | 'discount-convertible'
 
 export interface SecuritySummary {
   id: string
@@ -786,6 +854,8 @@ export interface SecuritySummary {
   joinsAtEquityValue: number | null
   /** Capped participation: equity value at which participation stops at the cap. */
   capReachedAtEquityValue: number | null
+  /** Discount-only safes: the Conversion Amount, Purchase Amount ÷ Discount Rate (null otherwise). */
+  conversionAmount: number | null
   holders: { name: string; shares: number }[]
   /** Claim detail: accrued dividends and note interest in dollars. */
   accruedDividends: number
@@ -887,7 +957,7 @@ function resolveSecurities(inputs: WaterfallAnalysisInputs): { securities: Secur
     ids.add(id)
     return id
   }
-  const blank = { capTotal: null, joinsAtEquityValue: null, capReachedAtEquityValue: null, accruedDividends: 0, accruedInterest: 0 }
+  const blank = { capTotal: null, joinsAtEquityValue: null, capReachedAtEquityValue: null, conversionAmount: null, accruedDividends: 0, accruedInterest: 0 }
 
   for (const h of inputs.common) {
     if (!(h.shares > 0)) throw new RangeError(`common ${h.name}: shares must be > 0`)
@@ -1009,42 +1079,33 @@ function resolveSecurities(inputs: WaterfallAnalysisInputs): { securities: Secur
 
   const safes = inputs.safes ?? []
   if (safes.length > 0) {
-    // Liquidity Capitalization (User Guide §C.1): issued and outstanding capital stock on an
-    // as-converted basis plus issued and outstanding options, excluding the unissued pool.
-    // Every outstanding option counts here, vested or not, in or out of the money. Notes with
-    // change-of-control conversion shares count as Converting Securities (the guide's Appendix
-    // II Q4 convention of one fixed solve, as for the safes themselves).
-    const optionsOutstanding = (inputs.options ?? []).reduce((a, o) => a + o.shares, 0)
-    const noteConversionShares = (inputs.notes ?? []).reduce((a, n) => a + (n.conversionShares ?? 0), 0)
-    const outstanding =
-      inputs.common.reduce((a, h) => a + h.shares, 0) +
-      optionsOutstanding +
-      noteConversionShares +
-      securities.filter((s) => s.kind === 'preferred').reduce((a, s) => a + s.residualShares, 0)
-    const conv = safeLiquidityShares(safes, outstanding)
+    const shares = safeConversionShares(inputs, securities)
     safes.forEach((safe, i) => {
       const seniority = safe.seniority ?? juniorMost
       if (!Number.isInteger(seniority) || seniority < 1) throw new RangeError(`safe ${safe.name}: seniority must be an integer >= 1`)
+      const n = shares[i]!
+      const discountOnly = safeForm(safe) === 'discount-only'
       securities.push({
         ...blank,
         id: base(safe.name),
         name: safe.name,
         class: 'Safes',
         kind: 'safe',
-        mode: conv[i]!.shares > 0 ? 'convertible' : 'claim-only',
-        shares: conv[i]!.shares,
-        residualShares: conv[i]!.shares,
+        mode: discountOnly ? 'discount-convertible' : n > 0 ? 'convertible' : 'claim-only',
+        conversionAmount: discountOnly ? safe.amount / (1 - (safe.discountPct as number) / 100) : null,
+        shares: n,
+        residualShares: n,
         claim: safe.amount,
         tier: seniority,
         exercisePrice: null,
-        holders: [{ name: safe.name, shares: conv[i]!.shares }],
+        holders: [{ name: safe.name, shares: n }],
       })
     })
   }
 
   for (const n of inputs.notes ?? []) {
     if (!inputs.exitDate) throw new RangeError(`note ${n.name}: notes need inputs.exitDate for accrued interest`)
-    const accrued = accruedSimpleInterest(n.principal, n.annualRatePct, n.issuedOn, inputs.exitDate, n.basisDays === undefined ? undefined : { basisDays: n.basisDays })
+    const accrued = noteInterestAtExit(n, inputs.exitDate)
     const multiple = n.repaymentMultiple ?? 1
     if (!(multiple > 0)) throw new RangeError(`note ${n.name}: repaymentMultiple must be > 0`)
     const conversion = n.conversionShares ?? 0
@@ -1066,6 +1127,109 @@ function resolveSecurities(inputs: WaterfallAnalysisInputs): { securities: Secur
     })
   }
   return { securities, excludedUnvested }
+}
+
+/**
+ * A note's principal and accrued interest at the exit. With only basisDays given this is
+ * accruedSimpleInterest (actual days, simple); a stated dayCount, annual compounding or a
+ * maturity stop goes through capTableSchedules.noteAccruedInterest, whose doc comment cites the
+ * day-count and compounding sources. The note's own text controls these terms.
+ */
+function noteInterestAtExit(n: AnalysisNote, exitDate: string): { interest: number; total: number } {
+  if (n.basisDays !== undefined && n.dayCount !== undefined) {
+    throw new RangeError(`note ${n.name}: give basisDays or dayCount, not both`)
+  }
+  if (n.dayCount === undefined && n.compounding === undefined && n.maturityDate === undefined && n.stopAtMaturity === undefined) {
+    return accruedSimpleInterest(n.principal, n.annualRatePct, n.issuedOn, exitDate, n.basisDays === undefined ? undefined : { basisDays: n.basisDays })
+  }
+  // The same guard as the simple path: throws when the exit is before the issue date, so a
+  // note issued after the exit takes nothing from it.
+  daysBetween(n.issuedOn, exitDate)
+  const principal = String(n.principal)
+  if (!(n.principal >= 0) || !/^\d+(\.\d+)?$/.test(principal)) throw new RangeError(`note ${n.name}: principal must be a finite number >= 0`)
+  if (!(n.annualRatePct >= 0 && n.annualRatePct <= 100)) throw new RangeError(`note ${n.name}: annualRatePct must be in [0, 100]`)
+  const r = noteAccruedInterest({
+    principal,
+    ratePct: n.annualRatePct,
+    start: n.issuedOn,
+    asOf: exitDate,
+    dayCount: n.dayCount ?? (n.basisDays === 360 ? 'actual_360' : 'actual_365'),
+    ...(n.compounding === undefined ? {} : { compounding: n.compounding }),
+    ...(n.maturityDate === undefined ? {} : { maturityDate: n.maturityDate }),
+    ...(n.stopAtMaturity === undefined ? {} : { stopAtMaturity: n.stopAtMaturity }),
+  })
+  // Cents, the same rounding as accruedSimpleInterest.
+  const interest = round2(Number(r.interest))
+  return { interest, total: round2(n.principal + interest) }
+}
+
+/** Which liquidity terms a safe carries: exactly one of postMoneyCap, preMoneyCap, mfn, or a
+ * discountPct alone. */
+function safeForm(safe: AnalysisSafe): 'post-money' | 'pre-money' | 'mfn' | 'discount-only' {
+  if (!(safe.amount > 0) || !Number.isFinite(safe.amount)) throw new RangeError(`safe ${safe.name}: amount must be > 0`)
+  if (safe.discountPct !== undefined && !(safe.discountPct > 0 && safe.discountPct < 100)) {
+    throw new RangeError(`safe ${safe.name}: discountPct must be above 0 and below 100`)
+  }
+  if (safe.mfn === true && safe.discountPct !== undefined) {
+    throw new RangeError(`safe ${safe.name}: an MFN safe takes a discount through a recorded election; give mfn or discountPct, not both`)
+  }
+  const given = [safe.postMoneyCap !== undefined, safe.preMoneyCap !== undefined, safe.mfn === true].filter(Boolean).length
+  if (given === 0 && safe.discountPct !== undefined) return 'discount-only'
+  if (given !== 1) {
+    throw new RangeError(`safe ${safe.name}: give exactly one of postMoneyCap, preMoneyCap or mfn: true, or a discountPct alone`)
+  }
+  if (safe.mfn === true) return 'mfn'
+  if (safe.preMoneyCap !== undefined) {
+    if (!(safe.preMoneyCap > 0) || !Number.isFinite(safe.preMoneyCap)) throw new RangeError(`safe ${safe.name}: preMoneyCap must be > 0`)
+    return 'pre-money'
+  }
+  return 'post-money'
+}
+
+/**
+ * Conversion shares for every safe at a liquidity event, in input order.
+ *
+ * - Pre-money safe (YC Safe: Valuation Cap, 2016 form): shares = Purchase Amount ÷ Liquidity
+ *   Price, Liquidity Price = Valuation Cap ÷ Liquidity Capitalization, and the Liquidity
+ *   Capitalization is the as-converted capital stock "assuming exercise or conversion of all
+ *   outstanding vested and unvested options, warrants and other convertible securities, but
+ *   excluding: (i) shares of Common Stock reserved and available for future grant ...; (ii)
+ *   this instrument; (iii) other Safes; and (iv) convertible promissory notes". The base is
+ *   therefore common + every outstanding option and warrant + preferred as converted, the same
+ *   for every pre-money safe. Shares floor to whole shares (floorShares), the convention used
+ *   for the post-money solve.
+ * - Post-money safe: the User Guide §C.1 simultaneous solve (safeLiquidityShares) over the
+ *   same base plus note conversion shares and the pre-money safes' conversion shares, which
+ *   are Converting Securities in the post-money Liquidity Capitalization.
+ * - Unelected MFN safe: 0 shares; it takes its Purchase Amount as a cash-out claim.
+ * - Discount-only safe: 0 fixed shares. Its share count is Purchase Amount ÷ (Discount Rate ×
+ *   the common's per-share value in the deal), which depends on the exit value, so the
+ *   breakpoint schedule pays its Conversion Amount directly. It is left out of the post-money
+ *   solve, which needs fixed share counts.
+ */
+function safeConversionShares(inputs: WaterfallAnalysisInputs, securities: readonly SecuritySummary[]): number[] {
+  const safes = inputs.safes ?? []
+  const forms = safes.map(safeForm)
+  // Every outstanding option and warrant counts, vested or not, in or out of the money (both
+  // forms say "all outstanding vested and unvested options, warrants").
+  const base =
+    inputs.common.reduce((a, h) => a + h.shares, 0) +
+    (inputs.options ?? []).reduce((a, o) => a + o.shares, 0) +
+    securities.filter((s) => s.kind === 'preferred').reduce((a, s) => a + s.residualShares, 0)
+  const out = safes.map((safe, i) => (forms[i] === 'pre-money' ? floorShares((safe.amount * base) / (safe.preMoneyCap as number)) : 0))
+  const postIdx = forms.flatMap((f, i) => (f === 'post-money' ? [i] : []))
+  if (postIdx.length > 0) {
+    // Notes with change-of-control conversion shares count as Converting Securities (the
+    // guide's Appendix II Q4 convention of one fixed solve, as for the safes themselves).
+    const noteConversionShares = (inputs.notes ?? []).reduce((a, n) => a + (n.conversionShares ?? 0), 0)
+    const preMoneyShares = out.reduce((a, b) => a + b, 0)
+    const conv = safeLiquidityShares(
+      postIdx.map((i) => ({ name: safes[i]!.name, amount: safes[i]!.amount, postMoneyCap: safes[i]!.postMoneyCap as number })),
+      base + noteConversionShares + preMoneyShares,
+    )
+    postIdx.forEach((i, k) => (out[i] = conv[k]!.shares))
+  }
+  return out
 }
 
 function resolveDeductions(d: ExitDeductions | undefined): BreakpointSchedule['deductions'] {
@@ -1102,6 +1266,9 @@ function equityToExit(equity: number, d: BreakpointSchedule['deductions']): numb
  * 1. Preference phase: seniority tiers in rank order (notes at rank 0, then preferred and safe
  *    tiers); within a tier claims are paid ratably by amount (NVCA Model COD §2.1 pari passu
  *    alternative).
+ * 1b. Discount-only safes (Conversion Amount = Purchase Amount ÷ Discount Rate, on par with the
+ *    common at the deal-implied fair market value) take the dollars after every claim until
+ *    each has its Conversion Amount; see the phase's comment for the ordering.
  * 2. Residual phase, indexed by v, the value per as-converted common share: common shares
  *    share from v = 0; participating preferred shares as converted (NVCA §2.2); an option
  *    joins at v = its exercise price; a convertible joins at v = claim ÷ as-converted shares,
@@ -1160,6 +1327,45 @@ export function waterfallBreakpoints(inputs: WaterfallAnalysisInputs): Breakpoin
     pushTranche('preference', cum, cum + total, new Map(members.map((s) => [s.id, s.claim])), null, null)
     cum += total
     addBreakpoint(cum, null, `rank ${tier} claims paid in full (${members.map((s) => s.name).join(', ')})`)
+  }
+
+  // --- 1b. Discount-only safes ---
+  // A converting discount-only safe holds Purchase Amount ÷ (Discount Rate × v) shares at the
+  // common value v, worth its Conversion Amount c = Purchase Amount ÷ Discount Rate whatever v
+  // is, so the common shares nothing until every converting safe has c. Below that the
+  // converting safes split the dollars in proportion to c (their share counts stay in that
+  // ratio as v falls to zero). Indexed by the level ρ = dollars ÷ c, a safe gives up its
+  // Purchase Amount for conversion once ρ exceeds its Discount Rate (ρ × c = Purchase Amount
+  // there, so the switch is continuous), and the phase ends at ρ = 1.
+  const discount = securities
+    .filter((s) => s.mode === 'discount-convertible')
+    .map((s) => ({ s, rate: s.claim / (s.conversionAmount as number) }))
+    .sort((a, b) => a.rate - b.rate)
+  if (discount.length > 0) {
+    const group = new Map<string, number>()
+    let rho = discount[0]!.rate
+    let k = 0
+    const join = () => {
+      while (k < discount.length && discount[k]!.rate <= rho + EPS) {
+        const d = discount[k++]!
+        group.set(d.s.id, d.s.conversionAmount as number)
+        d.s.joinsAtEquityValue = cum
+        addBreakpoint(cum, 0, `${d.s.name} converts (deal-implied fair market value × its Discount Rate)`)
+      }
+    }
+    join()
+    while (rho < 1 - EPS) {
+      const next = k < discount.length ? Math.min(discount[k]!.rate, 1) : 1
+      const weight = [...group.values()].reduce((a, b) => a + b, 0)
+      if (next > rho) {
+        const size = (next - rho) * weight
+        pushTranche('residual', cum, cum + size, new Map(group), null, 0)
+        cum += size
+      }
+      rho = next
+      join()
+    }
+    addBreakpoint(cum, 0, 'discount-only safes receive their full Conversion Amounts')
   }
 
   // --- 2. Residual phase ---
@@ -1224,8 +1430,30 @@ export function waterfallBreakpoints(inputs: WaterfallAnalysisInputs): Breakpoin
     notes: [
       'Breakpoints are equity values (after debt payoff, transaction expenses and carve-out); exitValue maps each back to the headline price.',
       'Conversion thresholds assume each holder takes the greater of its claim and its as-converted value (NVCA Model COD Art. Fourth B §2.1); the charter text controls.',
+      ...safeFormNotes(inputs.safes ?? []),
     ],
   }
+}
+
+function safeFormNotes(safes: readonly AnalysisSafe[]): string[] {
+  const out: string[] = []
+  if (safes.some((s) => s.preMoneyCap !== undefined)) {
+    out.push(
+      'Pre-money safes convert at Valuation Cap ÷ Liquidity Capitalization, a capitalization that excludes the unissued pool, every safe and convertible notes (YC Safe: Valuation Cap, 2016 form). The form ranks cash-out safes only among themselves; their tier against preferred is the stated seniority input. In a shortfall the form converts the unpaid Purchase Amount to common, which receives nothing once the claims exhaust the proceeds.',
+    )
+  }
+  if (safes.some((s) => s.discountPct !== undefined && s.postMoneyCap === undefined && s.preMoneyCap === undefined && s.mfn !== true)) {
+    out.push(
+      'Discount-only safes convert at the deal-implied fair market value of the common times the Discount Rate, so converting pays Purchase Amount ÷ Discount Rate and the common shares nothing until every converting safe has it. They are left out of the post-money safes\' Liquidity Capitalization, whose solve needs fixed share counts.',
+    )
+  }
+  if (safes.some((s) => s.discountPct !== undefined && (s.postMoneyCap !== undefined || s.preMoneyCap !== undefined))) {
+    out.push('A capped safe\'s discount does not apply at a liquidity event: the capped forms set the Liquidity Price from the cap alone.')
+  }
+  if (safes.some((s) => s.mfn === true)) {
+    out.push('Unelected MFN safes take their Purchase Amount as a cash-out claim (Post-Money Safe MFN Only §1(b)); record an MFN election to model the elected terms.')
+  }
+  return out
 }
 
 /** Exact (unrounded) dollars per security at an equity value, read off the schedule. */
@@ -1275,6 +1503,8 @@ function decisionAt(s: SecuritySummary, equity: number): AnalysisDecision {
       return 'participate'
     case 'claim-only':
       return s.kind === 'safe' ? 'cash-out' : 'repay'
+    case 'discount-convertible':
+      return joined ? 'convert' : 'cash-out'
     case 'convertible':
       if (joined) return 'convert'
       return s.kind === 'safe' ? 'cash-out' : s.kind === 'note' ? 'repay' : 'preference'
@@ -1543,7 +1773,7 @@ export function conversionEquilibrium(inputs: WaterfallAnalysisInputs, equityVal
   waterfallAnalysisEntry.validate(inputs, equityValue)
   if (!(equityValue >= 0)) throw new RangeError('equityValue must be >= 0')
   const { securities } = resolveSecurities(inputs)
-  const choosers = securities.filter((s) => s.mode === 'convertible' || s.mode === 'capped')
+  const choosers = securities.filter((s) => s.mode === 'convertible' || s.mode === 'capped' || s.mode === 'discount-convertible')
   const routes: Record<string, 'convert' | 'claim'> = Object.fromEntries(choosers.map((s) => [s.id, 'claim' as const]))
 
   const evaluate = (r: Record<string, 'convert' | 'claim'>): Record<string, number> => {
@@ -1556,6 +1786,15 @@ export function conversionEquilibrium(inputs: WaterfallAnalysisInputs, equityVal
       const total = m.reduce((a, s) => a + s.claim, 0)
       const paid = Math.min(remaining, total)
       for (const s of m) pay[s.id] = (paid * s.claim) / total
+      remaining -= paid
+    }
+    // Converting discount-only safes take up to their Conversion Amounts, pro rata to them,
+    // before the common shares anything (their share counts grow as v falls).
+    const discount = securities.filter((s) => s.mode === 'discount-convertible' && r[s.id] === 'convert')
+    const conversionTotal = discount.reduce((a, s) => a + (s.conversionAmount as number), 0)
+    if (conversionTotal > 0 && remaining > 0) {
+      const paid = Math.min(remaining, conversionTotal)
+      for (const s of discount) pay[s.id] = (pay[s.id] ?? 0) + (paid * (s.conversionAmount as number)) / conversionTotal
       remaining -= paid
     }
     // residual water-filling: f(v) = Σ payout(v)

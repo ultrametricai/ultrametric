@@ -18,6 +18,7 @@ import * as convertibleNote from '../lib/openstartup/convertibleNote'
 import * as deFranchiseTax from '../lib/openstartup/deFranchiseTax'
 import * as deadlines from '../lib/openstartup/deadlines'
 import * as deferredRevenue from '../lib/openstartup/deferredRevenue'
+import * as form3921 from '../lib/openstartup/form3921'
 import * as election83b from '../lib/openstartup/election83b'
 import * as equityComp from '../lib/openstartup/equityComp'
 import * as optionTax from '../lib/openstartup/optionTax'
@@ -26,6 +27,7 @@ import * as qsbs from '../lib/openstartup/qsbs'
 import * as rdCredit from '../lib/openstartup/rdCredit'
 import * as round from '../lib/openstartup/round'
 import * as roundComposer from '../lib/openstartup/roundComposer'
+import * as rule701 from '../lib/openstartup/rule701'
 import * as runway from '../lib/openstartup/runway'
 import * as unitEconomics from '../lib/openstartup/unitEconomics'
 import * as valuation409a from '../lib/openstartup/valuation409a'
@@ -480,6 +482,51 @@ export const CONFORMANCE_MODULES: readonly ConformanceModuleDef[] = [
     ],
   },
   {
+    id: 'form3921',
+    ns: form3921,
+    fn: 'form3921Returns',
+    cases: [
+      {
+        name: 'tax-year-2025-due-dates',
+        description:
+          'One fictional 2025 ISO exercise (granted 2023-03-15 at $0.42, exercised 2025-06-02 at a $1.85 FMV, 12,000 ' +
+          'shares) mapped to Boxes 1 to 5, with the 2025 due dates the General Instructions publish: furnish by ' +
+          '2026-02-02 and file on paper by 2026-03-02 (January 31 and February 28, 2026 fall on a Saturday), e-file by ' +
+          '2026-03-31.',
+        source:
+          'IRS General Instructions for Certain Information Returns (2025), Parts C, F and M ' +
+          '(https://www.irs.gov/instructions/i1099gi); Instructions for Forms 3921 and 3922 (Rev. April 2025), boxes 1-6 ' +
+          '(https://www.irs.gov/instructions/i3921)',
+        inputs: [
+          [
+            { exerciseId: 'ex-1', employeeRef: 'holder-a', optionType: 'ISO', grantDate: '2023-03-15', exerciseDate: '2025-06-02', exercisePricePerShare: 0.42, fmvPerShareOnExerciseDate: 1.85, sharesTransferred: 12_000 },
+          ],
+        ],
+        expected: {
+          needsReview: true,
+          years: [
+            {
+              taxYear: 2025,
+              returnCount: 1,
+              eFileRequired: 'needs_review',
+              dueDates: { furnishRecipientBy: '2026-02-02', filePaperBy: '2026-03-02', fileElectronicBy: '2026-03-31' },
+              rows: [
+                {
+                  box1DateOptionGranted: '2023-03-15',
+                  box2DateOptionExercised: '2025-06-02',
+                  box3ExercisePricePerShare: 0.42,
+                  box4FmvPerShareOnExerciseDate: 1.85,
+                  box5SharesTransferred: 12_000,
+                  box6Required: false,
+                },
+              ],
+            },
+          ],
+        },
+      },
+    ],
+  },
+  {
     id: 'optionTax',
     ns: optionTax,
     fn: 'iso100kAttribution',
@@ -735,6 +782,50 @@ export const CONFORMANCE_MODULES: readonly ConformanceModuleDef[] = [
             conversionPriceAtClose: 1.1144,
             conversionRatioAtClose: 1,
           },
+        },
+      },
+    ],
+  },
+  {
+    id: 'rule701',
+    ns: rule701,
+    fn: 'rule701Report',
+    cases: [
+      {
+        name: 'sec-cdi-271-26-three-fixed-periods',
+        description:
+          'SEC staff example: options with an aggregate exercise price of $9.9 million, $10.1 million and $9.6 million ' +
+          'granted in three consecutive fixed 12-month periods. Only the second period exceeds $10 million, so only its ' +
+          'grant requires the Rule 701(e) disclosure. Fictional balance sheets ($80,000,000 total assets) keep every period ' +
+          'within the 701(d)(2) limit; the current (third) period has $400,000 of disclosure headroom.',
+        source:
+          'SEC Division of Corporation Finance, Securities Act Rules C&DIs 271.26 and 271.27 ' +
+          '(https://www.sec.gov/rules-regulations/staff-guidance/compliance-disclosure-interpretations/securities-act-rules); ' +
+          'replayed in lib/openstartup/__tests__/rule701.test.ts',
+        inputs: [
+          {
+            sales: [
+              { id: 'period-1', kind: 'option', date: '2023-06-01', shares: 9_900_000, aggregateSalesPrice: 9_900_000 },
+              { id: 'period-2', kind: 'option', date: '2024-06-01', shares: 10_100_000, aggregateSalesPrice: 10_100_000 },
+              { id: 'period-3', kind: 'option', date: '2025-06-01', shares: 9_600_000, aggregateSalesPrice: 9_600_000 },
+            ],
+            balanceSheets: [
+              { date: '2022-12-31', totalAssets: 80_000_000, outstandingClassShares: 20_000_000 },
+              { date: '2023-12-31', totalAssets: 80_000_000, outstandingClassShares: 20_000_000 },
+              { date: '2024-12-31', totalAssets: 80_000_000, outstandingClassShares: 20_000_000 },
+            ],
+            asOf: '2025-12-31',
+            fiscalYearEnd: '12-31',
+            fixedPeriodStart: '2023-01-01',
+          },
+        ],
+        expected: {
+          method: 'fixed',
+          current: { periodStart: '2025-01-01', periodEnd: '2025-12-31', aggregateSalesPrice: 9_600_000, disclosureRequired: false, disclosureHeadroom: 400_000, withinLimit: true },
+          firstDisclosureRequiredOn: '2024-06-01',
+          firstLimitExceededOn: null,
+          salesRequiringDisclosure: ['period-2'],
+          needsReview: true,
         },
       },
     ],

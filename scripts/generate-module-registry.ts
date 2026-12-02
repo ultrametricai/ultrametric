@@ -23,6 +23,7 @@ import * as deadlines from '../lib/openstartup/deadlines'
 import * as deferredRevenue from '../lib/openstartup/deferredRevenue'
 import * as election83b from '../lib/openstartup/election83b'
 import * as equityComp from '../lib/openstartup/equityComp'
+import * as form3921 from '../lib/openstartup/form3921'
 import * as grant409aSanity from '../lib/openstartup/grant409aSanity'
 import * as optionTax from '../lib/openstartup/optionTax'
 import * as payrollTax from '../lib/openstartup/payrollTax'
@@ -30,6 +31,7 @@ import * as qsbs from '../lib/openstartup/qsbs'
 import * as rdCredit from '../lib/openstartup/rdCredit'
 import * as round from '../lib/openstartup/round'
 import * as roundComposer from '../lib/openstartup/roundComposer'
+import * as rule701 from '../lib/openstartup/rule701'
 import * as runway from '../lib/openstartup/runway'
 import * as unitEconomics from '../lib/openstartup/unitEconomics'
 import * as valuation409a from '../lib/openstartup/valuation409a'
@@ -181,6 +183,19 @@ export const REGISTRY_ENTRIES: readonly RegistryEntryDef[] = [
     ],
   },
   {
+    id: 'form3921',
+    ns: form3921,
+    entry: form3921.form3921ReturnsEntry,
+    title: 'Form 3921 data',
+    anchor: 'form-3921-data',
+    note: 'Data output only: Boxes 1 to 5 per ISO exercise, a Box 6 flag, due dates per exercise year, and a CSV. Names, addresses and TINs are added by the preparer; non-ISO exercises are rejected.',
+    exampleArgs: [
+      [
+        { exerciseId: 'ex-1', employeeRef: 'holder-a', optionType: 'ISO', grantDate: '2023-03-15', exerciseDate: '2025-06-02', exercisePricePerShare: 0.42, fmvPerShareOnExerciseDate: 1.85, sharesTransferred: 12_000 },
+      ],
+    ],
+  },
+  {
     id: 'grant409aSanity',
     ns: grant409aSanity,
     entry: grant409aSanity.grantSanityReportEntry,
@@ -257,6 +272,23 @@ export const REGISTRY_ENTRIES: readonly RegistryEntryDef[] = [
         { kind: 'safe', name: 'Angel SAFE', amount: 500_000, cap: 5_000_000 },
       ],
       { name: 'Series A', preMoney: 8_000_000, newMoney: 2_000_000, poolTargetPct: 10 },
+    ],
+  },
+  {
+    id: 'rule701',
+    ns: rule701,
+    entry: rule701.rule701ReportEntry,
+    note: 'Sales are Rule 701 sales only: options dated at grant and priced at exercise price x shares. Omit fixedPeriodStart for rolling 12-month periods.',
+    exampleArgs: [
+      {
+        sales: [
+          { id: 'grant-1', kind: 'option', date: '2026-02-01', shares: 700_000, aggregateSalesPrice: 1_400_000 },
+          { id: 'founder-stock', kind: 'restricted_stock', date: '2026-03-01', shares: 50_000, aggregateSalesPrice: 5_000 },
+        ],
+        balanceSheets: [{ date: '2025-12-31', totalAssets: 2_000_000, outstandingClassShares: 5_000_000 }],
+        asOf: '2026-04-01',
+        fiscalYearEnd: '12-31',
+      },
     ],
   },
   {
