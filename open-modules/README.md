@@ -77,6 +77,7 @@ lines; edit the map, rerun the script.
 | --- | --- | --- | --- | --- |
 | [Convertible notes](#convertible-notes) | Interest, cap/discount conversion, maturity paths, pricing with notes | Raise pre-seed funding · Convert fundraising instruments at the priced round | Cooley GO convertible-debt primers | verified |
 | [Priced-round mechanics](#priced-round-mechanics) | Pro rata, pool-from-hiring-plan, down-round model, secondaries | Close a priced equity round · Convert fundraising instruments at the priced round | YC User Guide §E; Rewarding Talent; Springmeyer; Cooley GO | verified |
+| [Decimal pro rata allocation and multiple closings](#decimal-pro-rata-allocation-and-multiple-closings) | Pro rata entitlements and bases, super pro rata, take-up, oversubscription, cutbacks; per-closing pro formas | Close a priced equity round · Convert fundraising instruments at the priced round | YC Appendix II Ex. 1; NVCA IRA §4.1; NVCA SPA §1.2(b) | verified + property-tested |
 | [Priced-round composer](#priced-round-composer) | The round end-to-end: term sheet → wires/issuance → post-close | Close a priced equity round · Convert fundraising instruments at the priced round | YC Appendix II Ex. 1, replayed end-to-end | verified by composition-equality |
 | [Anti-dilution](#anti-dilution) | NVCA weighted-average / full-ratchet conversion-price adjustments, Exempted Securities, waivers, splits and the pay-to-play conversion | Close a priced equity round · Take a down round or recap | NVCA model COD; Springmeyer worked example | verified + property-tested |
 | [Liquidity-event waterfall](#liquidity-event-waterfall) | Per-holder and per-class proceeds at an exit value, breakpoints, exit-value sweeps | Raise pre-seed funding · Close a priced equity round | YC User Guide Appendix II Ex. 1 Q3/Q4; Equidam; Hustle Fund; CPA Journal (Sept 2020) | verified + property-tested |
@@ -669,6 +670,57 @@ valuation questions; every report carries `needsReview`.
 Provisions in Venture Capital Transactions"
 (https://www.calstartuplawfirm.com/business-lawyer-blog/anti-dilution-provisions.php) ·
 Cooley GO glossary, "Secondary Sale" (https://www.cooleygo.com/glossary/secondary-sale/).
+
+### Decimal pro rata allocation and multiple closings
+
+`lib/openstartup/roundAllocation.ts` allocates the shares a priced round offers between
+holders with pro rata rights and the new investors, and lays the round out across an
+initial closing and additional closings. Share counts are integer strings and the
+arithmetic is exact; percentages carry 8 decimal places. Invalid inputs raise `RangeError`.
+
+| Function | Required inputs | Returns |
+| --- | --- | --- |
+| `proRataBasisShares` | a basis, the holder's and the company's share counts (outstanding, derivatives, converting, unissued pool) | `heldShares` and `basisShares` for that basis |
+| `allocateProRata` | `offeredShares`, `rights`, `newInvestors` | per right: entitlement, election, cutback, oversubscription and allocation; per new investor: allocation and cutback; unsold shares |
+| `planClosings` | holdings before the round, pool before and top-up, conversions, `closings` | per closing and final: shares issued, pool, fully diluted shares and ownership by holder |
+
+The `fully_diluted` basis follows NVCA IRA §4.1(b): common held including common issuable
+on the holder's preferred and Derivative Securities, over all common outstanding on the same
+assumption, so the unissued reserve is left out. `fully_diluted_with_pool` adds the reserve
+to the denominator; `outstanding` counts issued stock only. `safe_company_capitalization`
+is the YC Pro Rata Side Letter ratio: the holder's conversion shares from its post-money
+safes over the Company Capitalization.
+
+Entitlement is floor(offered × held × multiple ÷ basis), where `multiple` (default 1) is a
+super pro rata term. Each right is taken up in full, in part (`partialShares`, at most the
+entitlement) or not at all. Elections above the shares offered are cut back in proportion
+to the elections. The unsubscribed entitlement goes to holders that took up in full and set
+`oversubscribeShares`, in proportion to held shares and capped at each request, as in NVCA
+IRA §4.1(b). The pro rata purchases come out of the new investors' requests: investors
+without `lead: true` are cut back first, in proportion to their requests.
+
+`planClosings` issues safe and note conversions at the initial closing and every purchase
+at the round's single price (NVCA SPA §1.2(b) additional closings sell on the same terms).
+`poolTopUp: 'initial'` reserves the whole top-up at the initial closing; `'spread'` adds it
+in proportion to the shares sold so far, rounded up. It rejects an additional closing after
+`additionalClosingDeadline`, additional shares above `maxAdditionalShares`, and purchases
+after the initial closing by holders in `initialClosingOnly` (a YC side letter right ends
+at the initial closing). `modelDecimalRound` takes `sizingNewMoney` so an initial closing,
+or a round whose purchases changed under pro rata carve-outs, prices and sizes its pool on
+the whole round's new money.
+
+**Sources and tests.** `roundAllocation.test.ts` replays YC Post-Money Safe User Guide
+Appendix II Example 1: Investor B's 1,176,470 conversion shares over the 11,764,705
+Company Capitalization give 448,671 of the 4,486,719 Series A shares, the lead keeps
+3,589,375 and the other new investors take 448,673. It compares entitlements with
+`round.ts` `proRataShares` across generated inputs and checks that allocations never exceed
+the shares offered. The module quotes the
+[YC Pro Rata Side Letter and post-money safe](https://www.ycombinator.com/documents), the
+[NVCA model IRA, SPA and charter](https://nvca.org/model-legal-documents/) and the
+[Holloway pro rata section](https://holloway.com/g/venture-capital/sections/pro-rata-rights).
+The cutback and pool-spread rules are module conventions, stated in each result's notes.
+Anti-dilution across closings (the charter's Multiple Closing Dates clause) is computed by
+the anti-dilution module from each closing's issuance.
 
 ### Priced-round composer
 
