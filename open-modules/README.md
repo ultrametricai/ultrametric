@@ -89,6 +89,7 @@ lines; edit the map, rerun the script.
 | [Employer payroll tax](#employer-payroll-tax) | FICA/FUTA employer load, per-employee cost | Set up payroll · Hire first employee · Run payroll | IRS Pub 15 / instructions (pinned maxima) | verified, FEDERAL ONLY |
 | [Delaware franchise tax](#delaware-franchise-tax) | Both published methods, exactly; the March comparison | File DE franchise tax · Cure a Delaware franchise tax delinquency | 8 Del. C. § 503 + Division worked examples | verified |
 | [R&D tax mechanics](#rd-tax-mechanics) | § 174 amortization patterns, § 41(h) offset caps, Form 8974 application | Claim research-and-development tax incentives | IRC § 174/41; Form 8974 instructions | explanation + arithmetic — never a credit computation |
+| [Form 3921 data](#form-3921-data) | Boxes 1 to 5 per ISO exercise, due dates per exercise year, CSV | — | IRS General Instructions for Certain Information Returns (2025) dates | data only, always `needsReview` |
 
 ### Finance & runway
 
@@ -809,6 +810,41 @@ Rev. Proc. 2024-40 § 2.11 (https://www.irs.gov/pub/irs-drop/rp-24-40.pdf) · Re
 `us-fed.iso-exercise-no-regular-income`, `us-fed.iso-holding-periods-disqualifying`,
 `us-fed.iso-100k-limit`, `us-fed.iso-amt-adjustment`, `us-fed.amt-exemption-2025`,
 `us-fed.amt-exemption-2026`.
+
+### Form 3921 data
+
+`lib/openstartup/form3921.ts` prepares Form 3921 data from recorded incentive stock
+option exercises. It produces rows and a CSV; it does not file a return. Exercises
+that are not ISO exercises are rejected.
+
+| Function | Inputs | Returns |
+| --- | --- | --- |
+| `form3921Returns` | exercises (`exerciseId`, `employeeRef`, `optionType`, `grantDate`, `exerciseDate`, `exercisePricePerShare`, `fmvPerShareOnExerciseDate`, `sharesTransferred`, optional `transferorIsIssuer`); optional `taxYear`, and `otherInformationReturnCount` for that year | rows grouped by calendar year of exercise, each year's due dates and e-file requirement, and one CSV |
+| `form3921Row` | one exercise | Box 1 grant date, Box 2 exercise date, Box 3 exercise price per share, Box 4 FMV per share on the exercise date, Box 5 shares transferred, and `box6Required` |
+| `form3921DueDates` | calendar year of exercise | furnish-to-employee, paper-filing and e-filing dates |
+| `form3921Csv` | rows | CSV with a header row of the box columns |
+
+Box 6 (the name, address and TIN of the corporation whose stock is transferred) applies
+only when that corporation is not the transferor; the row carries a flag and the preparer
+adds the identity fields. The regular due dates are January 31 (employee copy), February 28
+(paper) and March 31 (electronic) of the year after the exercise, moved to Monday when
+they fall on a Saturday or Sunday. A filer with 10 or more information returns of any type
+in the year must e-file; with fewer than 10 Forms 3921 and no count of other returns,
+`eFileRequired` is `needs_review`.
+
+**Worked example.** `lib/openstartup/__tests__/form3921.test.ts` replays the dates the
+2025 General Instructions publish for Forms 3921: furnish by February 2, 2026 and file on
+paper by March 2, 2026 (January 31 and February 28, 2026 are Saturdays), e-file by
+March 31, 2026.
+
+**Honesty boundaries.** Legal holidays are not modeled; a legal holiday in the District
+of Columbia or the state where a paper return is filed also moves a date, so every result
+is `needsReview`. Names, addresses and TINs are outside the module.
+
+**Sources.** Instructions for Forms 3921 and 3922 (Rev. April 2025) —
+https://www.irs.gov/instructions/i3921 · General Instructions for Certain Information
+Returns (2025) — https://www.irs.gov/instructions/i1099gi · law rules
+`us-fed.form-3921-boxes`, `us-fed.form-3921-due-dates`.
 
 ### Employer payroll tax
 
