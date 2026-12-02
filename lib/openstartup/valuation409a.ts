@@ -302,6 +302,9 @@ export interface OpmAllocation {
 
 function assertNoDeductions(inputs: WaterfallAnalysisInputs): void {
   if (inputs.deductions) throw new RangeError('the OPM allocates total equity value: pass inputs without exit deductions')
+  if ((inputs.phantomUnits ?? []).some((g) => g.payout === 'before')) {
+    throw new RangeError("the OPM allocates total equity value: phantom units paid 'before' the stack are an exit deduction; model them 'alongside'")
+  }
 }
 
 function classShares(schedule: BreakpointSchedule): Map<string, number> {
