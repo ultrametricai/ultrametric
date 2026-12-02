@@ -475,11 +475,13 @@ interface Piece {
   activeFrom: number
   conditionId?: string | undefined
   vestHistory: { from: number; vestDay: number }[]
-  forfeits: { day: number; units: number }[]
-  exercises: { day: number; units: number; payout: number; sharePrice?: number | undefined }[]
-  expiries: { day: number; units: number }[]
-  closed?: { day: number; kind: 'cancel' }
-  cancelledVested: { day: number; units: number }[]
+  /** Each movement keeps the exercise price in force when it was applied, so a same-day
+   * repricing does not restate an earlier movement. */
+  forfeits: { day: number; units: number; price?: number }[]
+  exercises: { day: number; units: number; payout: number; sharePrice?: number | undefined; price?: number }[]
+  expiries: { day: number; units: number; price?: number }[]
+  closed?: { day: number; kind: 'cancel'; price?: number }
+  cancelledVested: { day: number; units: number; price?: number }[]
   layers: Layer[]
 }
 
@@ -905,6 +907,8 @@ function applyEvent(m: GrantModel, e: StockCompEvent, framework: Framework): voi
   const label = `event ${e.type} on ${e.date} for grant ${m.g.id}`
   if (d < m.grantDay) throw new RangeError(`${label}: dated before the grant`)
   const live = () => m.pieces.filter((p) => !(p.closed && p.closed.day <= d))
+  // The exercise price in force now, after the events already applied today.
+  const strikeNow = m.g.type === 'rsu' || m.g.type === 'rsa' ? 0 : latestAt(m.priceHistory, d).price
   if (e.type === 'forfeit') {
     const unvested = live().filter((p) => outstandingUnvested(m, p, d) > 0)
     const available = unvested.reduce((s, p) => s + outstandingUnvested(m, p, d), 0)
@@ -915,12 +919,12 @@ function applyEvent(m: GrantModel, e: StockCompEvent, framework: Framework): voi
       let left = qty
       for (const p of [...unvested].sort((a, b) => vestDayAt(b, d) - vestDayAt(a, d))) {
         const take = Math.min(left, outstandingUnvested(m, p, d))
-        if (take > 0) p.forfeits.push({ day: d, units: take })
+        if (take > 0) p.forfeits.push({ day: d, units: take, price: strikeNow })
         left -= take
       }
     } else {
       const parts = splitInteger(qty, unvested.map((p) => outstandingUnvested(m, p, d)))
-      unvested.forEach((p, i) => parts[i]! > 0 && p.forfeits.push({ day: d, units: parts[i]! }))
+      unvested.forEach((p, i) => parts[i]! > 0 && p.forfeits.push({ day: d, units: parts[i]!, price: strikeNow }))
     }
     if (e.exerciseDeadline !== undefined) {
       const deadline = day(e.exerciseDeadline, `${label}.exerciseDeadline`)
@@ -943,7 +947,7 @@ function applyEvent(m: GrantModel, e: StockCompEvent, framework: Framework): voi
     let left = e.quantity
     for (const p of vested) {
       const take = Math.min(left, outstandingVested(m, p, d))
-      if (take > 0) p.exercises.push({ day: d, units: take, payout, sharePrice: e.sharePrice })
+      if (take > 0) p.exercises.push({ day: d, units: take, payout, sharePrice: e.sharePrice, price: strike })
       left -= take
       if (left === 0) break
     }
@@ -956,7 +960,7 @@ function applyEvent(m: GrantModel, e: StockCompEvent, framework: Framework): voi
     if (!Number.isInteger(qty) || qty < 0 || qty > available)
       throw new RangeError(`${label}: expire quantity must be an integer up to the ${available} vested outstanding units`)
     const parts = splitInteger(qty, vested.map((p) => outstandingVested(m, p, d)))
-    vested.forEach((p, i) => parts[i]! > 0 && p.expiries.push({ day: d, units: parts[i]! }))
+    vested.forEach((p, i) => parts[i]! > 0 && p.expiries.push({ day: d, units: parts[i]!, price: strikeNow }))
     return
   }
   if ((e.type === 'cancel' || e.type === 'modify') && m.liability)
@@ -975,13 +979,13 @@ function applyEvent(m: GrantModel, e: StockCompEvent, framework: Framework): voi
       if (left === 0) break
       const take = Math.min(left, outstandingUnvested(m, p, d))
       const target = splitPiece(m, p, take, d)
-      target.closed = { day: d, kind: 'cancel' }
+      target.closed = { day: d, kind: 'cancel', price: strikeNow }
       for (const l of target.layers) rebaseAll(l, d)
       left -= take
     }
     const vested = pieces.filter((p) => outstandingVested(m, p, d) > 0)
     const parts = splitInteger(left, vested.map((p) => outstandingVested(m, p, d)))
-    vested.forEach((p, i) => parts[i]! > 0 && p.cancelledVested.push({ day: d, units: parts[i]! }))
+    vested.forEach((p, i) => parts[i]! > 0 && p.cancelledVested.push({ day: d, units: parts[i]!, price: strikeNow }))
     return
   }
   // modify
@@ -1222,11 +1226,11 @@ function optionRollForward(models: GrantModel[], type: 'option' | 'sar', from: n
     }
     if (inRange(m.grantDay)) granted.push({ units: m.g.quantity, value: m.g.exercisePrice ?? 0 })
     for (const p of m.pieces) {
-      for (const x of p.exercises) if (inRange(x.day)) exercised.push({ units: x.units, value: price(m, x.day) })
-      for (const x of p.forfeits) if (inRange(x.day)) forfeited.push({ units: x.units, value: price(m, x.day) })
-      for (const x of p.expiries) if (inRange(x.day)) expired.push({ units: x.units, value: price(m, x.day) })
-      for (const x of p.cancelledVested) if (inRange(x.day)) cancelled.push({ units: x.units, value: price(m, x.day) })
-      if (p.closed && inRange(p.closed.day)) cancelled.push({ units: baseUnits(p, p.closed.day), value: price(m, p.closed.day) })
+      for (const x of p.exercises) if (inRange(x.day)) exercised.push({ units: x.units, value: x.price ?? price(m, x.day) })
+      for (const x of p.forfeits) if (inRange(x.day)) forfeited.push({ units: x.units, value: x.price ?? price(m, x.day) })
+      for (const x of p.expiries) if (inRange(x.day)) expired.push({ units: x.units, value: x.price ?? price(m, x.day) })
+      for (const x of p.cancelledVested) if (inRange(x.day)) cancelled.push({ units: x.units, value: x.price ?? price(m, x.day) })
+      if (p.closed && inRange(p.closed.day)) cancelled.push({ units: baseUnits(p, p.closed.day), value: p.closed.price ?? price(m, p.closed.day) })
       const vd = vestDayAt(p, to)
       const short = inRange(vd) ? performanceShortfall(m, p, vd) : 0
       if (short > 0) forfeited.push({ units: short, value: price(m, vd) })
@@ -1407,7 +1411,7 @@ export function stockCompensationReport(input: StockCompInput): StockCompReport 
         if (!inRange(x.day)) continue
         if (x.sharePrice === undefined) intrinsicKnown = false
         else {
-          const strike = m.g.type === 'rsu' || m.g.type === 'rsa' ? 0 : latestAt(m.priceHistory, x.day).price
+          const strike = m.g.type === 'rsu' || m.g.type === 'rsa' ? 0 : (x.price ?? latestAt(m.priceHistory, x.day).price)
           intrinsicExercised += x.units * Math.max(0, x.sharePrice - strike)
         }
       }
