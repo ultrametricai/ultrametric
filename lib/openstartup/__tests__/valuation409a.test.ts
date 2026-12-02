@@ -270,6 +270,25 @@ describe('review regressions (PR #780)', () => {
   })
 })
 
+describe('safe forms reach the 409A prototype through the shared breakpoint schedule', () => {
+  it('pre-money, discount-only and unelected MFN safes allocate under the forward OPM and the values sum to the equity value', () => {
+    const structure: WaterfallAnalysisInputs = {
+      common: [{ name: 'Founders', shares: 8 * M }],
+      options: [{ name: 'Options', shares: 2 * M, exercisePrice: 0 }],
+      safes: [
+        { name: 'Pre-money safe', amount: 2_500_000, preMoneyCap: 10 * M },
+        { name: 'MFN safe', amount: 500_000, mfn: true },
+        { name: 'Discount safe', amount: 400_000, discountPct: 20 },
+      ],
+    }
+    const schedule = waterfallBreakpoints(structure)
+    expect(schedule.securities.find((s) => s.name === 'Pre-money safe')?.shares).toBe(2_500_000)
+    const r = estimate409aPrototype({ structure, method: { method: 'opm-forward', equityValue: 20 * M, option: CPA_OPTION }, dlom: { method: 'none' } })
+    expect(r.classes.reduce((sum, c) => sum + c.value, 0)).toBeCloseTo(20 * M, 4)
+    expect(r.classes.find((c) => c.class === 'Safes')?.value).toBeGreaterThan(3 * M)
+  })
+})
+
 describe('hybrid', () => {
   it('weights the PWERM scenarios and the OPM scenario by probability', () => {
     const scen = [{ name: 'Sale', kind: 'm&a' as const, probability: 0.3, exitValue: 120 * M, yearsToExit: 1, discountRatePct: 20 }]
