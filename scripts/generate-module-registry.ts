@@ -15,6 +15,7 @@ import type { EntrySpec } from '../lib/openstartup/entryValidation'
 import * as antiDilution from '../lib/openstartup/antiDilution'
 import * as capTable from '../lib/openstartup/capTable'
 import * as capTableDecimal from '../lib/openstartup/capTableDecimal'
+import * as capTableInternational from '../lib/openstartup/capTableInternational'
 import * as capTableCodec from '../lib/openstartup/capTableCodec'
 import * as capTableSchedules from '../lib/openstartup/capTableSchedules'
 import * as convertibleNote from '../lib/openstartup/convertibleNote'
@@ -117,6 +118,18 @@ export const REGISTRY_ENTRIES: readonly RegistryEntryDef[] = [
         { kind: 'safe', name: 'Angel SAFE', amount: 500_000, cap: 5_000_000 },
       ],
     ],
+  },
+  {
+    id: 'capTableInternational',
+    ns: capTableInternational,
+    entry: capTableInternational.checkUkPlanLimitsEntry,
+    title: 'Multi-currency amounts and UK and EU equity plans',
+    anchor: 'multi-currency-amounts-and-uk-and-eu-equity-plans',
+    note: 'Decimal-string companion of capTableDecimal: convertAmount applies a stated, dated and sourced FX rate (no inversion, no fetching); checkUkPlanLimits applies the EMI £250,000 individual and £6m/£3m company limits and the CSOP £60,000 limit by grant date and returns EMI notification deadlines; checkBspceGrant tests the French BSPCE company, beneficiary and price conditions. Missing values or facts return needs_review.',
+    exampleArgs: [[
+      { id: 'csop-1', holderId: 'employee-a', plan: 'csop', grantDate: '2024-01-10', shares: '60000', marketValueGbp: '1' },
+      { id: 'emi-1', holderId: 'employee-a', plan: 'emi', grantDate: '2024-06-01', shares: '250000', marketValueGbp: '1' },
+    ]],
   },
   {
     id: 'capTableSchedules',
