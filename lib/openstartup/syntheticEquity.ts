@@ -192,9 +192,10 @@ export function profitsInterestSafeHarbor(check: ProfitsInterestGrantCheck): Pro
       const v = f[key]
       findings.push({ check: key, level: v === true ? 'pass' : v === false ? 'fail' : 'flag', ruleId: R.unvestedProfitsInterest, note: `${v === undefined ? 'Not stated' : v ? 'Stated true' : 'Stated false'}: ${text}.` })
     }
-    election83b = conds.every(([key]) => f[key] === true) && zero ? 'not-required' : 'needs_review'
   }
   const status = findings.some((x) => x.level === 'fail') ? 'outside-safe-harbor' : findings.some((x) => x.level === 'flag') ? 'needs_review' : 'within-safe-harbor'
+  // Rev. Proc. 2001-43 sec. 4.03 requires every Rev. Proc. 93-27 condition as well.
+  if (check.unvestedAtGrant) election83b = status === 'within-safe-harbor' ? 'not-required' : 'needs_review'
   return {
     grant: grant.name,
     equityValueAtGrant: E,
@@ -231,7 +232,11 @@ export interface PhantomPlan409aFacts {
    * vesting with payment later, 'vested' when nothing remains. */
   forfeitureLapse: 'exit' | 'time' | 'vested'
   paymentEvents: PhantomPaymentEvent[]
-  /** Payment is made by the end of the applicable 2½ month period. */
+  /** Holder-exercised rights: the right has no feature for deferral beyond the exercise date
+   * (§ 1.409A-1(b)(5)(i)(B)(3)). */
+  noOtherDeferralFeature?: boolean
+  /** The plan requires payment by the end of the applicable 2½ month period, and permits no
+   * later payment (§ 1.409A-1(b)(4)(i)(A), (D)). */
   paidWithinShortTermWindow?: boolean
   /** Exit payments follow the shareholders' schedule and terms and end within five years. */
   shareholderSchedule?: boolean
@@ -267,30 +272,32 @@ export function phantomPlan409a(facts: PhantomPlan409aFacts): PhantomPlan409aRes
   if (facts.holderExercises) {
     const fmvKnown = facts.fmvAtGrant !== undefined
     const priceOk = fmvKnown && facts.basePrice >= (facts.fmvAtGrant as number)
-    const level: FindingLevel = !fmvKnown || facts.serviceRecipientStock === undefined ? 'flag' : priceOk && facts.serviceRecipientStock ? 'pass' : 'fail'
+    const stated = fmvKnown && facts.serviceRecipientStock !== undefined && facts.noOtherDeferralFeature !== undefined
+    const level: FindingLevel = !stated ? 'flag' : priceOk && facts.serviceRecipientStock && facts.noOtherDeferralFeature ? 'pass' : 'fail'
     findings.push({
       check: 'stock-right-exclusion',
       level,
       ruleId: R.sarExclusion,
       note:
         level === 'pass'
-          ? `Base price $${facts.basePrice} is at least grant-date FMV $${facts.fmvAtGrant} on service recipient stock; confirm the right has no other deferral feature (sec. 1.409A-1(b)(5)(i)(B)(3)).`
+          ? `Base price $${facts.basePrice} is at least grant-date FMV $${facts.fmvAtGrant} on service recipient stock, with no other deferral feature.`
           : level === 'flag'
-            ? 'State grant-date FMV and whether the units reference service recipient stock.'
-            : 'The exclusion needs a base price at least equal to grant-date FMV on service recipient stock.',
+            ? 'State grant-date FMV, whether the units reference service recipient stock, and whether the right has any deferral feature beyond exercise.'
+            : 'The exclusion needs a base price at least equal to grant-date FMV on service recipient stock and no deferral feature beyond exercise.',
     })
     if (level === 'pass') return { classification: 'stock-right-exclusion', findings, needsReview: true }
+    if (level === 'flag') return { classification: 'needs_review', findings, needsReview: true }
   }
-  if (facts.forfeitureLapse === 'exit') {
-    const v = facts.paidWithinShortTermWindow
+  const window = facts.paidWithinShortTermWindow
+  if (window !== undefined || facts.forfeitureLapse === 'exit') {
     findings.push({
       check: 'short-term-deferral',
-      level: v === true ? 'pass' : v === false ? 'fail' : 'flag',
+      level: window === true ? 'pass' : window === false ? 'fail' : 'flag',
       ruleId: R.shortTermDeferral,
-      note: 'Units that vest only on the exit are paid within the applicable 2 1/2 month period after the year the forfeiture condition lapses.',
+      note: 'Payment within the applicable 2 1/2 month period after the year the forfeiture condition lapses, with no plan provision permitting later payment.',
     })
-    if (v === true) return { classification: 'short-term-deferral', findings, needsReview: true }
-    if (v === undefined) return { classification: 'needs_review', findings, needsReview: true }
+    if (window === true) return { classification: 'short-term-deferral', findings, needsReview: true }
+    if (window === undefined) return { classification: 'needs_review', findings, needsReview: true }
   }
   const allowed = new Set<PhantomPaymentEvent>(['change-in-control', 'separation', 'fixed-date'])
   for (const e of facts.paymentEvents) {
@@ -332,9 +339,12 @@ export interface UnitAwardsDilution {
   fullyDilutedShares: number
   phantomUnits: number
   phantomUnitsVested: number
-  /** Units ÷ (fully diluted + units) × 100: the share of the residual all phantom units take
+  /** Units paid 'alongside' ÷ (fully diluted + those units) × 100: their share of the residual
    * at a zero base price. Shown beside, not inside, the equity percentages. */
   phantomEconomicPct: number
+  /** Σ units ÷ referenceShares × 100 over grants paid 'before' the stack: their share of net
+   * proceeds at a zero base price. */
+  beforeStackPctOfNet: number
   /** Issued LLC units; the caller's fully diluted count includes them. Listed with thresholds. */
   profitsInterests: { name: string; units: number; thresholdPerUnit: number }[]
   needsReview: true
@@ -345,12 +355,16 @@ export function unitAwardsDilution(fullyDilutedShares: number, phantom: readonly
   if (!(fullyDilutedShares >= 0) || !Number.isFinite(fullyDilutedShares)) throw new RangeError('fullyDilutedShares must be a finite number >= 0')
   const units = phantom.reduce((a, g) => a + g.units, 0)
   const vested = phantom.reduce((a, g) => a + (g.vestedUnits ?? g.units), 0)
-  const denom = fullyDilutedShares + units
+  const before = phantom.filter((g) => g.payout === 'before')
+  for (const g of before) if (!(g.referenceShares !== undefined && g.referenceShares > 0)) throw new RangeError(`phantom grant ${g.name}: payout 'before' needs referenceShares > 0`)
+  const alongside = phantom.filter((g) => g.payout !== 'before').reduce((a, g) => a + g.units, 0)
+  const denom = fullyDilutedShares + alongside
   return {
     fullyDilutedShares,
     phantomUnits: units,
     phantomUnitsVested: vested,
-    phantomEconomicPct: denom > 0 ? round6((units / denom) * 100) : 0,
+    phantomEconomicPct: denom > 0 ? round6((alongside / denom) * 100) : 0,
+    beforeStackPctOfNet: round6(before.reduce((a, g) => a + (g.units / (g.referenceShares as number)) * 100, 0)),
     profitsInterests: profitsInterests.map((g) => ({ name: g.name, units: g.units, thresholdPerUnit: g.thresholdPerUnit })),
     needsReview: true,
   }

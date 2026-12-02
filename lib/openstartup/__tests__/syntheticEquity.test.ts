@@ -114,6 +114,14 @@ describe('profits interests behind preferred units', () => {
     expect(check.liquidationValueAtGrant).toBe(0)
     expect(check.status).toBe('within-safe-harbor')
     expect(check.election83b).toBe('not-required')
+    const failed = profitsInterestSafeHarbor({
+      structure,
+      grant: 'Incentive units',
+      equityValueAtGrant: 13 * M,
+      unvestedAtGrant: true,
+      facts: { predictableIncomeStream: true, disposedWithinTwoYears: false, publiclyTradedPartnership: false, ownerFromGrant: true, noDeductionTaken: true },
+    })
+    expect(failed).toMatchObject({ status: 'outside-safe-harbor', election83b: 'needs_review' })
     const missing = profitsInterestSafeHarbor({ structure, grant: 'Incentive units', equityValueAtGrant: 13 * M, unvestedAtGrant: true })
     expect(missing.status).toBe('needs_review')
     expect(missing.election83b).toBe('needs_review')
@@ -249,14 +257,16 @@ describe('§ 409A checklist for phantom plans', () => {
   const base = { taxJurisdiction: 'US-FED', settlement: 'cash' as const, basePrice: 1, holderExercises: false, forfeitureLapse: 'time' as const, paymentEvents: ['change-in-control' as const] }
 
   it('a holder-exercised right at grant-date FMV on service recipient stock is a stock right', () => {
-    expect(phantomPlan409a({ ...base, holderExercises: true, fmvAtGrant: 1, serviceRecipientStock: true }).classification).toBe('stock-right-exclusion')
-    const below = phantomPlan409a({ ...base, holderExercises: true, basePrice: 0, fmvAtGrant: 1, serviceRecipientStock: true })
+    expect(phantomPlan409a({ ...base, holderExercises: true, fmvAtGrant: 1, serviceRecipientStock: true, noOtherDeferralFeature: true }).classification).toBe('stock-right-exclusion')
+    expect(phantomPlan409a({ ...base, holderExercises: true, fmvAtGrant: 1, serviceRecipientStock: true }).classification).toBe('needs_review')
+    const below = phantomPlan409a({ ...base, holderExercises: true, basePrice: 0, fmvAtGrant: 1, serviceRecipientStock: true, noOtherDeferralFeature: true })
     expect(below.findings[0]).toMatchObject({ check: 'stock-right-exclusion', level: 'fail', ruleId: SYNTHETIC_EQUITY_RULE_IDS.sarExclusion })
   })
 
   it('exit-only vesting paid within the window is a short-term deferral', () => {
     expect(phantomPlan409a({ ...base, forfeitureLapse: 'exit', paidWithinShortTermWindow: true }).classification).toBe('short-term-deferral')
     expect(phantomPlan409a({ ...base, forfeitureLapse: 'exit' }).classification).toBe('needs_review')
+    expect(phantomPlan409a({ ...base, paidWithinShortTermWindow: true }).classification).toBe('short-term-deferral')
   })
 
   it('time-vested units paid at an exit are deferred compensation; an IPO trigger fails', () => {
@@ -282,5 +292,7 @@ describe('fully diluted view', () => {
     const d = unitAwardsDilution(9 * M, [{ name: 'VSOP', units: 1 * M, vestedUnits: 400_000, basePrice: 0 }], [{ name: 'PI', units: 500_000, thresholdPerUnit: 2 }])
     expect(d).toMatchObject({ fullyDilutedShares: 9 * M, phantomUnits: 1 * M, phantomUnitsVested: 400_000, phantomEconomicPct: 10 })
     expect(d.profitsInterests).toEqual([{ name: 'PI', units: 500_000, thresholdPerUnit: 2 }])
+    const before = unitAwardsDilution(9 * M, [{ name: 'Bonus', units: 1 * M, basePrice: 0, payout: 'before', referenceShares: 9 * M }])
+    expect(before).toMatchObject({ phantomEconomicPct: 0, beforeStackPctOfNet: 11.111111 })
   })
 })
