@@ -503,6 +503,19 @@ export interface QsbsHolderLot {
   fromOptionExercise?: boolean
 }
 
+export interface QsbsHolderTaxFacts {
+  holderId: string
+  marriedFilingSeparately?: boolean
+  /** Eligible gain already taken on this issuer in prior years. */
+  priorYearEligibleGain?: number
+}
+
+const QsbsHolderTaxFactsSchema = z.object({
+  holderId: z.string(),
+  marriedFilingSeparately: z.boolean().optional(),
+  priorYearEligibleGain: z.number().optional(),
+})
+
 const QsbsIssuerFactsSchema = z.object({
   isCCorporation: triStateSchema.optional(),
   inExcludedField: triStateSchema.optional(),
@@ -527,6 +540,7 @@ export const qsbsHolderStatusEntry = entrySpec('qsbsHolderStatus', [
   { name: 'issuer', schema: QsbsIssuerFactsSchema },
   { name: 'lots', schema: z.array(QsbsHolderLotSchema) },
   { name: 'asOf', schema: z.string() },
+  { name: 'holderTaxFacts', schema: z.array(QsbsHolderTaxFactsSchema).optional() },
 ])
 
 export interface QsbsLotStatus {
@@ -560,8 +574,9 @@ export interface QsbsHolderSummary {
   basis: number
   /** Basis of lots not reported as not-met. */
   candidateBasis: number
-  /** Per-issuer cap if every candidate lot were sold in one year, by regime; § 1202(b)(4)(B)
-   * mixed-regime interplay and prior-year gain are not modeled. */
+  /** Per-issuer cap if every candidate lot were sold in one year, by regime, using the
+   * holder's filing status and prior-year gain when supplied; the § 1202(b)(4)(B)
+   * mixed-regime interplay is not modeled. */
   capIfAllDisposed: { preApplicableDate?: QsbsCapResult; postApplicableDate?: QsbsCapResult }
   earliestQualifyingDate: string | null
   status: 'not-met' | 'needs_review'
@@ -588,16 +603,23 @@ function nextUtcDay(iso: string): string {
  * `us-fed.restricted-property-holding-period`. Each lot runs qsbsEligibilityChecklist (its
  * own issuance date routes the gross-asset ceiling), qsbsHoldingClock, and
  * qsbsExclusionPercentage at asOf; each holder gets the per-issuer cap computed as if every
- * candidate lot were disposed of in one year. Lots acquired after asOf are rejected.
+ * candidate lot were disposed of in one year, with the holder's filing status and prior-year
+ * gain from holderTaxFacts. Lots acquired after asOf are rejected.
  * Status data only; it never attests that stock is QSBS.
  */
 export function qsbsHolderStatus(
   issuer: QsbsIssuerFacts,
   lots: readonly QsbsHolderLot[],
   asOf: string,
+  holderTaxFacts?: readonly QsbsHolderTaxFacts[],
 ): QsbsHolderStatusReport {
-  qsbsHolderStatusEntry.validate(issuer, lots, asOf)
+  qsbsHolderStatusEntry.validate(issuer, lots, asOf, holderTaxFacts)
   assertIsoDate(asOf, 'asOf')
+  const taxFacts = new Map<string, QsbsHolderTaxFacts>()
+  for (const f of holderTaxFacts ?? []) {
+    if (taxFacts.has(f.holderId)) throw new RangeError(`duplicate holderTaxFacts for ${f.holderId}`)
+    taxFacts.set(f.holderId, f)
+  }
   const seen = new Set<string>()
   const lotStatuses: QsbsLotStatus[] = lots.map((lot) => {
     if (seen.has(lot.lotId)) throw new RangeError(`duplicate lotId ${lot.lotId}`)
@@ -657,10 +679,12 @@ export function qsbsHolderStatus(
     const basisFor = (pre: boolean) =>
       round2(candidates.filter((l) => (l.acquisitionDate > QSBS_APPLICABLE_DATE) !== pre).reduce((s, l) => s + l.basis, 0))
     const capIfAllDisposed: QsbsHolderSummary['capIfAllDisposed'] = {}
+    const tax = taxFacts.get(holderId)
+    const capFacts = { marriedFilingSeparately: tax?.marriedFilingSeparately, priorYearEligibleGain: tax?.priorYearEligibleGain }
     const preLot = candidates.find((l) => l.acquisitionDate <= QSBS_APPLICABLE_DATE)
     const postLot = candidates.find((l) => l.acquisitionDate > QSBS_APPLICABLE_DATE)
-    if (preLot) capIfAllDisposed.preApplicableDate = qsbsPerIssuerCap({ acquisitionDate: preLot.acquisitionDate, basisOfStockDisposed: basisFor(true) })
-    if (postLot) capIfAllDisposed.postApplicableDate = qsbsPerIssuerCap({ acquisitionDate: postLot.acquisitionDate, basisOfStockDisposed: basisFor(false) })
+    if (preLot) capIfAllDisposed.preApplicableDate = qsbsPerIssuerCap({ acquisitionDate: preLot.acquisitionDate, basisOfStockDisposed: basisFor(true), ...capFacts })
+    if (postLot) capIfAllDisposed.postApplicableDate = qsbsPerIssuerCap({ acquisitionDate: postLot.acquisitionDate, basisOfStockDisposed: basisFor(false), ...capFacts })
     const dates = statuses
       .filter((s) => s.status !== 'not-met' && s.firstQualifyingDate !== null)
       .map((s) => s.firstQualifyingDate as string)
@@ -689,7 +713,7 @@ export function qsbsHolderStatus(
       QSBS_RULE_IDS.holdingPeriod.ruleId,
     ],
     needsReview: true,
-    note: `Per-lot status from the cited § 1202 conditions; the exclusion percentage assumes a disposition on ${asOf}. The cap assumes every candidate lot is sold in one taxable year with no prior-year eligible gain. Redemptions, aggregation, and the active-business test are not inputs, so no lot is reported as qualified. ${DISCLAIMER}`,
+    note: `Per-lot status from the cited § 1202 conditions; the exclusion percentage assumes a disposition on ${asOf}. The cap assumes every candidate lot is sold in one taxable year, with filing status and prior-year eligible gain taken from holderTaxFacts (single filer and $0 when absent). Redemptions, aggregation, and the active-business test are not inputs, so no lot is reported as qualified. ${DISCLAIMER}`,
   }
 }
 

@@ -322,7 +322,7 @@ holding clock, the exclusion percentage, and the per-issuer cap.
 | `qsbsExclusionPercentage` | acquisition and disposition dates | 0, 50, 75, or 100 with regime and boundary flags |
 | `qsbsPerIssuerCap` | acquisition date, basis disposed, prior-year gain, filing status | the greater-of cap with both limbs labeled |
 | `qsbsExclusionIllustration` | gain, dates, basis | eligible, excluded, and taxable gain |
-| `qsbsHolderStatus` | issuer facts, each holder's stock lots, an as-of date | per lot: regime, holding-period start, tier dates, first qualifying date, exclusion % at the as-of date, gross-assets status; per holder: basis, the per-issuer cap if every candidate lot were sold, earliest qualifying date |
+| `qsbsHolderStatus` | issuer facts, each holder's stock lots, an as-of date, optional per-holder filing status and prior-year gain | per lot: regime, holding-period start, tier dates, first qualifying date, exclusion % at the as-of date, gross-assets status; per holder: basis, the per-issuer cap if every candidate lot were sold, earliest qualifying date |
 | `SECTION_1045_ROLLOVER` | none | the cited rollover summary, `computed: false` |
 
 **Worked example.** The § 1202(b)(1) cap arithmetic re-derived in

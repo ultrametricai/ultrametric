@@ -400,6 +400,16 @@ describe('qsbsHolderStatus (per-holder lots; fictional holders)', () => {
     expect(cap.governingLimb).toBe('ten-times-basis')
   })
 
+  it('holder tax facts: married filing separately halves the dollar limb; prior-year gain reduces it', () => {
+    const r = qsbsHolderStatus(issuer, [founder], '2026-12-01', [
+      { holderId: 'holder-a', marriedFilingSeparately: true, priorYearEligibleGain: 1_000_000 },
+    ])
+    expect(r.holders[0]!.capIfAllDisposed.preApplicableDate?.dollarLimb).toBe(4_000_000)
+    expect(() =>
+      qsbsHolderStatus(issuer, [founder], '2026-12-01', [{ holderId: 'holder-a' }, { holderId: 'holder-a' }]),
+    ).toThrow(/duplicate holderTaxFacts/)
+  })
+
   it('unknown issuer facts stay needs_review and every result carries needsReview', () => {
     const r = qsbsHolderStatus({}, [{ lotId: 'l', holderId: 'h', acquisitionDate: '2024-01-02', basis: 10, shares: 10 }], '2024-06-01')
     expect(r.lots[0]!.status).toBe('needs_review')
