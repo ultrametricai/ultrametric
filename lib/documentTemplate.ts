@@ -1,6 +1,7 @@
 // Merge-field engine for the open document templates (open-documents/templates/).
 //
-// Pure and dependency-free so a consumer can pin this file by content hash and render the same
+// Pure, dependency-free, and clean under noUncheckedIndexedAccess and exactOptionalPropertyTypes,
+// so a consumer can pin this file by content hash and render the same
 // bytes from the same template and values. The template body is a small Markdown subset
 // (headings, paragraphs, "- " lists, **bold**, "[[page-break]]") with merge tags:
 //
@@ -45,11 +46,9 @@ export type TemplateValue = TemplateScalar | TemplateItem[]
 export type TemplateValues = Record<string, TemplateValue>
 
 type Condition = { path: string; op: 'truthy' | '==' | '!='; value?: string }
-type Node =
-  | { kind: 'text'; text: string }
-  | { kind: 'field'; path: string }
-  | { kind: 'if'; condition: Condition; then: Node[]; else: Node[] }
-  | { kind: 'each'; list: string; alias: string; body: Node[] }
+type IfNode = { kind: 'if'; condition: Condition; then: Node[]; else: Node[] }
+type EachNode = { kind: 'each'; list: string; alias: string; body: Node[] }
+type Node = { kind: 'text'; text: string } | { kind: 'field'; path: string } | IfNode | EachNode
 
 export class TemplateError extends Error {
   constructor(readonly errors: string[]) {
@@ -77,18 +76,18 @@ export function parseTemplate(body: string): Node[] {
   for (const match of body.matchAll(TAG_RE)) {
     if (match.index > last) target.push({ kind: 'text', text: body.slice(last, match.index) })
     last = match.index + match[0].length
-    const tag = match[1].trim()
+    const tag = (match[1] ?? '').trim()
     let m: RegExpExecArray | null
     if (tag === 'else') {
       const top = stack.at(-1)
       if (top?.tag !== 'if' || top.node.kind !== 'if' || target !== top.node.then) throw new TemplateError([`{{else}} outside an {{#if}} at offset ${match.index}`])
       target = top.node.else
     } else if ((m = FIELD_RE.exec(tag))) {
-      target.push({ kind: 'field', path: m[1] })
+      target.push({ kind: 'field', path: m[1]! })
     } else if ((m = IF_RE.exec(tag))) {
-      const node: Node = {
+      const node: IfNode = {
         kind: 'if',
-        condition: m[2] ? { path: m[1], op: m[2] as '==' | '!=', value: m[3] } : { path: m[1], op: 'truthy' },
+        condition: m[2] ? { path: m[1]!, op: m[2] as '==' | '!=', value: m[3] ?? '' } : { path: m[1]!, op: 'truthy' },
         then: [],
         else: [],
       }
@@ -101,7 +100,7 @@ export function parseTemplate(body: string): Node[] {
       target = top.target
     } else if ((m = EACH_RE.exec(tag))) {
       if (stack.some((s) => s.tag === 'each')) throw new TemplateError([`nested {{#each}} at offset ${match.index}`])
-      const node: Node = { kind: 'each', list: m[1], alias: m[2], body: [] }
+      const node: EachNode = { kind: 'each', list: m[1]!, alias: m[2]!, body: [] }
       target.push(node)
       stack.push({ tag: 'each', node, target })
       target = node.body
@@ -157,7 +156,7 @@ export function validateTemplateBody(body: string, fields: TemplateField[]): str
   const top = new Map(fields.map((f) => [f.name, f]))
   const used = new Set<string>()
   const resolve = (path: string, scope?: { alias: string; list: TemplateField }): TemplateField | undefined => {
-    const [head, tail] = path.split('.')
+    const [head = '', tail] = path.split('.')
     if (scope && head === scope.alias) {
       if (!tail) return undefined
       used.add(`${scope.list.name}.${tail}`)
@@ -284,7 +283,7 @@ function group(digits: string): string {
 
 function formatDecimal(value: string, minFraction: number): string {
   const negative = value.startsWith('-')
-  const [whole, fraction = ''] = (negative ? value.slice(1) : value).split('.')
+  const [whole = '', fraction = ''] = (negative ? value.slice(1) : value).split('.')
   const padded = fraction.length >= minFraction ? fraction : fraction.padEnd(minFraction, '0')
   return `${negative ? '-' : ''}${group(whole)}${padded ? `.${padded}` : ''}`
 }
@@ -325,7 +324,7 @@ export function renderTemplate(body: string, fields: TemplateField[], values: Te
   const top = new Map(fields.map((f) => [f.name, f]))
   type Scope = { alias: string; list: TemplateField; item: TemplateItem }
   const lookup = (path: string, scope?: Scope): { field: TemplateField; value: TemplateValue | undefined } => {
-    const [head, tail] = path.split('.')
+    const [head = '', tail = ''] = path.split('.')
     if (scope && head === scope.alias) {
       const field = scope.list.item_fields!.find((f) => f.name === tail)!
       return { field, value: Object.hasOwn(scope.item, tail) ? scope.item[tail] : undefined }
