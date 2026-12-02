@@ -85,6 +85,20 @@ describe('The Tax Adviser (Jan 2025): profits interest hurdle and catch-ups', ()
     expect(waterfallBreakpoints(partnershipP(20)).tranches.at(-1)).toMatchObject({ phase: 'catch-up', toEquityValue: null })
   })
 
+  it('a grant-date value inside an earlier catch-up is reported, and a catch-up grant there takes value', () => {
+    const structure: WaterfallAnalysisInputs = {
+      ...partnershipP(100),
+      profitsInterests: [
+        { name: 'Z', units: 250, thresholdPerUnit: 1, catchUpPct: 100, class: 'Class B' },
+        { name: 'W', units: 250, thresholdPerUnit: 1, catchUpPct: 100, class: 'Class B' },
+      ],
+    }
+    expect(profitsInterestThreshold(partnershipP(100), 1100)).toMatchObject({ thresholdPerUnit: 1, withinCatchUp: true })
+    const check = profitsInterestSafeHarbor({ structure, grant: 'W', equityValueAtGrant: 1100, unvestedAtGrant: false })
+    expect(check.liquidationValueAtGrant).toBe(50)
+    expect(check.findings[0]?.note).toContain('catch-up')
+  })
+
   it('the second example: a 10% interest above $100, granted when the value was $500, is worth $40', () => {
     const structure: WaterfallAnalysisInputs = {
       common: [{ name: 'Members', shares: 900 }],
@@ -320,7 +334,13 @@ describe('§ 409A checklist for phantom plans', () => {
     const r = phantomPlan409a({ ...base, paymentEvents: ['change-in-control', 'ipo'], shareholderSchedule: true })
     expect(r.classification).toBe('deferred-compensation')
     expect(r.findings.find((f) => f.check === 'payment-event-ipo')?.level).toBe('fail')
-    expect(r.findings.find((f) => f.check === 'transaction-based-schedule')?.level).toBe('pass')
+    expect(r.findings.find((f) => f.check === 'transaction-based-schedule')?.level).toBe('flag')
+    const owned = phantomPlan409a({ ...base, shareholderSchedule: true, changeInControlKind: 'ownership' })
+    expect(owned.findings.find((f) => f.check === 'transaction-based-schedule')?.level).toBe('pass')
+    const control = phantomPlan409a({ ...base, shareholderSchedule: true, changeInControlKind: 'effective-control' })
+    expect(control.findings.find((f) => f.check === 'transaction-based-schedule')?.level).toBe('fail')
+    const death = phantomPlan409a({ ...base, paymentEvents: ['death', 'disability', 'unforeseeable-emergency', 'other'] })
+    expect(death.findings.filter((f) => f.check.startsWith('payment-event')).map((f) => f.level)).toEqual(['pass', 'pass', 'pass', 'flag'])
   })
 
   it('a non-US plan returns unsupported', () => {
@@ -341,5 +361,7 @@ describe('fully diluted view', () => {
     expect(d.profitsInterests).toEqual([{ name: 'PI', units: 500_000, thresholdPerUnit: 2 }])
     const before = unitAwardsDilution(9 * M, [{ name: 'Bonus', units: 1 * M, basePrice: 0, payout: 'before', referenceShares: 9 * M }])
     expect(before).toMatchObject({ phantomEconomicPct: 0, beforeStackPctOfNet: 11.111111 })
+    expect(() => unitAwardsDilution(9 * M, [{ name: 'Bad', units: -1, basePrice: 0 }])).toThrow(/units/)
+    expect(() => unitAwardsDilution(9 * M, [], [{ name: 'Bad', units: 1, vestedUnits: 2, thresholdPerUnit: 1 }])).toThrow(/vestedUnits/)
   })
 })

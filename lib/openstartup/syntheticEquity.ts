@@ -73,12 +73,18 @@ const EPS = 1e-9
  * unit receives if the company's assets were sold at `equityValueAtGrant` and the proceeds
  * distributed in a complete liquidation (Rev. Proc. 93-27 § 2.01, the capital-interest test).
  * Read off the waterfall breakpoint schedule of the structure before the grant, so preferred
- * units and earlier profits interests take their liquidation shares first.
+ * units and earlier profits interests take their liquidation shares first. `withinCatchUp` is
+ * true when the grant-date value falls inside an earlier grant's catch-up: a new grant with a
+ * catch-up at this threshold would join that catch-up and take value at grant, so it needs a
+ * higher threshold; a new grant without a catch-up takes nothing at this threshold.
  */
-export function profitsInterestThreshold(structure: WaterfallAnalysisInputs, equityValueAtGrant: number): { equityValueAtGrant: number; thresholdPerUnit: number; needsReview: true } {
+export function profitsInterestThreshold(structure: WaterfallAnalysisInputs, equityValueAtGrant: number): { equityValueAtGrant: number; thresholdPerUnit: number; withinCatchUp: boolean; needsReview: true } {
   if (!(equityValueAtGrant >= 0) || !Number.isFinite(equityValueAtGrant)) throw new RangeError('equityValueAtGrant must be a finite number >= 0')
   const schedule = waterfallBreakpoints(structure)
-  return { equityValueAtGrant, thresholdPerUnit: commonValuePerShareAt(schedule, equityValueAtGrant), needsReview: true }
+  const withinCatchUp = schedule.tranches.some(
+    (t) => t.phase === 'catch-up' && equityValueAtGrant > t.fromEquityValue && (t.toEquityValue === null || equityValueAtGrant < t.toEquityValue),
+  )
+  return { equityValueAtGrant, thresholdPerUnit: commonValuePerShareAt(schedule, equityValueAtGrant), withinCatchUp, needsReview: true }
 }
 
 export interface ProfitsInterestGrantCheck {
@@ -131,7 +137,8 @@ export interface ProfitsInterestSafeHarborResult {
    * counting every unit of the grant as vested. Zero for a profits interest. */
   liquidationValueAtGrant: number
   thresholdPerUnit: number
-  /** Value per existing common unit at the grant-date value: the threshold that gives zero. */
+  /** Value per existing common unit at the grant-date value: the lowest threshold that gives zero
+   * to a grant without a catch-up (see profitsInterestThreshold for catch-up grants). */
   minimumThresholdPerUnit: number
   status: 'within-safe-harbor' | 'outside-safe-harbor' | 'needs_review'
   /** § 83(b) position on the stated facts. */
@@ -160,7 +167,8 @@ export function profitsInterestSafeHarbor(check: ProfitsInterestGrantCheck): Pro
   const withGrantVested = { ...check.structure, profitsInterests: pis.map((g) => (g === grant ? { ...g, vestedUnits: g.units } : g)) }
   const liquidation = allocateAtEquityValue(waterfallBreakpoints(withGrantVested), E).get(grant.name) ?? 0
   const before = { ...check.structure, profitsInterests: pis.filter((g) => g !== grant) }
-  const minimum = commonValuePerShareAt(waterfallBreakpoints(before), E)
+  const { thresholdPerUnit: minimum, withinCatchUp } = profitsInterestThreshold(before, E)
+  const catchUpNote = withinCatchUp && (grant.catchUpPct ?? 0) > 0 ? ' The grant-date value falls inside an earlier grant\u2019s catch-up, so a catch-up grant needs a threshold above that value.' : ''
   const R = SYNTHETIC_EQUITY_RULE_IDS
   const findings: Finding[] = []
   const zero = liquidation <= EPS * Math.max(1, E)
@@ -170,7 +178,7 @@ export function profitsInterestSafeHarbor(check: ProfitsInterestGrantCheck): Pro
     ruleId: R.profitsInterest,
     note: zero
       ? `In a liquidation at $${E} the grant receives $0: threshold $${grant.thresholdPerUnit} per unit is at or above the $${round6(minimum)} an existing common unit receives.`
-      : `In a liquidation at $${E} the grant receives $${round2(liquidation)}: that share is a capital interest (Rev. Proc. 93-27 sec. 2.01). A threshold of at least $${round6(minimum)} per unit gives $0.`,
+      : `In a liquidation at $${E} the grant receives $${round2(liquidation)}: that share is a capital interest (Rev. Proc. 93-27 sec. 2.01). A threshold of at least $${round6(minimum)} per unit gives $0 without a catch-up.${catchUpNote}`,
   })
   const f = check.facts ?? {}
   const exceptions: [keyof NonNullable<ProfitsInterestGrantCheck['facts']>, string][] = [
@@ -213,7 +221,15 @@ export function profitsInterestSafeHarbor(check: ProfitsInterestGrantCheck): Pro
 // Phantom plans and § 409A
 // ---------------------------------------------------------------------------
 
-export type PhantomPaymentEvent = 'change-in-control' | 'ipo' | 'separation' | 'fixed-date' | 'other'
+export type PhantomPaymentEvent =
+  | 'change-in-control'
+  | 'ipo'
+  | 'separation'
+  | 'fixed-date'
+  | 'death'
+  | 'disability'
+  | 'unforeseeable-emergency'
+  | 'other'
 
 export interface PhantomPlan409aFacts {
   /** 'US-FED' applies the § 409A checklist; any other value returns 'unsupported'. */
@@ -240,6 +256,9 @@ export interface PhantomPlan409aFacts {
   paidWithinShortTermWindow?: boolean
   /** Exit payments follow the shareholders' schedule and terms and end within five years. */
   shareholderSchedule?: boolean
+  /** The change in control event the plan pays on: a change in ownership, a change in ownership
+   * of a substantial portion of assets, or a change in effective control (§ 1.409A-3(i)(5)(v)-(vii)). */
+  changeInControlKind?: 'ownership' | 'assets' | 'effective-control'
 }
 
 export interface PhantomPlan409aResult {
@@ -300,9 +319,11 @@ export function phantomPlan409a(facts: PhantomPlan409aFacts): PhantomPlan409aRes
     if (window === undefined) return { classification: 'needs_review', findings, needsReview: true }
   }
   if (exclusionOpen) return { classification: 'needs_review', findings, needsReview: true }
-  const allowed = new Set<PhantomPaymentEvent>(['change-in-control', 'separation', 'fixed-date'])
+  const allowed = new Set<PhantomPaymentEvent>(['change-in-control', 'separation', 'fixed-date', 'death', 'disability', 'unforeseeable-emergency'])
   for (const e of facts.paymentEvents) {
-    if (allowed.has(e)) {
+    if (e === 'other') {
+      findings.push({ check: 'payment-event-other', level: 'flag', ruleId: R.paymentEvents, note: 'Compare the event with the sec. 1.409A-3(a) list; this checklist cannot assess it.' })
+    } else if (allowed.has(e)) {
       findings.push({
         check: `payment-event-${e}`,
         level: e === 'change-in-control' ? 'flag' : 'pass',
@@ -313,16 +334,19 @@ export function phantomPlan409a(facts: PhantomPlan409aFacts): PhantomPlan409aRes
       findings.push({
         check: `payment-event-${e}`,
         level: 'fail',
-        ruleId: e === 'ipo' ? R.changeInControl : R.paymentEvents,
-        note: e === 'ipo' ? 'An IPO is not among the sec. 1.409A-3(i)(5) change in control definitions.' : 'Not a sec. 1.409A-3(a) payment event.',
+        ruleId: R.changeInControl,
+        note: 'An IPO is not among the sec. 1.409A-3(i)(5) change in control definitions.',
       })
     }
   }
   if (facts.paymentEvents.includes('change-in-control')) {
     const v = facts.shareholderSchedule
+    const kind = facts.changeInControlKind
+    // The (iv)(A) rule covers a change in ownership and an asset sale, not effective control.
+    const covered = kind === 'ownership' || kind === 'assets'
     findings.push({
       check: 'transaction-based-schedule',
-      level: v === true ? 'pass' : 'flag',
+      level: v === true && covered ? 'pass' : kind === 'effective-control' && v === true ? 'fail' : 'flag',
       ruleId: R.transactionBased,
       note: 'Escrow and earn-out payments on the shareholders’ schedule and terms, paid within five years of a change in ownership or asset sale, follow sec. 1.409A-3(i)(5)(iv)(A).',
     })
@@ -354,6 +378,13 @@ export interface UnitAwardsDilution {
 /** Phantom units beside the equity fully diluted count, and profits interests listed with their thresholds. */
 export function unitAwardsDilution(fullyDilutedShares: number, phantom: readonly AnalysisPhantomGrant[], profitsInterests: readonly AnalysisProfitsInterest[] = []): UnitAwardsDilution {
   if (!(fullyDilutedShares >= 0) || !Number.isFinite(fullyDilutedShares)) throw new RangeError('fullyDilutedShares must be a finite number >= 0')
+  const finite = (x: number | undefined) => x === undefined || (Number.isFinite(x) && x >= 0)
+  for (const g of [...phantom, ...profitsInterests]) {
+    if (!(g.units > 0) || !Number.isFinite(g.units)) throw new RangeError(`${g.name}: units must be a finite number > 0`)
+    if (!finite(g.vestedUnits) || (g.vestedUnits ?? 0) > g.units) throw new RangeError(`${g.name}: vestedUnits must be in [0, units]`)
+  }
+  for (const g of phantom) if (!finite(g.basePrice) || g.basePrice === undefined) throw new RangeError(`${g.name}: basePrice must be a finite number >= 0`)
+  for (const g of profitsInterests) if (!finite(g.thresholdPerUnit) || g.thresholdPerUnit === undefined) throw new RangeError(`${g.name}: thresholdPerUnit must be a finite number >= 0`)
   const units = phantom.reduce((a, g) => a + g.units, 0)
   const vested = phantom.reduce((a, g) => a + (g.vestedUnits ?? g.units), 0)
   const before = phantom.filter((g) => g.payout === 'before')
