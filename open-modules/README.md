@@ -393,7 +393,7 @@ caller-supplied sales and balance sheets.
 
 | Function | Inputs | Returns |
 | --- | --- | --- |
-| `rule701Report` | Rule 701 sales (options and RSUs at grant, options at exercise price x shares, removals), balance sheets, as-of date, fiscal year end, optional fixed-period anchor | the current period's usage, dollar and share limits, headroom and disclosure trigger; every earlier sale-date period over the limit or the threshold; the affected sale ids; warnings |
+| `rule701Report` | Rule 701 sales (options and RSUs at grant, options at exercise price x shares, option cancellations and repricings), balance sheets, as-of date, fiscal year end, optional fixed-period anchor | the current period's usage, dollar and share limits, headroom and disclosure trigger; every earlier sale-date period over the limit or the threshold; the affected sale ids; warnings |
 
 **Worked example.** SEC Securities Act Rules C&DIs 271.26 and 271.27, replayed in
 `lib/openstartup/__tests__/rule701.test.ts`. Options with an aggregate exercise price of

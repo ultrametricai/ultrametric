@@ -239,6 +239,12 @@ describe('input validation', () => {
     expect(() =>
       rule701Report({ ...base, sales: [option('a', '2025-01-01', 1, 1, { removals: [{ date: '2025-02-01', shares: 2, reason: 'forfeited' }] })] }),
     ).toThrow(/exceed/)
+    expect(() =>
+      rule701Report({
+        ...base,
+        sales: [{ id: 'rs', kind: 'restricted_stock', date: '2025-01-01', shares: 9, aggregateSalesPrice: 9, removals: [{ date: '2025-03-01', shares: 9, reason: 'forfeited' }] }],
+      }),
+    ).toThrow(/removals apply only to options/)
     expect(() => rule701Report({ ...base, fiscalYearEnd: '02-29' })).toThrow(/fiscalYearEnd/)
     expect(() => rule701Report({ ...base, fixedPeriodStart: '2025-01-01', sales: [option('a', '2024-12-31', 1, 1)] })).toThrow(/before fixedPeriodStart/)
     expect(() => rule701Report({ ...base, sales: [{ id: 'a' }] as unknown as Rule701Sale[] })).toThrow(RangeError)

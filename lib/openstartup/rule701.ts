@@ -12,9 +12,10 @@
 //   consideration and services valued by the caller) and its share count (options,
 //   warrants and RSUs count their underlying shares, (d)(3)(iii)).
 // - Options and RSUs are dated at grant ((d)(3)(ii); C&DI 271.24); other securities at sale.
-// - Cancelled or forfeited shares stop counting from their removal date (C&DI 271.11). A
-//   repricing removes the original grant and the caller records the repriced option as a
-//   new sale on the repricing date (C&DI 271.10).
+// - Cancelled or forfeited option shares stop counting from their removal date (C&DI
+//   271.11). A repricing removes the original grant and the caller records the repriced
+//   option as a new sale on the repricing date (C&DI 271.10). Other securities take no
+//   removals: the staff positions cover options only.
 // - Rolling period: a sale dated d counts in the period ending on E when E - 12 months < d
 //   <= E, with E - 12 months clamped to the month's last day (Feb 29 - 12 months = Feb 28).
 //   Fixed period: 12-month periods from a caller anchor (C&DI 271.06 allows either, used
@@ -68,6 +69,7 @@ export interface Rule701Sale {
   shares: number
   /** Aggregate sales price in dollars; options: exercise price x shares. */
   aggregateSalesPrice: number
+  /** Options only. */
   removals?: Rule701Removal[]
 }
 
@@ -220,6 +222,9 @@ function validate(inputs: Rule701Inputs): void {
     if (!Number.isInteger(s.shares) || s.shares <= 0) throw new RangeError(`sale ${s.id}: shares must be a positive integer`)
     if (!(s.aggregateSalesPrice >= 0) || !Number.isFinite(s.aggregateSalesPrice)) {
       throw new RangeError(`sale ${s.id}: aggregateSalesPrice must be a finite number >= 0`)
+    }
+    if (s.kind !== 'option' && (s.removals ?? []).length > 0) {
+      throw new RangeError(`sale ${s.id}: removals apply only to options (C&DIs 271.10, 271.11)`)
     }
     let removed = 0
     for (const r of s.removals ?? []) {
