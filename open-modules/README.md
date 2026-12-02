@@ -78,7 +78,7 @@ lines; edit the map, rerun the script.
 | [Convertible notes](#convertible-notes) | Interest, cap/discount conversion, maturity paths, pricing with notes | Raise pre-seed funding · Convert fundraising instruments at the priced round | Cooley GO convertible-debt primers | verified |
 | [Priced-round mechanics](#priced-round-mechanics) | Pro rata, pool-from-hiring-plan, down-round model, secondaries | Close a priced equity round · Convert fundraising instruments at the priced round | YC User Guide §E; Rewarding Talent; Springmeyer; Cooley GO | verified |
 | [Priced-round composer](#priced-round-composer) | The round end-to-end: term sheet → wires/issuance → post-close | Close a priced equity round · Convert fundraising instruments at the priced round | YC Appendix II Ex. 1, replayed end-to-end | verified by composition-equality |
-| [Anti-dilution](#anti-dilution) | NVCA weighted-average / full-ratchet conversion-price adjustments | Close a priced equity round · Take a down round or recap | NVCA model COD; Springmeyer worked example | verified + property-tested |
+| [Anti-dilution](#anti-dilution) | NVCA weighted-average / full-ratchet conversion-price adjustments, Exempted Securities, waivers, splits and the pay-to-play conversion | Close a priced equity round · Take a down round or recap | NVCA model COD; Springmeyer worked example | verified + property-tested |
 | [Liquidity-event waterfall](#liquidity-event-waterfall) | Per-holder and per-class proceeds at an exit value, breakpoints, exit-value sweeps | Raise pre-seed funding · Close a priced equity round | YC User Guide Appendix II Ex. 1 Q3/Q4; Equidam; Hustle Fund; CPA Journal (Sept 2020) | verified + property-tested |
 
 ### Tax & compliance
@@ -508,7 +508,13 @@ mechanics that turn an adjusted price into shares.
 | `broadBase` | common, preferred as-converted, options as-exercised | the broad base ("A") |
 | `applyAntiDilution` | a series, an issuance, a basis, the broad base when needed | before/after conversion prices, ratios, as-converted counts, the extra common issued |
 | `conversionRatio` / `asConvertedShares` | original issue price, conversion price, preferred shares | OIP ÷ CP; floor(preferred × OIP ÷ CP) |
-| `payToPlayConsequence` | participated flag, mechanism | an explanation of the contractual consequence, never a payout |
+| `classifyIssuances` | issuances by category, the charter's Exempted Securities list and cap headroom | each issuance split into Exempted Securities and Additional Shares of Common Stock (NVCA §4.4.1(d)) |
+| `adjustForIssuances` | a series, any number of issuances, a basis, the broad base, exemptions, waivers | one adjustment per closing group (§4.4.6), exempt and waived issuances skipped (§4.4.2), each step listed |
+| `deemedIssuance` | an Option or Convertible Security's consideration and maximum common | the deemed issue of §4.4.3 and §4.4.5(b), or a deferral when the number is not calculable (capped SAFEs and notes) |
+| `downRoundIntoExistingSeries` | a series, new preferred of that series, the price paid, a basis | the series' adjusted conversion price, the combined series, and the preference the new shares carry beyond what was paid |
+| `splitAdjustedConversionPrice` / `stockDividendAdjustedConversionPrice` | the conversion price and common outstanding | the §4.5 split and combination and §4.6 stock-dividend adjustments |
+| `applyPayToPlay` | every preferred holding with its Offered Securities bought, the conversion terms | the §5A special mandatory conversion: Pro Rata Amounts with affiliates aggregated, shares converted at the pre-financing price or moved to a shadow series, preference removed |
+| `payToPlayConsequence` | participated flag, mechanism | a plain-language explanation of the consequence |
 | `toWaterfallSeries` | a series and its adjustment | the post-adjustment series shaped for the waterfall module |
 
 **Worked example.** The Springmeyer narrow-based adjustment, pinned in
@@ -519,18 +525,33 @@ CP2 = 2.00 × (4,000,000 + 2,500,000) ÷ (4,000,000 + 5,000,000) = 2.00 × 6.5 �
 $1.4444. As-converted = floor(8,000,000 ÷ 1.4444) = 5,538,631 shares, the article's
 "5.54 million". The same tests pin broad-based $1.7059 → 4,689,606 and full ratchet
 $1.00 → 8,000,000, and property-test the ordering ratchet ≤ narrow ≤ broad ≤ CP1.
+`lib/openstartup/__tests__/antiDilutionCharter.test.ts` extends the same facts through the
+charter mechanics: a 1,000,000-share plan grant alongside the round is exempt and leaves
+$1.7059 unchanged; the round's 5,000,000 shares split across two related closings still
+give $1.7059, while the same closings adjusted as unrelated issues compound to $1.8000 and
+then $1.7083; 2,500,000 more Series A sold at $1.00 is a deemed issue of 2,500,000 common
+and moves the broad-based price to $1.8276, leaving the new shares $2,500,000 of
+preference beyond the $2,500,000 paid.
 
 **Serves:** [Close a priced equity round](https://ultrametric.ai/processes/close-a-priced-equity-round) (n1 `weightedAverageConversionPrice`) · [Take a down round or recap](https://ultrametric.ai/processes/take-a-down-round-or-recap) (n3 `weightedAverageConversionPrice`)
 
-**Honesty boundaries.** Price-based adjustments only: exempt-issuance carve-outs are the
-charter's list, applied by the caller first, and pay-to-play consequences are explained
-rather than computed into dollars. Adjusted prices round to 4 decimals (a barely-dilutive
-issuance can round back to CP1); the charter's own price precision controls, so every
-result is `needsReview`.
+**Honesty boundaries.** The model charter's clauses are bracketed choices, so the caller
+supplies its own Exempted Securities list, cap headroom, approval facts, closing groups and
+pay-to-play terms; the defaults are the model's unbracketed clauses. A capped clause's excess
+takes a pro-rata share of the consideration, where the charter leaves the split to the board.
+Between unrelated issues the broad base adds the issued shares (exercises and conversions
+excepted, since the base already counts them) and the series' own as-converted increase;
+other series' increases are the caller's to add. Liquidation
+preference here is shares × OIP × multiple, before dividends. Adjusted prices round to 4
+decimals, the model's "nearest [one-hundredth of a cent]" (a barely-dilutive issuance can
+round back to CP1); split and stock-dividend adjustments are proportionate and unrounded.
+Every result is `needsReview`.
 
-**Sources.** NVCA Model Certificate of Incorporation
-(https://nvca.org/model-legal-documents/; the COD is a document download, and the same
-formula is printed by Cooley GO) · Cooley GO, "What You Need to Know About Down Round
+**Sources.** NVCA Model Amended and Restated Certificate of Incorporation, Article Fourth,
+Part B §4.1.1, §4.4.1–§4.4.6, §4.5, §4.6 and §5A (the .docx at
+https://nvca.org/recommends/certificate-of-incorporation/; the index page
+https://nvca.org/model-legal-documents/ blocks scripted fetches, and Cooley GO prints the same
+weighted-average formula) · Cooley GO, "What You Need to Know About Down Round
 Financings" (https://www.cooleygo.com/down-round-financings/) · Bryan Springmeyer,
 "Anti-Dilution Provisions in Venture Capital Transactions"
 (https://www.calstartuplawfirm.com/business-lawyer-blog/anti-dilution-provisions.php) ·
