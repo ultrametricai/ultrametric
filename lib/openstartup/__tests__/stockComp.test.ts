@@ -636,6 +636,17 @@ describe('invariants', () => {
     expect(r.totalExpense).toBe(120)
   })
 
+  it('an award vested at grant can be exercised that day and costs its full value at once', () => {
+    const r = stockCompensationReport({
+      ...base,
+      grants: [simple({ tranches: [{ vestDate: '2025-01-01', quantity: 100 }] })],
+      events: [{ type: 'exercise', grantId: 's', date: '2025-01-01', quantity: 100, sharePrice: 3 }],
+      report: { from: '2025-01-01', to: '2025-01-31', frequency: 'month' },
+    })
+    expect(r.totalExpense).toBe(100)
+    expect(r.optionRollForwards[0].exercised.units).toBe(100)
+  })
+
   it('rejects malformed forfeiture estimates and performance quantities', () => {
     const two = { tranches: [{ vestDate: '2026-01-01', quantity: 50 }, { vestDate: '2027-01-01', quantity: 50 }] }
     const run = (g: StockCompGrant) => stockCompensationReport({ policy: { attribution: 'graded', forfeitures: 'estimate' }, grants: [g], report: years('2025-01-01', '2025-12-31') })

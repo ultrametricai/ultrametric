@@ -144,8 +144,9 @@ export interface ValuationInputs {
 }
 
 export interface Tranche {
-  /** The day the tranche's units vest (service runs through the day before). For a
-   * performance tranche, the estimated or actual achievement date. */
+  /** The day the tranche's units vest (service runs through the day before; a vestDate equal
+   * to serviceStart vests at grant). For a performance tranche, the estimated or actual
+   * achievement date. */
   vestDate: string
   quantity: number
   /** Overrides the grant's fair value for this tranche (an appraiser's or lattice figure). */
@@ -702,7 +703,8 @@ function buildGrant(g: StockCompGrant, framework: Framework): { model: GrantMode
   if (g.tranches.reduce((s, t) => s + t.quantity, 0) !== g.quantity) throw new RangeError(`${label}: tranche quantities must sum to quantity`)
   for (const t of g.tranches) {
     if (!Number.isInteger(t.quantity) || t.quantity <= 0) throw new RangeError(`${label}: tranche quantity must be a positive integer`)
-    if (day(t.vestDate, `${label}.vestDate`) <= serviceStart) throw new RangeError(`${label}: vestDate must be after serviceStart`)
+    // A vestDate equal to serviceStart is an award vested at grant: no service, cost at once.
+    if (day(t.vestDate, `${label}.vestDate`) < serviceStart) throw new RangeError(`${label}: vestDate must be on or after serviceStart`)
   }
   if ((g.type === 'option' || g.type === 'sar') && !(g.exercisePrice !== undefined && g.exercisePrice >= 0))
     throw new RangeError(`${label}: exercisePrice is required for options and SARs`)
