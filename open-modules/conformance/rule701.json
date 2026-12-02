@@ -1,0 +1,80 @@
+{
+  "module": "rule701",
+  "entrypoint": "rule701Report",
+  "implementation": {
+    "file": "lib/openstartup/rule701.ts",
+    "sha256": "b30c1575eded011d98970e285db93e3bb944a2d44ef1e843578a9c19c4be043b"
+  },
+  "readme": "open-modules/conformance/README.md",
+  "cases": [
+    {
+      "name": "sec-cdi-271-26-three-fixed-periods",
+      "description": "SEC staff example: options with an aggregate exercise price of $9.9 million, $10.1 million and $9.6 million granted in three consecutive fixed 12-month periods. Only the second period exceeds $10 million, so only its grant requires the Rule 701(e) disclosure. Fictional balance sheets ($80,000,000 total assets) keep every period within the 701(d)(2) limit; the current (third) period has $400,000 of disclosure headroom.",
+      "source": "SEC Division of Corporation Finance, Securities Act Rules C&DIs 271.26 and 271.27 (https://www.sec.gov/rules-regulations/staff-guidance/compliance-disclosure-interpretations/securities-act-rules); replayed in lib/openstartup/__tests__/rule701.test.ts",
+      "inputs": [
+        {
+          "sales": [
+            {
+              "id": "period-1",
+              "kind": "option",
+              "date": "2023-06-01",
+              "shares": 9900000,
+              "aggregateSalesPrice": 9900000
+            },
+            {
+              "id": "period-2",
+              "kind": "option",
+              "date": "2024-06-01",
+              "shares": 10100000,
+              "aggregateSalesPrice": 10100000
+            },
+            {
+              "id": "period-3",
+              "kind": "option",
+              "date": "2025-06-01",
+              "shares": 9600000,
+              "aggregateSalesPrice": 9600000
+            }
+          ],
+          "balanceSheets": [
+            {
+              "date": "2022-12-31",
+              "totalAssets": 80000000,
+              "outstandingClassShares": 20000000
+            },
+            {
+              "date": "2023-12-31",
+              "totalAssets": 80000000,
+              "outstandingClassShares": 20000000
+            },
+            {
+              "date": "2024-12-31",
+              "totalAssets": 80000000,
+              "outstandingClassShares": 20000000
+            }
+          ],
+          "asOf": "2025-12-31",
+          "fiscalYearEnd": "12-31",
+          "fixedPeriodStart": "2023-01-01"
+        }
+      ],
+      "expected": {
+        "method": "fixed",
+        "current": {
+          "periodStart": "2025-01-01",
+          "periodEnd": "2025-12-31",
+          "aggregateSalesPrice": 9600000,
+          "disclosureRequired": false,
+          "disclosureHeadroom": 400000,
+          "withinLimit": true
+        },
+        "firstDisclosureRequiredOn": "2024-06-01",
+        "firstLimitExceededOn": null,
+        "salesRequiringDisclosure": [
+          "period-2"
+        ],
+        "needsReview": true
+      }
+    }
+  ]
+}
