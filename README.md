@@ -126,6 +126,7 @@ module computes for, written from the committed module-to-process map by
 | [Option tax](open-modules/README.md#iso--nso-exercise-tax) | NSO income at exercise, ISO/AMT outcomes, the $100,000 limit, sale outcomes | Issue employee equity awards · Offboard employee |
 | [409A](open-modules/README.md#409a-grant-sanity) | Strike floor, valuation staleness, presumption timing | Close a priced equity round · Get a 409A valuation · Issue employee equity awards |
 | [409A prototype allocation](open-modules/README.md#409a-prototype-allocation) | OPM backsolve and forward, PWERM, hybrid and DLOM as a labeled prototype estimate | Get a 409A valuation |
+| [Phantom units and profits interests](open-modules/README.md#phantom-units-and-profits-interests) | Phantom/VSOP and profits-interest exit payouts and the Rev. Proc. 93-27/2001-43 and § 409A checklists | Get a 409A valuation · Issue employee equity awards |
 
 ### Fundraising & exits
 

@@ -696,6 +696,57 @@ export interface ExitDeductions {
   escrow?: { amount?: number; pctOfExit?: number; allocation?: 'waterfall' | 'pro-rata' }
 }
 
+/**
+ * A phantom-unit grant: phantom stock, virtual shares (a German-style VSOP) or a stock
+ * appreciation right paid at the exit. Each vested unit pays max(0, reference value − basePrice).
+ * The plan document defines the reference value and who bears the payout; `payout` states it:
+ * - 'alongside' (default): the unit takes the value of one common share, net of the base price,
+ *   behind every preference. In the residual it is an option struck at the base price, and it
+ *   dilutes the residual pro rata (holders of preferences are paid first).
+ * - 'before': a transaction bonus paid from net proceeds (after debt and transaction expenses,
+ *   with the carve-out) ahead of the security stack: units × max(0, net ÷ referenceShares −
+ *   basePrice), where referenceShares is the share count the plan names.
+ */
+export interface AnalysisPhantomGrant {
+  name: string
+  /** Units outstanding (vested plus unvested). */
+  units: number
+  /** Base (strike) price per unit; 0 for full-value phantom stock. */
+  basePrice: number
+  /** Vested units at the exit (default: all). Unvested units follow unvestedAtExit. */
+  vestedUnits?: number
+  /** Default 'cash'. A stock-settled award delivers common worth the same spread, so it must
+   * pay 'alongside'. */
+  settlement?: 'cash' | 'stock'
+  payout?: 'alongside' | 'before'
+  /** Required for payout 'before': the share count that divides net proceeds. */
+  referenceShares?: number
+  /** Class label (default 'Phantom units'). */
+  class?: string
+}
+
+/**
+ * An LLC profits-interest grant (Rev. Proc. 93-27 §2.02: "a partnership interest other than a
+ * capital interest"). The units share in distributions only above `thresholdPerUnit`, the
+ * value per common unit at the grant (the distribution threshold). Without a catch-up each unit
+ * is worth max(0, v − threshold), an option struck at the threshold. With `catchUpPct` c the
+ * grant takes c% of each dollar above the threshold (the other residual shares take the rest
+ * pro rata) until its value per unit equals a common unit's, then shares pro rata; 100 is a
+ * full catch-up. Replays The Tax Adviser, Jan 2025 (Foreman and Kabel), hurdle, full and 30%
+ * catch-up examples.
+ */
+export interface AnalysisProfitsInterest {
+  name: string
+  units: number
+  thresholdPerUnit: number
+  /** Vested units at the exit (default: all). Unvested units follow unvestedAtExit. */
+  vestedUnits?: number
+  /** Catch-up percent in (0, 100]; omitted or 0 for none. */
+  catchUpPct?: number
+  /** Class label (default 'Profits interests'). */
+  class?: string
+}
+
 export interface WaterfallAnalysisInputs {
   /** ISO date of the exit; required for cumulative dividends and notes. */
   exitDate?: string
@@ -704,6 +755,11 @@ export interface WaterfallAnalysisInputs {
   series?: AnalysisSeries[]
   safes?: AnalysisSafe[]
   notes?: AnalysisNote[]
+  /** Phantom units, virtual shares and SARs paid at the exit (excluded from the safes'
+   * Liquidity Capitalization: they are not capital stock). */
+  phantomUnits?: AnalysisPhantomGrant[]
+  /** LLC profits interests with a distribution threshold. */
+  profitsInterests?: AnalysisProfitsInterest[]
   /** Required whenever any option has unvested shares: 'accelerate' counts them, 'cancel'
    * excludes them (reported as excluded). */
   unvestedAtExit?: 'accelerate' | 'cancel'
@@ -789,6 +845,32 @@ export const WaterfallAnalysisInputsSchema = z.object({
       }),
     )
     .optional(),
+  phantomUnits: z
+    .array(
+      z.object({
+        name: z.string(),
+        units: z.number(),
+        basePrice: z.number(),
+        vestedUnits: z.number().optional(),
+        settlement: z.enum(['cash', 'stock']).optional(),
+        payout: z.enum(['alongside', 'before']).optional(),
+        referenceShares: z.number().optional(),
+        class: z.string().optional(),
+      }),
+    )
+    .optional(),
+  profitsInterests: z
+    .array(
+      z.object({
+        name: z.string(),
+        units: z.number(),
+        thresholdPerUnit: z.number(),
+        vestedUnits: z.number().optional(),
+        catchUpPct: z.number().optional(),
+        class: z.string().optional(),
+      }),
+    )
+    .optional(),
   unvestedAtExit: z.enum(['accelerate', 'cancel']).optional(),
   exerciseMode: z.enum(['gross', 'net']).optional(),
   deductions: z
@@ -823,14 +905,16 @@ export const waterfallBreakpointsEntry = entrySpec('waterfallBreakpoints', [
   { name: 'inputs', schema: WaterfallAnalysisInputsSchema },
 ])
 
-export type SecurityKind = 'common' | 'option' | 'warrant' | 'preferred' | 'safe' | 'note'
+export type SecurityKind = 'common' | 'option' | 'warrant' | 'preferred' | 'safe' | 'note' | 'phantom' | 'profits-interest'
 
 /** How a security takes value: common shares from the first residual dollar; options above
  * their exercise price; convertibles (non-participating preferred, safes, convertible
  * notes) take the greater of the claim and the as-converted route; participating preferred
  * takes both; capped participation takes both up to the cap, then the greater of the cap
- * and conversion; repay-only notes take the claim. */
-export type SecurityMode = 'common' | 'option' | 'convertible' | 'participating' | 'capped' | 'claim-only' | 'discount-convertible'
+ * and conversion; repay-only notes take the claim. Phantom units paid alongside and profits
+ * interests without a catch-up take value like options ('option', exercisePrice = base price or
+ * threshold); a profits interest with a catch-up is 'catch-up'. */
+export type SecurityMode = 'common' | 'option' | 'convertible' | 'participating' | 'capped' | 'claim-only' | 'discount-convertible' | 'catch-up'
 
 export interface SecuritySummary {
   id: string
@@ -857,6 +941,8 @@ export interface SecuritySummary {
   /** Discount-only safes: the Conversion Amount, Purchase Amount ÷ Discount Rate (null otherwise). */
   conversionAmount: number | null
   holders: { name: string; shares: number }[]
+  /** Profits interests with a catch-up: the catch-up percent (mode 'catch-up'). */
+  catchUpPct?: number
   /** Claim detail: accrued dividends and note interest in dollars. */
   accruedDividends: number
   accruedInterest: number
@@ -870,7 +956,9 @@ export interface TrancheParticipant {
 
 export interface WaterfallTranche {
   index: number
-  phase: 'preference' | 'residual'
+  /** 'catch-up': a profits-interest catch-up; participatingShares is the equity per unit of v
+   * (shares ÷ (1 − c)), or null for a full catch-up, where v holds at the threshold. */
+  phase: 'preference' | 'residual' | 'catch-up'
   fromEquityValue: number
   /** null for the open-ended final tranche. */
   toEquityValue: number | null
@@ -901,13 +989,22 @@ export interface BreakpointSchedule {
   tranches: WaterfallTranche[]
   breakpoints: WaterfallBreakpoint[]
   /** Exit-to-equity mapping inputs (debt, expenses, carve-out). */
-  deductions: { debtPayoff: number; transactionExpenses: number; carveOutFixed: number; carveOutPct: number }
+  deductions: { debtPayoff: number; transactionExpenses: number; carveOutFixed: number; carveOutPct: number; bonusPlans?: BonusPlan[] }
   excludedUnvestedOptionShares: number
   needsReview: true
   notes: string[]
 }
 
 const EPS = 1e-9
+
+/** A phantom grant paid 'before' the stack, after the unvested rule (units counted). */
+export interface BonusPlan {
+  name: string
+  class: string
+  units: number
+  basePrice: number
+  referenceShares: number
+}
 
 function nonNeg(x: number | undefined, what: string): number {
   const v = x ?? 0
@@ -1010,6 +1107,7 @@ function resolveSecurities(inputs: WaterfallAnalysisInputs): { securities: Secur
       holders: [{ name: o.name, shares: counted }],
     })
   }
+  resolveUnitGrants(inputs, securities, base)
 
   const seriesList = inputs.series ?? []
   let juniorMost = 1
@@ -1245,17 +1343,132 @@ function resolveDeductions(d: ExitDeductions | undefined): BreakpointSchedule['d
   return { debtPayoff, transactionExpenses, carveOutFixed, carveOutPct }
 }
 
+/** Units counted at the exit after the unvested rule (unvestedAtExit applies to every grant). */
+function countedUnits(what: string, units: number, vestedUnits: number | undefined, unvestedAtExit: WaterfallAnalysisInputs['unvestedAtExit']): number {
+  if (!(units > 0) || !Number.isFinite(units)) throw new RangeError(`${what}: units must be > 0`)
+  const vested = vestedUnits ?? units
+  if (!(vested >= 0 && vested <= units)) throw new RangeError(`${what}: vestedUnits must be in [0, units]`)
+  if (vested === units) return units
+  if (!unvestedAtExit) throw new RangeError(`${what} has unvested units: state unvestedAtExit ('accelerate' or 'cancel') explicitly`)
+  return unvestedAtExit === 'cancel' ? vested : units
+}
+
+/** Unvested phantom and profits-interest units cancelled at the exit (unvestedAtExit 'cancel'). */
+export function cancelledUnvestedUnits(inputs: WaterfallAnalysisInputs): number {
+  if (inputs.unvestedAtExit !== 'cancel') return 0
+  const grants = [...(inputs.phantomUnits ?? []), ...(inputs.profitsInterests ?? [])]
+  return grants.reduce((a, g) => a + (g.units - (g.vestedUnits ?? g.units)), 0)
+}
+
+/**
+ * Phantom units paid 'alongside' and profits interests as residual securities. Both join the
+ * residual at v = base price or threshold, the per-common-share value above which a unit pays
+ * (an option struck there, without exercise cash). A full catch-up profits interest first takes
+ * its catch-up tranche at v = threshold (waterfallBreakpoints).
+ */
+function resolveUnitGrants(inputs: WaterfallAnalysisInputs, securities: SecuritySummary[], base: (id: string) => string): void {
+  const blank = { claim: 0, tier: null, capTotal: null, joinsAtEquityValue: null, capReachedAtEquityValue: null, conversionAmount: null, accruedDividends: 0, accruedInterest: 0 }
+  for (const g of inputs.phantomUnits ?? []) {
+    const what = `phantom grant ${g.name}`
+    if (!(g.basePrice >= 0) || !Number.isFinite(g.basePrice)) throw new RangeError(`${what}: basePrice must be a finite number >= 0`)
+    const payout = g.payout ?? 'alongside'
+    if (payout === 'before') {
+      if ((g.settlement ?? 'cash') === 'stock') throw new RangeError(`${what}: a stock-settled grant delivers common shares; use payout 'alongside'`)
+      if (!(g.referenceShares !== undefined && g.referenceShares > 0)) throw new RangeError(`${what}: payout 'before' needs referenceShares > 0`)
+      countedUnits(what, g.units, g.vestedUnits, inputs.unvestedAtExit)
+      continue
+    }
+    if (g.referenceShares !== undefined) throw new RangeError(`${what}: referenceShares applies only to payout 'before'`)
+    const n = countedUnits(what, g.units, g.vestedUnits, inputs.unvestedAtExit)
+    if (n === 0) continue
+    securities.push({
+      ...blank,
+      id: base(g.name),
+      name: g.name,
+      class: g.class ?? 'Phantom units',
+      kind: 'phantom',
+      mode: 'option',
+      shares: n,
+      residualShares: n,
+      exercisePrice: g.basePrice,
+      holders: [{ name: g.name, shares: n }],
+    })
+  }
+  const pis = inputs.profitsInterests ?? []
+  if (pis.length > 0 && (inputs.safes ?? []).length > 0) {
+    throw new RangeError('profits interests with safes outstanding are not supported: model the safes as converted units')
+  }
+  for (const g of pis) {
+    const what = `profits interest ${g.name}`
+    if (!(g.thresholdPerUnit >= 0) || !Number.isFinite(g.thresholdPerUnit)) throw new RangeError(`${what}: thresholdPerUnit must be a finite number >= 0`)
+    const catchUp = g.catchUpPct ?? 0
+    if (!(catchUp >= 0 && catchUp <= 100)) throw new RangeError(`${what}: catchUpPct must be in [0, 100]`)
+    const n = countedUnits(what, g.units, g.vestedUnits, inputs.unvestedAtExit)
+    if (n === 0) continue
+    securities.push({
+      ...blank,
+      id: base(g.name),
+      name: g.name,
+      class: g.class ?? 'Profits interests',
+      kind: 'profits-interest',
+      mode: catchUp > 0 && g.thresholdPerUnit > 0 ? 'catch-up' : 'option',
+      ...(catchUp > 0 && g.thresholdPerUnit > 0 ? { catchUpPct: catchUp } : {}),
+      shares: n,
+      residualShares: n,
+      exercisePrice: g.thresholdPerUnit,
+      holders: [{ name: g.name, shares: n }],
+    })
+  }
+}
+
+/** Phantom grants paid 'before' the stack, validated against the exit mapping's slope. */
+function bonusPlansOf(inputs: WaterfallAnalysisInputs): { bonusPlans?: BonusPlan[] } {
+  const plans: BonusPlan[] = []
+  for (const g of inputs.phantomUnits ?? []) {
+    if ((g.payout ?? 'alongside') !== 'before') continue
+    const units = countedUnits(`phantom grant ${g.name}`, g.units, g.vestedUnits, inputs.unvestedAtExit)
+    if (units > 0) plans.push({ name: g.name, class: g.class ?? 'Phantom units', units, basePrice: g.basePrice, referenceShares: g.referenceShares as number })
+  }
+  if (plans.length === 0) return {}
+  const slope = (inputs.deductions?.carveOut?.pctOfNet ?? 0) / 100 + plans.reduce((a, p) => a + p.units / p.referenceShares, 0)
+  if (!(slope < 1)) throw new RangeError("phantom payout 'before': carve-out percent plus Σ units ÷ referenceShares must be below 1")
+  return { bonusPlans: plans }
+}
+
+/** Each 'before' plan's bonus at net proceeds `net`, after the carve-out; a shortfall pro-rates. */
+function bonusAmounts(net: number, carveOut: number, plans: readonly BonusPlan[]): number[] {
+  const owed = plans.map((p) => p.units * Math.max(0, net / p.referenceShares - p.basePrice))
+  const total = owed.reduce((a, b) => a + b, 0)
+  const room = Math.max(0, net - carveOut)
+  return total <= room || total === 0 ? owed : owed.map((x) => (x * room) / total)
+}
+
 /** Net proceeds, carve-out and equity value at a headline exit value. */
-function exitToEquity(exitValue: number, d: BreakpointSchedule['deductions']): { net: number; carveOut: number; equity: number } {
+function exitToEquity(exitValue: number, d: BreakpointSchedule['deductions']): { net: number; carveOut: number; equity: number; bonuses: number[] } {
   const net = Math.max(0, exitValue - d.debtPayoff - d.transactionExpenses)
   const carveOut = Math.min(net, d.carveOutFixed + (d.carveOutPct / 100) * net)
-  return { net, carveOut, equity: Math.max(0, net - carveOut) }
+  const bonuses = d.bonusPlans ? bonusAmounts(net, carveOut, d.bonusPlans) : []
+  return { net, carveOut, bonuses, equity: Math.max(0, net - carveOut - bonuses.reduce((a, b) => a + b, 0)) }
 }
 
 /** The smallest headline exit value delivering `equity` to the security stack. */
 function equityToExit(equity: number, d: BreakpointSchedule['deductions']): number {
-  const net = (equity + d.carveOutFixed) / (1 - d.carveOutPct / 100)
-  return net + d.debtPayoff + d.transactionExpenses
+  const p = d.carveOutPct / 100
+  if (!d.bonusPlans) return (equity + d.carveOutFixed) / (1 - p) + d.debtPayoff + d.transactionExpenses
+  // equity(net) = net(1 − p) − fixed − Σ units × max(0, net ÷ ref − base): continuous and
+  // increasing (bonusPlansOf bounds the slope), linear between the kinks net = base × ref.
+  const plans = d.bonusPlans
+  const kinks = [...new Set(plans.map((b) => b.basePrice * b.referenceShares))].sort((a, b) => a - b)
+  let net = 0
+  for (const from of [0, ...kinks]) {
+    const active = plans.filter((b) => b.basePrice * b.referenceShares <= from)
+    const slope = 1 - p - active.reduce((a, b) => a + b.units / b.referenceShares, 0)
+    const intercept = -d.carveOutFixed + active.reduce((a, b) => a + b.units * b.basePrice, 0)
+    net = (equity - intercept) / slope
+    const to = kinks.find((k) => k > from)
+    if (to === undefined || net <= to) break
+  }
+  return Math.max(0, net) + d.debtPayoff + d.transactionExpenses
 }
 
 /**
@@ -1281,7 +1494,7 @@ function equityToExit(equity: number, d: BreakpointSchedule['deductions']): numb
 export function waterfallBreakpoints(inputs: WaterfallAnalysisInputs): BreakpointSchedule {
   waterfallBreakpointsEntry.validate(inputs)
   const { securities, excludedUnvested } = resolveSecurities(inputs)
-  const deductions = resolveDeductions(inputs.deductions)
+  const deductions = { ...resolveDeductions(inputs.deductions), ...bonusPlansOf(inputs) }
   const classOf = new Map(securities.map((s) => [s.id, s.class]))
   const classes = [...new Set(securities.map((s) => s.class))]
   const tranches: WaterfallTranche[] = []
@@ -1369,13 +1582,14 @@ export function waterfallBreakpoints(inputs: WaterfallAnalysisInputs): Breakpoin
   }
 
   // --- 2. Residual phase ---
-  interface Pending { v: number; id: string; action: 'join' | 'leave'; label: string }
+  interface Pending { v: number; id: string; action: 'join' | 'leave' | 'catch-up'; label: string }
   const pending: Pending[] = []
   const active = new Map<string, number>()
   const byId = new Map(securities.map((s) => [s.id, s]))
   for (const s of securities) {
     if (s.mode === 'common' || s.mode === 'participating') active.set(s.id, s.residualShares)
-    else if (s.mode === 'option') pending.push({ v: s.exercisePrice as number, id: s.id, action: 'join', label: `${s.name} exercises (exercise price $${s.exercisePrice})` })
+    else if (s.mode === 'option') pending.push({ v: s.exercisePrice as number, id: s.id, action: 'join', label: joinLabel(s) })
+    else if (s.mode === 'catch-up') pending.push({ v: s.exercisePrice as number, id: s.id, action: 'catch-up', label: `${s.name} reaches its threshold ($${s.exercisePrice}) and catches up` })
     else if (s.mode === 'convertible') pending.push({ v: s.claim / s.residualShares, id: s.id, action: 'join', label: `${s.name} converts` })
     else if (s.mode === 'capped') {
       const cap = s.capTotal as number
@@ -1389,9 +1603,13 @@ export function waterfallBreakpoints(inputs: WaterfallAnalysisInputs): Breakpoin
   pending.sort((a, b) => a.v - b.v || (a.action === 'leave' ? -1 : 1))
   let v = 0
   let k = 0
+  const catching: SecuritySummary[] = []
   const apply = (p: Pending) => {
     const s = byId.get(p.id) as SecuritySummary
-    if (p.action === 'join') {
+    if (p.action === 'catch-up') {
+      s.joinsAtEquityValue = cum
+      catching.push(s)
+    } else if (p.action === 'join') {
       active.set(p.id, s.residualShares)
       if (s.joinsAtEquityValue === null || s.mode === 'capped') s.joinsAtEquityValue = cum
     } else {
@@ -1400,10 +1618,62 @@ export function waterfallBreakpoints(inputs: WaterfallAnalysisInputs): Breakpoin
     }
     addBreakpoint(cum, v, p.label)
   }
+  const drain = () => {
+    while (k < pending.length && pending[k]!.v <= v + EPS * Math.max(1, v)) apply(pending[k++]!)
+  }
+  // Catch-up (plan terms): from v = threshold the grant takes c of each dollar and the other
+  // residual shares take 1 − c pro rata, until the grant's value per unit equals v; then it
+  // shares as a common unit. c = 1 (full) holds v at the threshold during the catch-up.
+  interface CatchUp { grants: SecuritySummary[]; units: number; c: number; perUnit: number }
+  let cu = null as CatchUp | null
+  const startCatchUp = () => {
+    if (catching.length === 0) return
+    if (cu) throw new RangeError('overlapping profits-interest catch-ups are not supported')
+    const c = (catching[0]!.catchUpPct as number) / 100
+    if (catching.some((g) => g.catchUpPct !== catching[0]!.catchUpPct)) {
+      throw new RangeError('profits interests reaching the same threshold must have the same catchUpPct')
+    }
+    cu = { grants: [...catching], units: catching.reduce((a, g) => a + g.residualShares, 0), c, perUnit: 0 }
+    catching.length = 0
+  }
+  const sharesNow = () => [...active.values()].reduce((a, b) => a + b, 0)
   for (const s of securities) if (active.has(s.id)) s.joinsAtEquityValue = cum
-  while (k < pending.length && pending[k]!.v <= v + EPS) apply(pending[k++]!)
+  drain()
+  startCatchUp()
   while (true) {
-    const shares = [...active.values()].reduce((a, b) => a + b, 0)
+    const shares = sharesNow()
+    if (cu) {
+      const g = cu
+      const c = shares > 0 ? g.c : 1
+      const rate = c / g.units - (1 - c) / (shares > 0 ? shares : 1)
+      // rate <= 0: the grant's value per unit never reaches a common unit's, so the catch-up
+      // split applies to every later dollar (an open-ended catch-up).
+      const toEnd = rate > 0 ? (v - g.perUnit) / rate : Infinity
+      const toNext = c >= 1 || k >= pending.length ? Infinity : ((pending[k]!.v - v) * shares) / (1 - c)
+      const x = Math.min(toEnd, toNext)
+      const weights = new Map<string, number>(g.grants.map((s) => [s.id, (c * s.residualShares) / g.units]))
+      if (c < 1) for (const [id, n] of active) weights.set(id, ((1 - c) * n) / shares)
+      if (x === Infinity) {
+        pushTranche('catch-up', cum, null, weights, shares / (1 - c), v)
+        break
+      }
+      if (x > 0) pushTranche('catch-up', cum, cum + x, weights, c < 1 ? shares / (1 - c) : null, v)
+      cum += x
+      g.perUnit += (c * x) / g.units
+      if (toEnd <= toNext) {
+        v += c < 1 ? ((1 - c) * x) / shares : 0
+        for (const s of g.grants) active.set(s.id, s.residualShares)
+        cu = null
+        addBreakpoint(cum, v, `${g.grants.map((s) => s.name).join(', ')} caught up`)
+        drain()
+        startCatchUp()
+      } else {
+        v = pending[k]!.v
+        drain()
+        startCatchUp()
+      }
+      continue
+    }
     if (k >= pending.length) {
       if (!(shares > 0)) throw new RangeError('no security shares the residual: add a common holder or a convertible')
       pushTranche('residual', cum, null, new Map(active), shares, v)
@@ -1416,7 +1686,8 @@ export function waterfallBreakpoints(inputs: WaterfallAnalysisInputs): Breakpoin
       cum += size
     }
     v = next
-    while (k < pending.length && pending[k]!.v <= v + EPS * Math.max(1, v)) apply(pending[k++]!)
+    drain()
+    startCatchUp()
   }
 
   return {
@@ -1474,7 +1745,11 @@ export function commonValuePerShareAt(schedule: BreakpointSchedule, equityValue:
   let v = 0
   for (const t of schedule.tranches) {
     if (equityValue <= t.fromEquityValue) break
-    if (t.phase !== 'residual' || !t.participatingShares) continue
+    if (t.phase === 'preference') continue
+    if (!t.participatingShares) {
+      v = t.fromCommonValuePerShare ?? v
+      continue
+    }
     const top = t.toEquityValue === null ? equityValue : Math.min(equityValue, t.toEquityValue)
     v = (t.fromCommonValuePerShare ?? 0) + (top - t.fromEquityValue) / t.participatingShares
   }
@@ -1491,12 +1766,23 @@ export type AnalysisDecision =
   | 'repay'
   | 'participate'
   | 'capped'
+  | 'payout'
+  | 'below-threshold'
+
+function joinLabel(s: SecuritySummary): string {
+  if (s.kind === 'phantom') return `${s.name} pays out (base price $${s.exercisePrice})`
+  if (s.kind === 'profits-interest') return `${s.name} reaches its threshold ($${s.exercisePrice})`
+  return `${s.name} exercises (exercise price $${s.exercisePrice})`
+}
 
 function decisionAt(s: SecuritySummary, equity: number): AnalysisDecision {
   const joined = s.joinsAtEquityValue !== null && equity > s.joinsAtEquityValue + EPS
+  if (s.kind === 'phantom') return joined ? 'payout' : 'out-of-the-money'
+  if (s.kind === 'profits-interest') return joined ? 'participate' : 'below-threshold'
   switch (s.mode) {
     case 'common':
       return 'hold'
+    case 'catch-up':
     case 'option':
       return joined ? 'exercise' : 'out-of-the-money'
     case 'participating':
@@ -1550,6 +1836,8 @@ export interface WaterfallAnalysisReport {
     transactionExpenses: number
     netProceeds: number
     carveOut: number
+    /** Phantom grants paid 'before' the stack (present only when there are any). */
+    phantomPayout?: number
     /** Distributable to the security stack: the rows (excluding the carve-out) sum to it. */
     equityValue: number
     escrowHeld: number
@@ -1560,6 +1848,38 @@ export interface WaterfallAnalysisReport {
   schedule: BreakpointSchedule
   needsReview: true
   notes: string[]
+}
+
+function unitGrantNotes(inputs: WaterfallAnalysisInputs, bonusCents: number): string[] {
+  const out: string[] = []
+  const cancelled = cancelledUnvestedUnits(inputs)
+  if (cancelled > 0) out.push(`${cancelled.toLocaleString('en-US')} unvested phantom or profits-interest units cancelled at exit (unvestedAtExit: 'cancel').`)
+  const phantom = inputs.phantomUnits ?? []
+  if (phantom.some((g) => (g.payout ?? 'alongside') === 'alongside')) {
+    out.push("Phantom units paid 'alongside' take the per-common-share value less the base price, behind every preference; the plan document defines the payout base and who bears it.")
+  }
+  if (bonusCents > 0 || phantom.some((g) => g.payout === 'before')) {
+    out.push("Phantom units paid 'before' are a transaction bonus from net proceeds (after the carve-out) ahead of the security stack: units x max(0, net / referenceShares - base price).")
+  }
+  if ((inputs.profitsInterests ?? []).length > 0) {
+    out.push('Profits interests share only above their distribution threshold per unit (Rev. Proc. 93-27 sec. 2.02); a full catch-up and the threshold are plan terms from the LLC agreement.')
+  }
+  return out
+}
+
+/**
+ * Net proceeds in cents split into the equity value, the carve-out and before-stack phantom
+ * payouts. Without phantom payouts the equity rounds alone and the carve-out takes the rest;
+ * with them the three amounts share round2(net) by largest remainder, so none is negative.
+ */
+function closingCents(net: number, carveOut: number, equity: number, bonuses: readonly number[]): { equityCents: number; carveCents: number; bonusCents: number } {
+  const bonus = bonuses.reduce((a, b) => a + b, 0)
+  if (!(bonus > 0)) {
+    const equityCents = round2(equity)
+    return { equityCents, carveCents: round2(round2(net) - equityCents), bonusCents: 0 }
+  }
+  const [equityCents, carveCents, bonusCents] = allocateCents(round2(net), [equity, carveOut, bonus]) as [number, number, number]
+  return { equityCents, carveCents, bonusCents }
 }
 
 /** Split each security's exact dollars over its holders (by shares). */
@@ -1603,9 +1923,8 @@ export function waterfallAnalysis(inputs: WaterfallAnalysisInputs, exitValue: nu
 
 /** waterfallAnalysis over a schedule already built from the same inputs. */
 function analyzeAt(inputs: WaterfallAnalysisInputs, schedule: BreakpointSchedule, exitValue: number): WaterfallAnalysisReport {
-  const { net, carveOut, equity } = exitToEquity(exitValue, schedule.deductions)
-  const equityCents = round2(equity)
-  const carveCents = round2(round2(net) - equityCents)
+  const { net, carveOut, equity, bonuses } = exitToEquity(exitValue, schedule.deductions)
+  const { equityCents, carveCents, bonusCents } = closingCents(net, carveOut, equity, bonuses)
 
   const exact = allocateAtEquityValue(schedule, equity)
   const parts = holderAmounts(schedule, exact)
@@ -1620,7 +1939,7 @@ function analyzeAt(inputs: WaterfallAnalysisInputs, schedule: BreakpointSchedule
     equity,
     nonNeg(esc?.amount, 'deductions.escrow.amount') + (nonNeg(esc?.pctOfExit, 'deductions.escrow.pctOfExit') / 100) * exitValue,
   )
-  const escrowCents = round2(escrowAmount)
+  const escrowCents = Math.min(round2(escrowAmount), equityCents)
   let closing: number[]
   if (escrowCents === 0) closing = totals
   else {
@@ -1652,7 +1971,7 @@ function analyzeAt(inputs: WaterfallAnalysisInputs, schedule: BreakpointSchedule
       atClosing: closing[i]!,
       escrow: round2(totals[i]! - closing[i]!),
     }
-    if (p.sec.mode === 'option') {
+    if (p.sec.kind === 'option' || p.sec.kind === 'warrant') {
       const k = p.sec.exercisePrice as number
       const exercised = decision === 'exercise'
       if (mode === 'gross') {
@@ -1672,9 +1991,18 @@ function analyzeAt(inputs: WaterfallAnalysisInputs, schedule: BreakpointSchedule
     )
   }
 
-  const classRows: AnalysisClassRow[] = schedule.classes.map((c) => {
+  const plans = schedule.deductions.bonusPlans ?? []
+  if (plans.length > 0) {
+    const cents = allocateCents(bonusCents, bonuses)
+    plans.forEach((b, i) =>
+      rows.push({ holder: b.name, security: b.name, class: b.class, kind: 'phantom', shares: b.units, decision: cents[i]! > 0 ? 'payout' : 'out-of-the-money', total: cents[i]!, atClosing: cents[i]!, escrow: 0 }),
+    )
+  }
+
+  const bonusClasses = [...new Set(plans.map((b) => b.class))].filter((c) => !schedule.classes.includes(c))
+  const classRows: AnalysisClassRow[] = [...schedule.classes, ...bonusClasses].map((c) => {
     const secs = schedule.securities.filter((s) => s.class === c)
-    const shares = secs.reduce((a, s) => a + s.shares, 0)
+    const shares = secs.reduce((a, s) => a + s.shares, 0) + plans.filter((b) => b.class === c).reduce((a, b) => a + b.units, 0)
     const total = round2(rows.filter((r) => r.class === c && r.kind !== 'carve-out').reduce((a, r) => a + r.total, 0))
     return { class: c, shares, total, perShare: shares > 0 ? roundPrice(total / shares) : 0 }
   })
@@ -1686,6 +2014,7 @@ function analyzeAt(inputs: WaterfallAnalysisInputs, schedule: BreakpointSchedule
   if ((inputs.safes ?? []).length > 0) {
     notes.push('Safe Conversion Amounts are fixed from the all-safes-included Liquidity Capitalization (User Guide Appendix II Q4 convention).')
   }
+  notes.push(...unitGrantNotes(inputs, bonusCents))
   if (inputs.deductions?.carveOut) notes.push('The carve-out is paid from net proceeds ahead of the notes and preferred; the plan document controls its base and priority.')
   if (escrowCents > 0) notes.push(`Escrow of $${escrowCents.toLocaleString('en-US')} withheld (${esc?.allocation ?? 'waterfall'} allocation); release assumed in full.`)
   notes.push(`Unissued option pool (${(inputs.unissuedPoolShares ?? 0).toLocaleString('en-US')} shares) excluded. Educational model, not legal advice.`)
@@ -1697,6 +2026,7 @@ function analyzeAt(inputs: WaterfallAnalysisInputs, schedule: BreakpointSchedule
       transactionExpenses: schedule.deductions.transactionExpenses,
       netProceeds: round2(net),
       carveOut: carveCents,
+      ...(plans.length > 0 ? { phantomPayout: bonusCents } : {}),
       equityValue: equityCents,
       escrowHeld: escrowCents,
     },
@@ -1713,7 +2043,8 @@ export interface SweepPoint {
   exitValue: number
   equityValue: number
   commonValuePerShare: number
-  /** Per-class totals in cents, summing to the equity value. */
+  /** Per-class totals in cents, summing to the equity value plus any phantom payouts made
+   * 'before' the stack (their classes follow the security classes). */
   byClass: { class: string; total: number }[]
 }
 
@@ -1738,15 +2069,25 @@ export function waterfallSweep(
   if (exits.some((x) => !(x >= 0) || !Number.isFinite(x))) throw new RangeError('exit values must be finite and >= 0')
   const schedule = waterfallBreakpoints(inputs)
   const points = exits.map((exitValue) => {
-    const { equity } = exitToEquity(exitValue, schedule.deductions)
+    const { net, carveOut, equity, bonuses } = exitToEquity(exitValue, schedule.deductions)
+    const { equityCents, bonusCents } = closingCents(net, carveOut, equity, bonuses)
     const exact = allocateAtEquityValue(schedule, equity)
     const classTotals = schedule.classes.map((c) => schedule.securities.filter((s) => s.class === c).reduce((a, s) => a + (exact.get(s.id) ?? 0), 0))
-    const cents = allocateCents(round2(equity), classTotals)
+    const cents = allocateCents(equityCents, classTotals)
+    const byClass = schedule.classes.map((c, i) => ({ class: c, total: cents[i]! }))
+    const plans = schedule.deductions.bonusPlans ?? []
+    const planCents = allocateCents(bonusCents, bonuses)
+    for (const c of [...new Set(plans.map((b) => b.class))]) {
+      const total = round2(plans.reduce((a, b, i) => a + (b.class === c ? planCents[i]! : 0), 0))
+      const row = byClass.find((r) => r.class === c)
+      if (row) row.total = round2(row.total + total)
+      else byClass.push({ class: c, total })
+    }
     return {
       exitValue,
-      equityValue: round2(equity),
+      equityValue: equityCents,
       commonValuePerShare: roundPrice(commonValuePerShareAt(schedule, equity)),
-      byClass: schedule.classes.map((c, i) => ({ class: c, total: cents[i]! })),
+      byClass,
     }
   })
   return { points, schedule, needsReview: true }
@@ -1885,21 +2226,29 @@ interface PayoutRow {
  * then carve-out recipients), with exact dollars and waterfallAnalysis's cents. The row list
  * is the same at every exit value, so rows are matched by index. */
 function payoutRowsAt(inputs: WaterfallAnalysisInputs, schedule: BreakpointSchedule, exitValue: number): { rows: PayoutRow[]; exact: number[]; cents: number[] } {
-  const { net, carveOut, equity } = exitToEquity(exitValue, schedule.deductions)
+  const { net, carveOut, equity, bonuses } = exitToEquity(exitValue, schedule.deductions)
   const parts = holderAmounts(schedule, allocateAtEquityValue(schedule, equity))
-  const equityCents = round2(equity)
+  const { equityCents, carveCents, bonusCents } = closingCents(net, carveOut, equity, bonuses)
   const rows: PayoutRow[] = parts.map((p) => ({ holder: p.holder.name, security: p.sec.name, class: p.sec.class }))
   const exact = parts.map((p) => p.amount)
   const cents = allocateCents(equityCents, exact)
   const recipients = inputs.deductions?.carveOut?.recipients ?? []
   if (recipients.length > 0) {
     const weightTotal = recipients.reduce((a, r) => a + r.weight, 0)
-    const carveCents = round2(round2(net) - equityCents)
     const carveParts = allocateCents(carveCents, recipients.map((r) => r.weight))
     recipients.forEach((r, i) => {
       rows.push({ holder: r.name, security: 'Management carve-out', class: 'Carve-out' })
       exact.push((carveOut * r.weight) / weightTotal)
       cents.push(carveParts[i]!)
+    })
+  }
+  const plans = schedule.deductions.bonusPlans ?? []
+  if (plans.length > 0) {
+    const planCents = allocateCents(bonusCents, bonuses)
+    plans.forEach((b, i) => {
+      rows.push({ holder: b.name, security: b.name, class: b.class })
+      exact.push(bonuses[i]!)
+      cents.push(planCents[i]!)
     })
   }
   return { rows, exact, cents }
@@ -2055,6 +2404,7 @@ export function conversionEquilibrium(inputs: WaterfallAnalysisInputs, equityVal
   waterfallAnalysisEntry.validate(inputs, equityValue)
   if (!(equityValue >= 0)) throw new RangeError('equityValue must be >= 0')
   const { securities } = resolveSecurities(inputs)
+  if (securities.some((s) => s.mode === 'catch-up')) throw new RangeError('conversionEquilibrium does not model profits-interest catch-ups; use waterfallBreakpoints')
   const choosers = securities.filter((s) => s.mode === 'convertible' || s.mode === 'capped' || s.mode === 'discount-convertible')
   const routes: Record<string, 'convert' | 'claim'> = Object.fromEntries(choosers.map((s) => [s.id, 'claim' as const]))
 

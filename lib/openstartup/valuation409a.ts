@@ -302,6 +302,9 @@ export interface OpmAllocation {
 
 function assertNoDeductions(inputs: WaterfallAnalysisInputs): void {
   if (inputs.deductions) throw new RangeError('the OPM allocates total equity value: pass inputs without exit deductions')
+  if ((inputs.phantomUnits ?? []).some((g) => g.payout === 'before')) {
+    throw new RangeError("the OPM allocates total equity value: phantom units paid 'before' the stack are an exit deduction; model them 'alongside'")
+  }
 }
 
 function classShares(schedule: BreakpointSchedule): Map<string, number> {
@@ -318,6 +321,7 @@ function classShares(schedule: BreakpointSchedule): Map<string, number> {
  */
 export function opmAllocate(schedule: BreakpointSchedule, equityValue: number, params: OptionParams): OpmAllocation {
   checkParams(params)
+  if (schedule.deductions.bonusPlans) throw new RangeError("the OPM allocates total equity value: phantom units paid 'before' the stack are an exit deduction; model them 'alongside'")
   // With a dividend yield the calls sum to E·e^{−qT}, leaving value unallocated.
   if ((params.dividendYield ?? 0) !== 0) throw new RangeError('the OPM allocation takes dividendYield 0; dividend payments are not allocated')
   if (!(equityValue > 0) || !Number.isFinite(equityValue)) throw new RangeError('equityValue must be > 0')

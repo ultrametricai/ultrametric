@@ -4967,6 +4967,640 @@
       }
     },
     {
+      "id": "syntheticEquity",
+      "title": "Phantom units and profits interests",
+      "file": "lib/openstartup/syntheticEquity.ts",
+      "readme": "open-modules/README.md#phantom-units-and-profits-interests",
+      "status": "verified; checklists need review",
+      "exports": [
+        "phantomPlan409a",
+        "profitsInterestSafeHarbor",
+        "profitsInterestThreshold",
+        "unitAwardsDilution"
+      ],
+      "entrypoint": {
+        "function": "profitsInterestSafeHarbor",
+        "signature": "profitsInterestSafeHarbor(check)",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "array",
+          "description": "Positional arguments of profitsInterestSafeHarbor",
+          "prefixItems": [
+            {
+              "title": "check",
+              "type": "object",
+              "properties": {
+                "structure": {
+                  "type": "object",
+                  "properties": {
+                    "exitDate": {
+                      "type": "string"
+                    },
+                    "common": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "shares": {
+                            "type": "number"
+                          },
+                          "class": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "shares"
+                        ]
+                      }
+                    },
+                    "options": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "option",
+                              "warrant"
+                            ]
+                          },
+                          "shares": {
+                            "type": "number"
+                          },
+                          "exercisePrice": {
+                            "type": "number"
+                          },
+                          "vestedShares": {
+                            "type": "number"
+                          },
+                          "class": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "shares",
+                          "exercisePrice"
+                        ]
+                      }
+                    },
+                    "series": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "shares": {
+                            "type": "number"
+                          },
+                          "originalIssuePrice": {
+                            "type": "number"
+                          },
+                          "preferenceMultiple": {
+                            "type": "number"
+                          },
+                          "conversionRatio": {
+                            "type": "number"
+                          },
+                          "participation": {
+                            "type": "string",
+                            "enum": [
+                              "non-participating",
+                              "participating",
+                              "capped"
+                            ]
+                          },
+                          "participationCapMultiple": {
+                            "type": "number"
+                          },
+                          "seniority": {
+                            "type": "number"
+                          },
+                          "dividends": {
+                            "type": "object",
+                            "properties": {
+                              "annualRatePct": {
+                                "type": "number"
+                              },
+                              "cumulative": {
+                                "type": "boolean"
+                              },
+                              "accruesFrom": {
+                                "type": "string"
+                              },
+                              "compounding": {
+                                "type": "string",
+                                "enum": [
+                                  "simple",
+                                  "annual"
+                                ]
+                              },
+                              "basisDays": {
+                                "anyOf": [
+                                  {
+                                    "type": "number",
+                                    "const": 360
+                                  },
+                                  {
+                                    "type": "number",
+                                    "const": 365
+                                  }
+                                ]
+                              },
+                              "declaredUnpaid": {
+                                "type": "number"
+                              },
+                              "accruedAmount": {
+                                "type": "number"
+                              },
+                              "accrualTranches": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "shares": {
+                                      "type": "number"
+                                    },
+                                    "accruesFrom": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "shares",
+                                    "accruesFrom"
+                                  ]
+                                }
+                              },
+                              "survivesConversion": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "annualRatePct",
+                              "cumulative"
+                            ]
+                          },
+                          "holders": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "name": {
+                                  "type": "string"
+                                },
+                                "shares": {
+                                  "type": "number"
+                                }
+                              },
+                              "required": [
+                                "name",
+                                "shares"
+                              ]
+                            }
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "shares",
+                          "originalIssuePrice"
+                        ]
+                      }
+                    },
+                    "safes": {
+                      "type": "array",
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "amount": {
+                                "type": "number"
+                              },
+                              "seniority": {
+                                "type": "number"
+                              },
+                              "postMoneyCap": {
+                                "type": "number"
+                              },
+                              "discountPct": {
+                                "type": "number"
+                              }
+                            },
+                            "required": [
+                              "name",
+                              "amount",
+                              "postMoneyCap"
+                            ]
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "amount": {
+                                "type": "number"
+                              },
+                              "seniority": {
+                                "type": "number"
+                              },
+                              "preMoneyCap": {
+                                "type": "number"
+                              },
+                              "discountPct": {
+                                "type": "number"
+                              }
+                            },
+                            "required": [
+                              "name",
+                              "amount",
+                              "preMoneyCap"
+                            ]
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "amount": {
+                                "type": "number"
+                              },
+                              "seniority": {
+                                "type": "number"
+                              },
+                              "mfn": {
+                                "type": "boolean",
+                                "const": true
+                              }
+                            },
+                            "required": [
+                              "name",
+                              "amount",
+                              "mfn"
+                            ]
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "amount": {
+                                "type": "number"
+                              },
+                              "seniority": {
+                                "type": "number"
+                              },
+                              "discountPct": {
+                                "type": "number"
+                              }
+                            },
+                            "required": [
+                              "name",
+                              "amount",
+                              "discountPct"
+                            ]
+                          }
+                        ]
+                      }
+                    },
+                    "notes": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "principal": {
+                            "type": "number"
+                          },
+                          "annualRatePct": {
+                            "type": "number"
+                          },
+                          "issuedOn": {
+                            "type": "string"
+                          },
+                          "basisDays": {
+                            "anyOf": [
+                              {
+                                "type": "number",
+                                "const": 360
+                              },
+                              {
+                                "type": "number",
+                                "const": 365
+                              }
+                            ]
+                          },
+                          "dayCount": {
+                            "type": "string",
+                            "enum": [
+                              "actual_365",
+                              "actual_360",
+                              "30_360"
+                            ]
+                          },
+                          "compounding": {
+                            "type": "string",
+                            "enum": [
+                              "simple",
+                              "annual"
+                            ]
+                          },
+                          "maturityDate": {
+                            "type": "string"
+                          },
+                          "stopAtMaturity": {
+                            "type": "boolean"
+                          },
+                          "repaymentMultiple": {
+                            "type": "number"
+                          },
+                          "conversionShares": {
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "principal",
+                          "annualRatePct",
+                          "issuedOn"
+                        ]
+                      }
+                    },
+                    "phantomUnits": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "units": {
+                            "type": "number"
+                          },
+                          "basePrice": {
+                            "type": "number"
+                          },
+                          "vestedUnits": {
+                            "type": "number"
+                          },
+                          "settlement": {
+                            "type": "string",
+                            "enum": [
+                              "cash",
+                              "stock"
+                            ]
+                          },
+                          "payout": {
+                            "type": "string",
+                            "enum": [
+                              "alongside",
+                              "before"
+                            ]
+                          },
+                          "referenceShares": {
+                            "type": "number"
+                          },
+                          "class": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "units",
+                          "basePrice"
+                        ]
+                      }
+                    },
+                    "profitsInterests": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "units": {
+                            "type": "number"
+                          },
+                          "thresholdPerUnit": {
+                            "type": "number"
+                          },
+                          "vestedUnits": {
+                            "type": "number"
+                          },
+                          "catchUpPct": {
+                            "type": "number"
+                          },
+                          "class": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "units",
+                          "thresholdPerUnit"
+                        ]
+                      }
+                    },
+                    "unvestedAtExit": {
+                      "type": "string",
+                      "enum": [
+                        "accelerate",
+                        "cancel"
+                      ]
+                    },
+                    "exerciseMode": {
+                      "type": "string",
+                      "enum": [
+                        "gross",
+                        "net"
+                      ]
+                    },
+                    "deductions": {
+                      "type": "object",
+                      "properties": {
+                        "debtPayoff": {
+                          "type": "number"
+                        },
+                        "transactionExpenses": {
+                          "type": "number"
+                        },
+                        "carveOut": {
+                          "type": "object",
+                          "properties": {
+                            "fixed": {
+                              "type": "number"
+                            },
+                            "pctOfNet": {
+                              "type": "number"
+                            },
+                            "recipients": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "weight": {
+                                    "type": "number"
+                                  }
+                                },
+                                "required": [
+                                  "name",
+                                  "weight"
+                                ]
+                              }
+                            }
+                          },
+                          "required": [
+                            "recipients"
+                          ]
+                        },
+                        "escrow": {
+                          "type": "object",
+                          "properties": {
+                            "amount": {
+                              "type": "number"
+                            },
+                            "pctOfExit": {
+                              "type": "number"
+                            },
+                            "allocation": {
+                              "type": "string",
+                              "enum": [
+                                "waterfall",
+                                "pro-rata"
+                              ]
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "unissuedPoolShares": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "common"
+                  ]
+                },
+                "grant": {
+                  "type": "string"
+                },
+                "equityValueAtGrant": {
+                  "type": "number"
+                },
+                "unvestedAtGrant": {
+                  "type": "boolean"
+                },
+                "facts": {
+                  "type": "object",
+                  "properties": {
+                    "predictableIncomeStream": {
+                      "type": "boolean"
+                    },
+                    "disposedWithinTwoYears": {
+                      "type": "boolean"
+                    },
+                    "publiclyTradedPartnership": {
+                      "type": "boolean"
+                    },
+                    "ownerFromGrant": {
+                      "type": "boolean"
+                    },
+                    "noDeductionTaken": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              },
+              "required": [
+                "structure",
+                "grant",
+                "equityValueAtGrant",
+                "unvestedAtGrant"
+              ]
+            }
+          ],
+          "items": false,
+          "minItems": 1,
+          "maxItems": 1
+        },
+        "example": {
+          "args": [
+            {
+              "structure": {
+                "common": [
+                  {
+                    "name": "X",
+                    "shares": 500,
+                    "class": "Class A"
+                  },
+                  {
+                    "name": "Y",
+                    "shares": 500,
+                    "class": "Class A"
+                  }
+                ],
+                "profitsInterests": [
+                  {
+                    "name": "Z",
+                    "units": 250,
+                    "thresholdPerUnit": 1,
+                    "class": "Class B"
+                  }
+                ]
+              },
+              "grant": "Z",
+              "equityValueAtGrant": 1000,
+              "unvestedAtGrant": false,
+              "facts": {
+                "predictableIncomeStream": false,
+                "disposedWithinTwoYears": false,
+                "publiclyTradedPartnership": false
+              }
+            }
+          ],
+          "resultShape": {
+            "grant": "string",
+            "equityValueAtGrant": "number",
+            "liquidationValueAtGrant": "number",
+            "thresholdPerUnit": "number",
+            "minimumThresholdPerUnit": "number",
+            "status": "string",
+            "election83b": "string",
+            "findings": [
+              {
+                "check": "string",
+                "level": "string",
+                "ruleId": "string",
+                "note": "string"
+              }
+            ],
+            "needsReview": "boolean"
+          }
+        }
+      }
+    },
+    {
       "id": "unitEconomics",
       "title": "Unit economics",
       "file": "lib/openstartup/unitEconomics.ts",
@@ -5414,6 +6048,82 @@
                           "principal",
                           "annualRatePct",
                           "issuedOn"
+                        ]
+                      }
+                    },
+                    "phantomUnits": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "units": {
+                            "type": "number"
+                          },
+                          "basePrice": {
+                            "type": "number"
+                          },
+                          "vestedUnits": {
+                            "type": "number"
+                          },
+                          "settlement": {
+                            "type": "string",
+                            "enum": [
+                              "cash",
+                              "stock"
+                            ]
+                          },
+                          "payout": {
+                            "type": "string",
+                            "enum": [
+                              "alongside",
+                              "before"
+                            ]
+                          },
+                          "referenceShares": {
+                            "type": "number"
+                          },
+                          "class": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "units",
+                          "basePrice"
+                        ]
+                      }
+                    },
+                    "profitsInterests": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "units": {
+                            "type": "number"
+                          },
+                          "thresholdPerUnit": {
+                            "type": "number"
+                          },
+                          "vestedUnits": {
+                            "type": "number"
+                          },
+                          "catchUpPct": {
+                            "type": "number"
+                          },
+                          "class": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "units",
+                          "thresholdPerUnit"
                         ]
                       }
                     },
@@ -6224,6 +6934,7 @@
         "allocateAtEquityValue",
         "allocateCents",
         "allocateCentsCapped",
+        "cancelledUnvestedUnits",
         "commonValuePerShareAt",
         "conversionEquilibrium",
         "conversionIndifferencePrice",
