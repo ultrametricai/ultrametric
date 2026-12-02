@@ -266,11 +266,11 @@ a `[[page-break]]` line) with these tags:
 - `{{#if field == "X"}}` and `!=` compare an enum or text value.
 - `{{#each list as item}}…{{/each}}` repeats per item; `{{item.field}}` reads it.
 
-The engine is `lib/openstartup/documentTemplate.ts`: pure and dependency-free, so a consumer
+The engine is `lib/documentTemplate.ts`: pure and dependency-free, so a consumer
 can pin it and the templates by commit and content hash. Taxpayer identification numbers and
 home addresses are left as blanks for the signer to complete by hand.
 
-Gate: `pnpm test __tests__/documentTemplates.test.ts lib/openstartup/__tests__/documentTemplate.test.ts`
+Gate: `pnpm test __tests__/documentTemplates.test.ts lib/__tests__/documentTemplate.test.ts`
 (every tag resolves to a declared field and every field is used, examples render, licences
 and sources are recorded, cited documents and law rules exist).
 

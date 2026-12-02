@@ -8,7 +8,7 @@ import {
   validateTemplateValues,
   type TemplateField,
   type TemplateValues,
-} from './openstartup/documentTemplate'
+} from './documentTemplate'
 
 // Loader + validator for the fillable templates (open-documents/templates/registry.json and
 // the Markdown bodies beside it). Gate: __tests__/documentTemplates.test.ts.

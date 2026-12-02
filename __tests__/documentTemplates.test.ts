@@ -8,7 +8,7 @@ import {
   validateTemplateRegistry,
   type TemplateRegistry,
 } from '@/lib/documentTemplates'
-import { renderTemplate } from '@/lib/openstartup/documentTemplate'
+import { renderTemplate } from '@/lib/documentTemplate'
 
 // The fillable templates: every body parses, every merge field is declared and used, the
 // fictional example renders, licence and source are recorded, and citations resolve.
