@@ -86,15 +86,15 @@ export interface QsbsCondition {
 export interface QsbsEligibilityFacts {
   /** Issuance date of the stock (routes the gross-asset ceiling regime). */
   issuanceDate: string
-  isCCorporation?: boolean | 'unknown'
+  isCCorporation?: boolean | 'unknown' | undefined
   /** Acquired at original issuance for money, property other than stock, or services
    * (§ 1202(c)) — secondary purchases fail this. */
-  acquiredAtOriginalIssuance?: boolean | 'unknown'
+  acquiredAtOriginalIssuance?: boolean | 'unknown' | undefined
   /** Aggregate gross assets at all times before and immediately after issuance, if known. */
-  aggregateGrossAssetsAtIssuance?: number
+  aggregateGrossAssetsAtIssuance?: number | undefined
   /** Whether the business is in a § 1202(e)(3) excluded field (health, law, consulting,
    * financial services, hotels/restaurants, ... — the card lists them). */
-  inExcludedField?: boolean | 'unknown'
+  inExcludedField?: boolean | 'unknown' | undefined
 }
 
 const triStateSchema = z.union([z.boolean(), z.literal('unknown')])
@@ -246,10 +246,10 @@ export function qsbsHoldingClock(inputs: {
   acquisitionDate: string
   /** True when the stock was substantially nonvested at acquisition (restricted stock /
    * early exercise — the equity lane's flag). */
-  substantiallyNonvestedAtAcquisition?: boolean
-  election83bFiled?: boolean | 'unknown'
+  substantiallyNonvestedAtAcquisition?: boolean | undefined
+  election83bFiled?: boolean | 'unknown' | undefined
   /** Vesting date, required to place the clock when nonvested without an election. */
-  vestingDate?: string
+  vestingDate?: string | undefined
 }): QsbsHoldingClock {
   assertIsoDate(inputs.acquisitionDate, 'acquisitionDate')
   if (inputs.vestingDate !== undefined) assertIsoDate(inputs.vestingDate, 'vestingDate')
@@ -386,8 +386,8 @@ export function qsbsPerIssuerCap(inputs: {
    * taxable year — supplied, never derived. */
   basisOfStockDisposed: number
   /** Eligible gain already taken in PRIOR years on this issuer (reduces the dollar limb). */
-  priorYearEligibleGain?: number
-  marriedFilingSeparately?: boolean
+  priorYearEligibleGain?: number | undefined
+  marriedFilingSeparately?: boolean | undefined
 }): QsbsCapResult {
   assertIsoDate(inputs.acquisitionDate, 'acquisitionDate')
   if (!(inputs.basisOfStockDisposed >= 0)) throw new RangeError('basisOfStockDisposed must be >= 0')
