@@ -302,6 +302,8 @@ their qualifying shares; CSOP options count in full towards the EMI individual l
 limits are £250,000 per employee for EMI from 16 June 2012; £6 million per company for EMI
 grants from 6 April 2026 (£3 million before, and for a specified Northern Ireland
 company); and £60,000 per individual for CSOP grants from 6 April 2023 (£30,000 before).
+An EMI grant over a limit qualifies up to the limit; a CSOP grant over its limit is
+prohibited and reports zero qualifying shares with the largest grant that would fit.
 A missing market value returns `needs_review` for that grant and for later grants whose
 totals depend on it. CSOP grants from 6 April 2027 return `needs_review`, because HMRC has
 announced changes from that date that are not yet law. The paragraph 6 three-year rule,

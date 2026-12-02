@@ -140,7 +140,8 @@ describe('checkUkPlanLimits', () => {
       { id: 'a', holderId: 'h1', plan: 'csop', grantDate: '2025-01-01', shares: '40000', marketValueGbp: '1' },
       { id: 'b', holderId: 'h1', plan: 'csop', grantDate: '2025-02-01', shares: '30000', marketValueGbp: '1' },
     ])
-    expect(result.grants[1]).toMatchObject({ status: 'over_limit', qualifyingShares: '20000' })
+    expect(result.grants[1]).toMatchObject({ status: 'over_limit', qualifyingShares: '0' })
+    expect(result.grants[1]?.findings[0]?.message).toContain('at most 20000 shares would fit')
     expect(result.grants[1]?.findings[0]).toMatchObject({ code: 'CSOP_INDIVIDUAL_LIMIT', limitGbp: '60000', excessGbp: '10000' })
   })
   it('keeps qualifying shares counted when nonqualifying shares are cancelled', () => {

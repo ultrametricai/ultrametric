@@ -352,14 +352,16 @@ export function checkUkPlanLimits(
         const total = held.plus(value.times(g.shares));
         if (total.gt(limit)) {
           const room = D.max(0, dec(limit).minus(held));
-          allowed = value.gt(0) ? D.min(g.shares, room.div(value).floor()) : dec(g.shares);
+          const fits = value.gt(0) ? D.min(g.shares, room.div(value).floor()) : dec(g.shares);
+          // Sch 4 para 6 prohibits the grant; unlike EMI, no part of it is preserved.
+          allowed = dec(0);
           findings.push({
             code: "CSOP_INDIVIDUAL_LIMIT",
             ruleId,
             limitGbp: limit,
             valueGbp: total.toFixed(),
             excessGbp: total.minus(limit).toFixed(),
-            message: `Unexercised CSOP options for this holder would be worth £${total.toFixed()} at grant values, over the £${limit} limit.`,
+            message: `Unexercised CSOP options for this holder would be worth £${total.toFixed()} at grant values, over the £${limit} limit. The scheme must not permit this grant; a grant of at most ${fits.toFixed(0)} shares would fit.`,
           });
         }
       }
