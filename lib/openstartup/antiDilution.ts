@@ -460,6 +460,8 @@ export interface Issuance {
 export interface IssuanceClassification {
   label: string
   category: IssuanceCategory
+  /** The issuance's §4.4.6 closing group, when it has one. */
+  closingGroup?: string
   /** Shares that are Exempted Securities (no adjustment). */
   exemptShares: number
   /** Shares that are Additional Shares of Common Stock (§4.4.1(d)). */
@@ -528,7 +530,11 @@ export function classifyIssuances(
   )
   return issuances.map((i) => {
     validateIssuanceValues(i)
-    const base = { label: i.label, category: i.category }
+    const base = {
+      label: i.label,
+      category: i.category,
+      ...(i.closingGroup === undefined ? {} : { closingGroup: i.closingGroup }),
+    }
     const dilutive = (reason: string): IssuanceClassification => ({
       ...base,
       exemptShares: 0,
@@ -749,16 +755,15 @@ export function adjustForIssuances(
     if (i.closingGroup !== undefined && labels.has(i.closingGroup) && issuances.some((j) => j.label === i.closingGroup && j.closingGroup === undefined))
       throw new RangeError(`closing group '${i.closingGroup}' collides with a standalone issuance label`)
   }
-  issuances.forEach((i, idx) => {
-    const key = i.closingGroup ?? i.label
+  for (const c of classifications) {
+    const key = c.closingGroup ?? c.label
     const g = groups.get(key) ?? { labels: [], baseIncrease: 0, tranches: [] }
-    g.labels.push(i.label)
-    if (i.category !== 'option-exercise-or-conversion') g.baseIncrease += i.commonShares
-    const c = classifications[idx]
+    g.labels.push(c.label)
+    if (c.category !== 'option-exercise-or-conversion') g.baseIncrease += c.exemptShares + c.additionalShares
     if (c.additionalShares > 0)
-      g.tranches.push({ label: i.label, shares: c.additionalShares, consideration: c.additionalConsideration })
+      g.tranches.push({ label: c.label, shares: c.additionalShares, consideration: c.additionalConsideration })
     groups.set(key, g)
-  })
+  }
   const waived = options.waived
   const waivedList: readonly string[] = Array.isArray(waived) ? waived : []
   const groupWaived = (key: string): boolean => waived === true || waivedList.includes(key)
@@ -1134,7 +1139,7 @@ export function applyPayToPlay(holdings: readonly PayToPlayHolding[], terms: Pay
     return Math.min((terms.offeredSecurities * g.preferred) / totalPreferred, g.cap)
   }
 
-  const results: PayToPlayHoldingResult[] = holdings.map((h) => {
+  const pairs = holdings.map((h): { h: PayToPlayHolding; r: PayToPlayHoldingResult } => {
     const key = groupOf(h)
     const g = groups.get(key) as { preferred: number; purchased: number; cap: number }
     const proRata = proRataOf(key)
@@ -1153,7 +1158,7 @@ export function applyPayToPlay(holdings: readonly PayToPlayHolding[], terms: Pay
         ? asConvertedShares(converted, h.originalIssuePrice, h.conversionPriceBefore)
         : 0
     const retained = h.preferredShares - converted
-    return {
+    const r: PayToPlayHoldingResult = {
       holder: h.holder,
       seriesName: h.seriesName,
       affiliateGroup: key,
@@ -1167,11 +1172,12 @@ export function applyPayToPlay(holdings: readonly PayToPlayHolding[], terms: Pay
       liquidationPreferenceBefore: before,
       liquidationPreferenceAfter: (retained + shadow) * h.originalIssuePrice * multiple,
     }
+    return { h, r }
   })
+  const results = pairs.map((p) => p.r)
 
   const seriesMap = new Map<string, PayToPlaySeriesResult>()
-  holdings.forEach((h, i) => {
-    const r = results[i]
+  for (const { h, r } of pairs) {
     const s = seriesMap.get(h.seriesName) ?? {
       seriesName: h.seriesName,
       preferredBefore: 0,
@@ -1188,7 +1194,7 @@ export function applyPayToPlay(holdings: readonly PayToPlayHolding[], terms: Pay
     s.liquidationPreferenceBefore += r.liquidationPreferenceBefore
     s.liquidationPreferenceAfter += r.liquidationPreferenceAfter
     seriesMap.set(h.seriesName, s)
-  })
+  }
   const series = [...seriesMap.values()]
   const preferenceRemoved = series.reduce((s, x) => s + x.liquidationPreferenceBefore - x.liquidationPreferenceAfter, 0)
   const notes = terms.qualifiedFinancingWaived
