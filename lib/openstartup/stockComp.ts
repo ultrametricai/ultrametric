@@ -439,9 +439,9 @@ interface Layer {
   kind: 'original' | 'incremental' | 'replacement'
   fv: number
   start: number
-  endedAt?: number
+  endedAt?: number | undefined
   /** Units fixed at creation (incremental cost on units already vested). */
-  fixedUnits?: number
+  fixedUnits?: number | undefined
   tranche: Segment[]
   award: Segment[]
 }
@@ -450,10 +450,10 @@ interface Piece {
   origin: number
   originQuantity: number
   granted: number
-  conditionId?: string
+  conditionId?: string | undefined
   vestHistory: { from: number; vestDay: number }[]
   forfeits: { day: number; units: number }[]
-  exercises: { day: number; units: number; payout: number; sharePrice?: number }[]
+  exercises: { day: number; units: number; payout: number; sharePrice?: number | undefined }[]
   expiries: { day: number; units: number }[]
   closed?: { day: number; kind: 'cancel' }
   cancelledVested: { day: number; units: number }[]
@@ -492,7 +492,7 @@ const sumUnits = (xs: readonly { day: number; units: number }[], k: number): num
   xs.reduce((s, x) => (x.day <= k ? s + x.units : s), 0)
 
 function latestAt<T extends { from: number }>(h: readonly T[], k: number): T {
-  let out = h[0]
+  let out = h[0]!
   for (const x of h) if (x.from <= k) out = x
   return out
 }
@@ -529,8 +529,8 @@ function estimatedUnits(m: GrantModel, p: Piece, factor: number, k: number): num
   for (const x of m.g.forfeitureEstimates ?? []) if (day(x.asOf, 'forfeitureEstimates.asOf') <= k) e = x
   if (!e) return null
   const share = p.granted / p.originQuantity
-  const t = m.g.tranches[p.origin]
-  if (e.expectedToVestByTranche) return e.expectedToVestByTranche[p.origin] * share
+  const t = m.g.tranches[p.origin]!
+  if (e.expectedToVestByTranche) return (e.expectedToVestByTranche[p.origin] ?? t.quantity) * share
   if (e.expectedToVest !== undefined) return (e.expectedToVest * t.quantity * share) / m.g.quantity
   const years = yearsBetween(iso(m.serviceStart), t.vestDate)
   return Math.round(t.quantity * factor * (1 - (e.annualRate ?? 0)) ** years) * share
@@ -546,7 +546,7 @@ function costUnits(m: GrantModel, p: Piece, k: number, estimate: boolean): numbe
 }
 
 function liabilityFv(m: GrantModel, k: number): number {
-  let fv = m.fvByTranche[0]
+  let fv = m.fvByTranche[0] ?? 0
   for (const r of m.g.remeasurements ?? []) if (day(r.date, 'remeasurements.date') <= k) fv = r.fairValuePerUnit
   return fv
 }
@@ -565,7 +565,7 @@ function grantCost(m: GrantModel, t: number, k: number, policy: StockCompPolicy)
       const settled = p.exercises.filter((x) => x.day <= k)
       const out = Math.max(0, q - settled.reduce((s, x) => s + x.units, 0) - sumUnits(p.expiries, k))
       const paid = settled.reduce((s, x) => s + x.units * x.payout, 0)
-      const l = p.layers[0]
+      const l = p.layers[0]!
       const f = fracAt(straight ? l.award : l.tranche, t, k)
       attributed += paid + out * liabilityFv(m, k) * f
       if (vested) vestedFloor += paid + out * liabilityFv(m, k)
@@ -633,9 +633,9 @@ function valueGrant(g: StockCompGrant, framework: Framework): { fv: number[]; te
   const termFor = (i: number | null): number => {
     if ('years' in et) return et.years
     if (contractual === undefined) throw new RangeError(`${g.id}: expectedTerm method needs expirationDate or contractualTermYears`)
-    if (i !== null) return (vestYears[i] + contractual) / 2
+    if (i !== null) return (vestYears[i]! + contractual) / 2
     if (et.method === 'simplified')
-      return simplifiedExpectedTerm(g.tranches.map((t, j) => ({ vestingYears: vestYears[j], quantity: t.quantity })), contractual)
+      return simplifiedExpectedTerm(g.tranches.map((t, j) => ({ vestingYears: vestYears[j]!, quantity: t.quantity })), contractual)
     return (Math.max(...vestYears) + contractual) / 2
   }
   const terms = g.tranches.map((_, i) => termFor(perTranche ? i : null))
@@ -673,7 +673,7 @@ function buildGrant(g: StockCompGrant, framework: Framework): { model: GrantMode
     originQuantity: t.quantity,
     granted: t.quantity,
     conditionId: t.conditionId,
-    vestHistory: [{ from: -Infinity, vestDay: vestDays[i] }],
+    vestHistory: [{ from: -Infinity, vestDay: vestDays[i]! }],
     forfeits: [],
     exercises: [],
     expiries: [],
@@ -681,9 +681,9 @@ function buildGrant(g: StockCompGrant, framework: Framework): { model: GrantMode
     layers: [
       {
         kind: 'original',
-        fv: val.fv[i],
+        fv: val.fv[i]!,
         start: serviceStart,
-        tranche: trancheSegments(serviceStart, vestDays[i]),
+        tranche: trancheSegments(serviceStart, vestDays[i]!),
         award: trancheSegments(serviceStart, awardEnd),
       },
     ],
@@ -703,7 +703,7 @@ function buildGrant(g: StockCompGrant, framework: Framework): { model: GrantMode
     mods: [],
     grantedDay: grantDay,
   }
-  const grantDateFairValue = round2(g.tranches.reduce((s, t, i) => s + t.quantity * val.fv[i], 0))
+  const grantDateFairValue = round2(g.tranches.reduce((s, t, i) => s + t.quantity * val.fv[i]!, 0))
   return {
     model,
     valuation: {
@@ -768,10 +768,10 @@ function splitInteger(total: number, weights: readonly number[]): number[] {
   const raw = weights.map((w) => (total * w) / sum)
   const out = raw.map((x) => Math.floor(x + 1e-9))
   let rest = total - out.reduce((s, x) => s + x, 0)
-  const order = raw.map((x, i) => [x - out[i], i] as const).sort((a, b) => b[0] - a[0] || a[1] - b[1])
+  const order = raw.map((x, i) => [x - out[i]!, i] as const).sort((a, b) => b[0] - a[0] || a[1] - b[1])
   for (const [, i] of order) {
     if (rest <= 0) break
-    out[i] += 1
+    out[i] = out[i]! + 1
     rest -= 1
   }
   return out
@@ -801,7 +801,7 @@ function applyEvent(m: GrantModel, e: StockCompEvent, framework: Framework): voi
     if (!Number.isInteger(e.quantity) || e.quantity <= 0 || e.quantity > available)
       throw new RangeError(`${label}: forfeit quantity must be a positive integer up to the ${available} unvested units`)
     const parts = splitInteger(e.quantity, unvested.map((p) => outstandingUnvested(p, d)))
-    unvested.forEach((p, i) => parts[i] > 0 && p.forfeits.push({ day: d, units: parts[i] }))
+    unvested.forEach((p, i) => parts[i]! > 0 && p.forfeits.push({ day: d, units: parts[i]! }))
     return
   }
   if (e.type === 'exercise') {
@@ -831,7 +831,7 @@ function applyEvent(m: GrantModel, e: StockCompEvent, framework: Framework): voi
     if (!Number.isInteger(qty) || qty < 0 || qty > available)
       throw new RangeError(`${label}: expire quantity must be an integer up to the ${available} vested outstanding units`)
     const parts = splitInteger(qty, vested.map((p) => outstandingVested(p, d)))
-    vested.forEach((p, i) => parts[i] > 0 && p.expiries.push({ day: d, units: parts[i] }))
+    vested.forEach((p, i) => parts[i]! > 0 && p.expiries.push({ day: d, units: parts[i]! }))
     return
   }
   if ((e.type === 'cancel' || e.type === 'modify') && m.liability)
@@ -856,7 +856,7 @@ function applyEvent(m: GrantModel, e: StockCompEvent, framework: Framework): voi
     }
     const vested = pieces.filter((p) => outstandingVested(p, d) > 0)
     const parts = splitInteger(left, vested.map((p) => outstandingVested(p, d)))
-    vested.forEach((p, i) => parts[i] > 0 && p.cancelledVested.push({ day: d, units: parts[i] }))
+    vested.forEach((p, i) => parts[i]! > 0 && p.cancelledVested.push({ day: d, units: parts[i]! }))
     return
   }
   // modify
@@ -1141,9 +1141,9 @@ function nonvestedRollForward(models: GrantModel[], from: number, to: number): N
   const end: typeof beg = []
   for (const m of ms) {
     const inRange = (d: number) => d >= from && d <= to
-    if (inRange(m.grantDay)) m.g.tranches.forEach((t, i) => granted.push({ units: t.quantity, value: m.fvByTranche[i] }))
+    if (inRange(m.grantDay)) m.g.tranches.forEach((t, i) => granted.push({ units: t.quantity, value: m.fvByTranche[i]! }))
     for (const p of m.pieces) {
-      const fv = m.fvByTranche[p.origin]
+      const fv = m.fvByTranche[p.origin]!
       if (m.grantDay <= before) beg.push({ units: outstandingUnvested(p, before), value: fv })
       end.push({ units: m.grantDay <= to ? outstandingUnvested(p, to) : 0, value: fv })
       for (const x of p.forfeits) if (inRange(x.day)) forfeited.push({ units: x.units, value: fv })
@@ -1197,8 +1197,8 @@ export function stockCompensationReport(input: StockCompInput): StockCompReport 
   }
   const models = built.map((b) => b.model)
   const bounds = periodBounds(input.report)
-  const from = bounds[0].start
-  const to = bounds[bounds.length - 1].end
+  const from = bounds[0]!.start
+  const to = bounds[bounds.length - 1]!.end
   const cum = (m: GrantModel, t: number) => round2(grantCost(m, t, t, policy))
 
   const grantPeriods: StockCompReport['grantPeriods'] = []
@@ -1210,15 +1210,15 @@ export function stockCompensationReport(input: StockCompInput): StockCompReport 
       const c = cum(m, b.end)
       const expense = round2(c - prev)
       prev = c
-      periodTotals[i] = round2(periodTotals[i] + expense)
+      periodTotals[i] = round2(periodTotals[i]! + expense)
       if (expense !== 0) grantPeriods.push({ grantId: m.g.id, label: b.label, expense })
     })
   }
   let running = 0
   const periods: ExpensePeriod[] = bounds.map((b, i) => {
-    running = round2(running + periodTotals[i])
+    running = round2(running + periodTotals[i]!)
     total = running
-    return { label: b.label, start: iso(b.start), end: iso(b.end), expense: periodTotals[i], cumulative: running }
+    return { label: b.label, start: iso(b.start), end: iso(b.end), expense: periodTotals[i]!, cumulative: running }
   })
 
   // Unrecognized cost at `to` and its weighted-average recognition period (endpoint convention).
@@ -1256,14 +1256,14 @@ export function stockCompensationReport(input: StockCompInput): StockCompReport 
   // Disclosure items (ASC 718-10-50-2).
   const inRange = (d: number) => d >= from && d <= to
   const grantedOptions = models.filter((m) => (m.g.type === 'option' || m.g.type === 'sar') && inRange(m.grantDay))
-  const grantedRows = grantedOptions.flatMap((m) => m.g.tranches.map((t, i) => ({ units: t.quantity, value: m.fvByTranche[i] })))
+  const grantedRows = grantedOptions.flatMap((m) => m.g.tranches.map((t, i) => ({ units: t.quantity, value: m.fvByTranche[i]! })))
   let intrinsicExercised = 0
   let intrinsicKnown = true
   let fairValueVested = 0
   for (const m of models) {
     for (const p of m.pieces) {
       const vd = vestDayAt(p, to) - 1
-      if (!(p.closed && p.closed.day <= to) && inRange(vd)) fairValueVested += baseUnits(p, vd) * m.fvByTranche[p.origin]
+      if (!(p.closed && p.closed.day <= to) && inRange(vd)) fairValueVested += baseUnits(p, vd) * m.fvByTranche[p.origin]!
       for (const x of p.exercises) {
         if (!inRange(x.day)) continue
         if (x.sharePrice === undefined) intrinsicKnown = false
