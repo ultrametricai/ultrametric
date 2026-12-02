@@ -1,6 +1,9 @@
 // The 83(b) money math (founder directive 2026-10-01: "go super deep on business logic —
 // tax mechanics, everything"). deadlines.ts owns the 30-day clock
-// (election83bWindow, rule us-fed.83b-filing-period); THIS module owns the dollars.
+// (election83bWindow, rule us-fed.83b-filing-period); THIS module owns the dollars, plus
+// the election statement and filing record as data (election83bStatement,
+// election83bFilingStatus — rule us-fed.83b-statement-contents, Treas. Reg. § 1.83-2(e)).
+// Neither files anything.
 //
 // Pure, client-safe, deterministic. The arithmetic is Rev. Proc. 2012-29's own —
 // rule `us-fed.83b-scenario-arithmetic` cites it, and the vitest gate
@@ -27,6 +30,8 @@
 // ---------------------------------------------------------------------------
 
 import { z } from 'zod'
+import { parseIso } from './calendar'
+import { election83bWindow } from './deadlines'
 import { entrySpec } from './entryValidation'
 
 /** The rule cards this module is allowed to cite. The vitest gate asserts every id
@@ -37,6 +42,8 @@ export const ELECTION_83B_RULE_IDS = {
   filingPeriod: { ruleId: 'us-fed.83b-filing-period', jurisdiction: 'US-FED' },
   revocation: { ruleId: 'us-fed.83b-revocation', jurisdiction: 'US-FED' },
   holdingPeriod: { ruleId: 'us-fed.restricted-property-holding-period', jurisdiction: 'US-FED' },
+  statementContents: { ruleId: 'us-fed.83b-statement-contents', jurisdiction: 'US-FED' },
+  formAndCopies: { ruleId: 'us-fed.83b-form-and-copies', jurisdiction: 'US-FED' },
 } as const
 
 const DISCLAIMER =
@@ -342,5 +349,297 @@ export function earlyExercise83b(inputs: {
     ruleIds: [ELECTION_83B_RULE_IDS.scenarioArithmetic.ruleId, ELECTION_83B_RULE_IDS.filingPeriod.ruleId, 'us-fed.iso-amt-adjustment'],
     needsReview: true,
     note: `Election on the exercise-received stock: NSO ordinary income (or ISO AMT inclusion) locks at the $${spread.toLocaleString('en-US')} exercise spread instead of repricing at each vesting; at zero spread that is $0 now with the forfeiture risk as the price. The 30-day window runs from the exercise transfer (deadlines.election83bWindow). ${FORFEITURE_RISK_STATEMENT} ${DISCLAIMER}`,
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Election statement and filing record (workflow data; nothing here files anything)
+// ---------------------------------------------------------------------------
+
+export type Election83bPropertyKind = 'restricted-stock' | 'early-exercise'
+
+export interface Election83bStatementInputs {
+  /** Restricted stock purchase, or stock received by early-exercising an option. */
+  propertyKind: Election83bPropertyKind
+  shares: number
+  /** e.g. 'common stock'. */
+  classDescription: string
+  /** The issuing corporation's name; a placeholder is used when absent. */
+  issuerName?: string
+  /** ISO YYYY-MM-DD: the § 1.83-3(a) transfer (the purchase or the exercise). */
+  transferDate: string
+  /** e.g. 'calendar year 2026'. When absent, the field is a placeholder listed in `missing`. */
+  taxableYear?: string
+  /** The nature of the restrictions (vesting and repurchase terms). */
+  restrictions?: string
+  /** FMV per share at transfer, without regard to lapse restrictions. */
+  fmvAtTransferPerShare?: number
+  /** Amount paid per share (purchase price or exercise price). */
+  pricePaidPerShare?: number
+  /** False when someone other than the service provider receives the property (§ 1.83-2(d)). */
+  transfereeIsServiceProvider?: boolean
+}
+
+/** provided: from the inputs. derived: computed from the inputs. placeholder: personal data
+ * the taxpayer adds to the signed copy (never accepted as input). missing: a required fact
+ * the inputs do not supply. */
+export type StatementFieldStatus = 'provided' | 'derived' | 'placeholder' | 'missing'
+
+export interface Election83bStatementField {
+  /** The § 1.83-2(e) paragraph, or 'sample-7' for Rev. Proc. 2012-29 § 6 item 7. */
+  regulation: string
+  key: string
+  label: string
+  value: string
+  status: StatementFieldStatus
+}
+
+export interface Election83bStatement {
+  fields: Election83bStatementField[]
+  /** Statement text after the Rev. Proc. 2012-29 § 6 sample; bracketed text marks placeholders and missing facts. */
+  text: string
+  /** Keys of required facts the inputs do not supply. */
+  missing: string[]
+  /** FMV total minus amount paid, floored at 0; null when either input is missing. */
+  amountIncluded: number | null
+  transferDate: string
+  /** Nominal day 30 (deadlines.election83bWindow). */
+  due: string
+  ruleIds: string[]
+  jurisdiction: 'US-FED'
+  needsReview: true
+  note: string
+}
+
+function usd(x: number): string {
+  return `$${x.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 6 })}`
+}
+
+function assertPositiveShares(shares: number): void {
+  if (!Number.isInteger(shares) || shares <= 0) throw new RangeError('shares must be a positive integer')
+}
+
+/**
+ * The § 83(b) election statement as data — rule `us-fed.83b-statement-contents`
+ * (Treas. Reg. § 1.83-2(e)(1)-(7)), worded after the Rev. Proc. 2012-29 § 6 sample. Name,
+ * address, and taxpayer identification number are never accepted: they stay placeholders
+ * the taxpayer completes on the signed copy. Absent facts are reported in `missing`, not
+ * invented. The output is text to review and sign; it does not file an election.
+ */
+export function election83bStatement(inputs: Election83bStatementInputs): Election83bStatement {
+  assertPositiveShares(inputs.shares)
+  if (inputs.propertyKind !== 'restricted-stock' && inputs.propertyKind !== 'early-exercise') {
+    throw new RangeError("propertyKind must be 'restricted-stock' or 'early-exercise'")
+  }
+  if (!inputs.classDescription.trim()) throw new RangeError('classDescription must be non-empty')
+  for (const [key, value] of Object.entries({ fmvAtTransferPerShare: inputs.fmvAtTransferPerShare, pricePaidPerShare: inputs.pricePaidPerShare })) {
+    if (value !== undefined && !(Number.isFinite(value) && value >= 0)) throw new RangeError(`${key} must be a finite number >= 0`)
+  }
+  const window = election83bWindow(inputs.transferDate)
+  const shares = inputs.shares.toLocaleString('en-US')
+  const field = (regulation: string, key: string, label: string, value: string, status: StatementFieldStatus) =>
+    ({ regulation, key, label, value, status }) satisfies Election83bStatementField
+
+  const issuer = inputs.issuerName?.trim() || undefined
+  const acquired = inputs.propertyKind === 'early-exercise' ? ', acquired on exercise of an option before vesting' : ''
+  const fmv = inputs.fmvAtTransferPerShare
+  const paid = inputs.pricePaidPerShare
+  const fmvTotal = fmv === undefined ? null : round2(inputs.shares * fmv)
+  const paidTotal = paid === undefined ? null : round2(inputs.shares * paid)
+  const amountIncluded = fmv === undefined || paid === undefined ? null : round2(Math.max(0, inputs.shares * (fmv - paid)))
+  const restrictions = inputs.restrictions?.trim() || undefined
+  const transferee = inputs.transfereeIsServiceProvider ?? true
+
+  const fields: Election83bStatementField[] = [
+    field('(e)(1)', 'taxpayerName', 'Taxpayer name', '[taxpayer name]', 'placeholder'),
+    field('(e)(1)', 'taxpayerAddress', 'Taxpayer address', '[taxpayer address]', 'placeholder'),
+    field('(e)(1)', 'taxpayerTin', 'Taxpayer identification number', '[taxpayer identification number]', 'placeholder'),
+    field(
+      '(e)(2)',
+      'property',
+      'Property',
+      `${shares} shares of ${inputs.classDescription.trim()} of ${issuer ?? '[issuer name]'}${acquired}`,
+      issuer ? 'provided' : 'missing',
+    ),
+    field('(e)(3)', 'transferDate', 'Date of transfer', inputs.transferDate, 'provided'),
+    inputs.taxableYear?.trim()
+      ? field('(e)(3)', 'taxableYear', 'Taxable year', inputs.taxableYear.trim(), 'provided')
+      : field('(e)(3)', 'taxableYear', 'Taxable year', '[taxable year]', 'missing'),
+    field('(e)(4)', 'restrictions', 'Restrictions', restrictions ?? '[describe the vesting and repurchase restrictions]', restrictions ? 'provided' : 'missing'),
+    fmvTotal === null
+      ? field('(e)(5)', 'fmvAtTransfer', 'Fair market value at transfer', '[FMV per share] per share x ' + shares + ' shares', 'missing')
+      : field('(e)(5)', 'fmvAtTransfer', 'Fair market value at transfer', `${usd(fmv as number)} per share x ${shares} shares = ${usd(fmvTotal)}`, 'provided'),
+    paidTotal === null
+      ? field('(e)(6)', 'amountPaid', 'Amount paid', '[price per share] per share x ' + shares + ' shares', 'missing')
+      : field('(e)(6)', 'amountPaid', 'Amount paid', `${usd(paid as number)} per share x ${shares} shares = ${usd(paidTotal)}`, 'provided'),
+    amountIncluded === null
+      ? field('sample-7', 'amountIncluded', 'Amount to include in gross income', '[item 5 minus item 6]', 'missing')
+      : field('sample-7', 'amountIncluded', 'Amount to include in gross income', usd(amountIncluded), 'derived'),
+    field(
+      '(e)(7)',
+      'copiesFurnished',
+      'Copies furnished',
+      transferee
+        ? 'A copy of this election has been furnished to the person for whom the services are performed.'
+        : 'Copies of this election have been furnished to the person for whom the services are performed and to the transferee of the property.',
+      'derived',
+    ),
+  ]
+  const missing = fields.filter((f) => f.status === 'missing').map((f) => f.key)
+  const value = (key: string) => fields.find((f) => f.key === key)?.value ?? ''
+
+  const text = [
+    'Section 83(b) Election',
+    '',
+    'The undersigned taxpayer hereby elects, pursuant to section 83(b) of the Internal Revenue Code of 1986, as amended, to include in gross income as compensation for services the excess (if any) of the fair market value of the property described below over the amount paid for that property.',
+    '',
+    `1. Name: ${value('taxpayerName')}. Address: ${value('taxpayerAddress')}. Taxpayer identification number: ${value('taxpayerTin')}. Taxable year: ${value('taxableYear')}.`,
+    `2. The property which is the subject of this election is ${value('property')}.`,
+    transferee
+      ? `3. The property was transferred to the undersigned on ${value('transferDate')}.`
+      : `3. The property was transferred on ${value('transferDate')} to [transferee name], in connection with services performed by the undersigned.`,
+    `4. The property is subject to the following restrictions: ${value('restrictions')}.`,
+    `5. The fair market value of the property at the time of transfer (determined without regard to any restriction other than a nonlapse restriction as defined in Treas. Reg. § 1.83-3(h)) is: ${value('fmvAtTransfer')}.`,
+    `6. For the property transferred, the undersigned paid: ${value('amountPaid')}.`,
+    `7. The amount to include in gross income is ${value('amountIncluded')}.`,
+    '',
+    `The undersigned will file this election with the Internal Revenue Service office with which the undersigned files an annual income tax return not later than 30 days after the date of transfer of the property. ${value('copiesFurnished')} The undersigned is the person performing the services in connection with which the property was transferred${transferee ? '' : ' to the transferee named in item 3'}.`,
+    '',
+    'Dated: [date]',
+    'Signature: [taxpayer signature]',
+  ].join('\n')
+
+  return {
+    fields,
+    text,
+    missing,
+    amountIncluded,
+    transferDate: inputs.transferDate,
+    due: window.due,
+    ruleIds: [
+      ELECTION_83B_RULE_IDS.statementContents.ruleId,
+      ELECTION_83B_RULE_IDS.formAndCopies.ruleId,
+      ELECTION_83B_RULE_IDS.filingPeriod.ruleId,
+    ],
+    jurisdiction: 'US-FED',
+    needsReview: true,
+    note:
+      `Statement content follows Treas. Reg. § 1.83-2(e) and the Rev. Proc. 2012-29 § 6 sample; Form 15620 is the standardized alternative. ` +
+      `${missing.length ? `Missing facts: ${missing.join(', ')}. ` : ''}` +
+      `The taxpayer adds name, address, and taxpayer identification number on the signed copy. The election must be filed by ${window.due} (nominal day 30). ${DISCLAIMER}`,
+  }
+}
+
+export type Election83bProofType = 'certified-mail-receipt' | 'irs-stamped-copy' | 'private-delivery-receipt' | 'other'
+
+/** What was recorded about filing. Recording it is bookkeeping, not filing. */
+export interface Election83bFilingRecord {
+  /** ISO date the election was mailed (postmark) or delivered to the IRS. */
+  filedOn?: string
+  proofType?: Election83bProofType
+  /** ISO date a copy was furnished to the person for whom the services are performed. */
+  serviceRecipientCopyOn?: string
+  /** ISO date a copy was furnished to the transferee, when that is a different person. */
+  transfereeCopyOn?: string
+}
+
+export type Election83bFilingState = 'timely' | 'late' | 'pending' | 'missing'
+
+export interface Election83bFilingStatus {
+  transferDate: string
+  asOf: string
+  /** Nominal day 30 (deadlines.election83bWindow). */
+  due: string
+  /** The next Monday when day 30 is a Saturday or Sunday (legal holidays are not computed); otherwise `due`. */
+  lastFilingDay: string
+  /** timely/late: a filing date is recorded. pending: none recorded and the window is open at asOf. missing: none recorded and the window closed. */
+  status: Election83bFilingState
+  /** Calendar days from asOf to lastFilingDay while pending; otherwise null. */
+  daysRemaining: number | null
+  filedOn: string | null
+  proofType: Election83bProofType | null
+  copies: { serviceRecipient: string | null; transferee: string | null | 'not-applicable' }
+  /** Gaps in the recorded evidence. */
+  findings: string[]
+  ruleIds: string[]
+  jurisdiction: 'US-FED'
+  needsReview: true
+  note: string
+}
+
+const DAY_MS = 86_400_000
+
+function addDays(iso: string, days: number): string {
+  return new Date(parseIso(iso, 'date').getTime() + days * DAY_MS).toISOString().slice(0, 10)
+}
+
+/**
+ * Filing status of one election at an as-of date — rules `us-fed.83b-filing-period`
+ * (30 days after transfer; § 1.83-2(b) also allows filing before the transfer) and
+ * `us-fed.83b-form-and-copies` (copies to the service recipient and, if different, the
+ * transferee). A filing on the next business day after a weekend day 30 counts as timely
+ * per the Form 15620 instructions; holidays are not computed, so every result needs review.
+ * Applies to restricted stock purchases and early exercises alike: the transfer date is the
+ * purchase or the exercise.
+ */
+export function election83bFilingStatus(inputs: {
+  transferDate: string
+  asOf: string
+  record?: Election83bFilingRecord
+  transfereeIsServiceProvider?: boolean
+}): Election83bFilingStatus {
+  const window = election83bWindow(inputs.transferDate)
+  parseIso(inputs.asOf, 'asOf')
+  const record = inputs.record ?? {}
+  for (const [key, value] of Object.entries({
+    filedOn: record.filedOn,
+    serviceRecipientCopyOn: record.serviceRecipientCopyOn,
+    transfereeCopyOn: record.transfereeCopyOn,
+  })) {
+    if (value === undefined) continue
+    parseIso(value, key)
+    if (value > inputs.asOf) throw new RangeError(`${key} ${value} is after asOf ${inputs.asOf}`)
+  }
+  const dueDay = parseIso(window.due, 'due').getUTCDay()
+  const lastFilingDay = dueDay === 6 ? addDays(window.due, 2) : dueDay === 0 ? addDays(window.due, 1) : window.due
+  const filedOn = record.filedOn ?? null
+  let status: Election83bFilingState
+  if (filedOn !== null) status = filedOn <= lastFilingDay ? 'timely' : 'late'
+  else status = inputs.asOf <= lastFilingDay ? 'pending' : 'missing'
+  const daysRemaining =
+    status === 'pending' ? Math.round((parseIso(lastFilingDay, 'lastFilingDay').getTime() - parseIso(inputs.asOf, 'asOf').getTime()) / DAY_MS) : null
+
+  const separateTransferee = inputs.transfereeIsServiceProvider === false
+  const findings: string[] = []
+  if (filedOn !== null && record.proofType === undefined) {
+    findings.push('No proof of filing recorded. Keep a certified-mail receipt or an IRS-stamped copy.')
+  }
+  if (filedOn !== null && record.serviceRecipientCopyOn === undefined) {
+    findings.push('No copy to the person for whom the services are performed is recorded (Treas. Reg. § 1.83-2(d)).')
+  }
+  if (filedOn !== null && separateTransferee && record.transfereeCopyOn === undefined) {
+    findings.push('No copy to the transferee is recorded (Treas. Reg. § 1.83-2(d)).')
+  }
+  if (status === 'late') findings.push(`Filed ${filedOn}, after the last filing day ${lastFilingDay}. The election is not timely under Treas. Reg. § 1.83-2(b).`)
+  if (status === 'missing') findings.push(`No filing recorded and the window closed on ${lastFilingDay}.`)
+
+  return {
+    transferDate: inputs.transferDate,
+    asOf: inputs.asOf,
+    due: window.due,
+    lastFilingDay,
+    status,
+    daysRemaining,
+    filedOn,
+    proofType: record.proofType ?? null,
+    copies: {
+      serviceRecipient: record.serviceRecipientCopyOn ?? null,
+      transferee: separateTransferee ? (record.transfereeCopyOn ?? null) : 'not-applicable',
+    },
+    findings,
+    ruleIds: [ELECTION_83B_RULE_IDS.filingPeriod.ruleId, ELECTION_83B_RULE_IDS.formAndCopies.ruleId],
+    jurisdiction: 'US-FED',
+    needsReview: true,
+    note: `Status from the recorded filing date against nominal day 30 (${window.due}). The transfer date is a legal determination and legal holidays are not computed; recording a filing date does not establish that the election was filed or received. ${DISCLAIMER}`,
   }
 }

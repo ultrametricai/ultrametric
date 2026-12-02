@@ -30,6 +30,7 @@ import * as roundComposer from '../lib/openstartup/roundComposer'
 import * as rule701 from '../lib/openstartup/rule701'
 import * as runway from '../lib/openstartup/runway'
 import * as stockComp from '../lib/openstartup/stockComp'
+import * as secondaryLiquidity from '../lib/openstartup/secondaryLiquidity'
 import * as unitEconomics from '../lib/openstartup/unitEconomics'
 import * as valuation409a from '../lib/openstartup/valuation409a'
 import * as vesting from '../lib/openstartup/vesting'
@@ -69,6 +70,10 @@ const CASE_B = (attribution: 'graded' | 'straight-line') => ({
 })
 
 const ROOT = path.resolve(__dirname, '..')
+const COOLEY_SOURCE =
+  'Cooley GO, "Founder Basics: Founder\'s Stock, Vesting and Founder Departures" (last reviewed April 1, 2022, ' +
+  'https://www.cooleygo.com/founder-basics-founders-stock/), computed with the NVCA Model ROFR and Co-Sale Agreement ' +
+  '(April 2026) § 2.2(b) fraction'
 export const CONFORMANCE_DIR = path.join(ROOT, 'open-modules', 'conformance')
 
 export interface ConformanceCase {
@@ -1101,6 +1106,80 @@ export const CONFORMANCE_MODULES: readonly ConformanceModuleDef[] = [
           },
         ],
         expected: { valuations: [{ expectedTermYears: [6.25, 6.25, 6.25, 6.25] }] },
+      },
+    ],
+  },
+  {
+    id: 'secondaryLiquidity',
+    ns: secondaryLiquidity,
+    fn: 'modelSecondaryLiquidity',
+    cases: [
+      {
+        name: 'cooley-co-sale-all-parties',
+        description:
+          'Two founders hold 40% each and an investor 20%, all party to the co-sale right; one founder finds a buyer ' +
+          'for 10,000 shares. The other founder sells 4,000, the investor 2,000 and the selling founder 4,000.',
+        source: COOLEY_SOURCE,
+        inputs: [{
+          mode: 'secondary_transfer', sellerId: 'founder-a', buyerId: 'buyer', classId: 'common', shares: '10000',
+          pricePerShare: '2.5', sellerShares: '4000000', sellerVestedShares: '4000000',
+          restrictions: { bylawsRef: 'Bylaws transfer restrictions' },
+          rofr: { documentRef: 'ROFR and Co-Sale Agreement § 2.1', company: { decision: 'waived' } },
+          coSale: {
+            documentRef: 'ROFR and Co-Sale Agreement § 2.2',
+            participants: [
+              { holderId: 'founder-b', capitalStock: '4000000', electedShares: '10000' },
+              { holderId: 'investor', capitalStock: '2000000', electedShares: '10000' },
+            ],
+          },
+        }],
+        expected: { coSaleShares: '6000', sellerSharesSold: '4000', buyerShares: '10000', sellerProceeds: '10000' },
+      },
+      {
+        name: 'cooley-co-sale-investor-only',
+        description:
+          'The same sale where only the investor has the co-sale right: the investor sells floor(10,000 × 20 ÷ 60) = ' +
+          '3,333 and the selling founder 6,667.',
+        source: COOLEY_SOURCE,
+        inputs: [{
+          mode: 'secondary_transfer', sellerId: 'founder-a', buyerId: 'buyer', classId: 'common', shares: '10000',
+          pricePerShare: '2.5', sellerShares: '4000000', sellerVestedShares: '4000000',
+          restrictions: { bylawsRef: 'Bylaws transfer restrictions' },
+          rofr: { documentRef: 'ROFR and Co-Sale Agreement § 2.1', company: { decision: 'waived' } },
+          coSale: {
+            documentRef: 'ROFR and Co-Sale Agreement § 2.2',
+            participants: [{ holderId: 'investor', capitalStock: '2000000', electedShares: '10000' }],
+          },
+        }],
+        expected: { coSaleShares: '3333', sellerSharesSold: '6667', buyerShares: '10000' },
+      },
+      {
+        name: 'tender-proration-fictional',
+        description:
+          'Fictional tender at $10 for up to 68,000 common shares with a 50% per-holder cap. Capped requests of ' +
+          '25,000 (stock), 10,000 (vested options, $1 strike) and 50,000 (stock) total 85,000 and prorate at 0.8 to ' +
+          '20,000, 8,000 and 40,000. The company buys its 40,000 cap first; the fund takes 28,000.',
+        source:
+          '17 CFR § 240.13e-4(f)(3) pro rata method (https://www.law.cornell.edu/cfr/text/17/240.13e-4); arithmetic ' +
+          'derived in lib/openstartup/__tests__/secondaryLiquidity.test.ts',
+        inputs: [{
+          mode: 'tender_offer', pricePerShare: '10', maxShares: '68000', eligibleClassIds: ['common'],
+          perHolderCap: { pctOfEligible: 50 },
+          buyers: [
+            { buyerId: 'company', kind: 'company', maxShares: '40000' },
+            { buyerId: 'fund', kind: 'third_party', maxAmount: '600000' },
+          ],
+          buyerAllocation: 'priority',
+          holders: [
+            { holderId: 'emp-1', positions: [{ securityId: 'cs-1', classId: 'common', kind: 'share', shares: '50000', vestedShares: '50000' }], tenders: [{ securityId: 'cs-1', shares: '50000' }] },
+            { holderId: 'emp-2', positions: [{ securityId: 'op-1', classId: 'common', kind: 'option', shares: '30000', vestedShares: '20000', exercisePrice: '1', optionType: 'NSO' }], tenders: [{ securityId: 'op-1', shares: '30000' }] },
+            { holderId: 'emp-3', positions: [{ securityId: 'cs-3', classId: 'common', kind: 'share', shares: '100000' }], tenders: [{ securityId: 'cs-3', shares: '80000' }] },
+          ],
+        }],
+        expected: {
+          requestedShares: '85000', acceptedShares: '68000', prorationFactor: '0.800000000000000000',
+          totals: { grossProceeds: '680000', exerciseCost: '8000', netProceeds: '672000', companyCash: '400000', thirdPartyCash: '280000' },
+        },
       },
     ],
   },

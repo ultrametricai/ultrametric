@@ -13,6 +13,8 @@ import {
   FORFEITURE_RISK_STATEMENT,
   compare83bScenario,
   earlyExercise83b,
+  election83bFilingStatus,
+  election83bStatement,
   forfeitureAfterElection,
   scenarioTax83b,
 } from '../election83b'
@@ -228,3 +230,148 @@ describe('earlyExercise83b (equity-lane flag consumed as input)', () => {
     )
   })
 })
+
+// Rev. Proc. 2012-29 § 6 sample election, completed with the § 5 fact pattern (Example 1:
+// 25,000 shares of common stock, $25,000 paid, $25,000 FMV at the 2012-04-01 transfer).
+// The issuer and restriction text are fictional fixtures.
+describe('election83bStatement covers Treas. Reg. § 1.83-2(e) and the Rev. Proc. 2012-29 § 6 sample', () => {
+  const base = {
+    propertyKind: 'restricted-stock' as const,
+    shares: 25_000,
+    classDescription: 'common stock',
+    issuerName: 'Example Co.',
+    transferDate: '2012-04-01',
+    restrictions: 'Unvested shares are subject to repurchase at cost on termination of service; all shares vest on 2014-04-01.',
+  }
+
+  it('Example 1 facts: items 5 and 6 at $25,000 each, $0 to include, due day 30', () => {
+    const s = election83bStatement({ ...base, fmvAtTransferPerShare: 1, pricePaidPerShare: 1 })
+    const v = Object.fromEntries(s.fields.map((f) => [f.key, f.value]))
+    expect(v.fmvAtTransfer).toBe('$1.00 per share x 25,000 shares = $25,000.00')
+    expect(v.amountPaid).toBe('$1.00 per share x 25,000 shares = $25,000.00')
+    expect(s.amountIncluded).toBe(0)
+    expect(v.amountIncluded).toBe('$0.00')
+    expect(s.due).toBe('2012-05-01')
+    expect(s.missing).toEqual(['taxableYear'])
+    expect(s.needsReview).toBe(true)
+    expect(s.ruleIds).toContain('us-fed.83b-statement-contents')
+  })
+
+  it('Example 4 facts ($0 paid): $25,000 to include', () => {
+    const s = election83bStatement({ ...base, fmvAtTransferPerShare: 1, pricePaidPerShare: 0 })
+    expect(s.amountIncluded).toBe(25_000)
+  })
+
+  it('emits every § 1.83-2(e) paragraph, and personal data only as placeholders', () => {
+    const s = election83bStatement({ ...base, fmvAtTransferPerShare: 1, pricePaidPerShare: 1 })
+    const paragraphs = new Set(s.fields.map((f) => f.regulation))
+    for (const p of ['(e)(1)', '(e)(2)', '(e)(3)', '(e)(4)', '(e)(5)', '(e)(6)', '(e)(7)']) expect(paragraphs.has(p)).toBe(true)
+    for (const key of ['taxpayerName', 'taxpayerAddress', 'taxpayerTin']) {
+      expect(s.fields.find((f) => f.key === key)?.status).toBe('placeholder')
+    }
+    expect(s.text).toContain('section 83(b) of the Internal Revenue Code')
+    expect(s.text).toContain('[taxpayer identification number]')
+    expect(s.text).toContain('25,000 shares of common stock of Example Co.')
+    expect(s.fields.find((f) => f.key === 'taxableYear')).toMatchObject({ value: '[taxable year]', status: 'missing' })
+    expect(s.missing).toContain('taxableYear')
+    expect(s.text).toContain('Taxable year: [taxable year].')
+  })
+
+  it('reports absent facts as missing instead of inventing them', () => {
+    const s = election83bStatement({ propertyKind: 'early-exercise', shares: 10_000, classDescription: 'common stock', transferDate: '2026-03-02' })
+    expect(s.missing).toEqual(['property', 'taxableYear', 'restrictions', 'fmvAtTransfer', 'amountPaid', 'amountIncluded'])
+    expect(s.amountIncluded).toBeNull()
+    expect(s.fields.find((f) => f.key === 'property')?.value).toContain('acquired on exercise of an option before vesting')
+  })
+
+  it('names the transferee copy when the transferee is a different person', () => {
+    const s = election83bStatement({ ...base, transfereeIsServiceProvider: false })
+    expect(s.fields.find((f) => f.key === 'copiesFurnished')?.value).toContain('transferee')
+    expect(s.text).toContain('3. The property was transferred on 2012-04-01 to [transferee name]')
+    expect(s.text).not.toContain('transferred to the undersigned')
+  })
+
+  it('rejects malformed inputs', () => {
+    expect(() => election83bStatement({ ...base, shares: 0 })).toThrow(RangeError)
+    expect(() => election83bStatement({ ...base, transferDate: '2026-02-30' })).toThrow(RangeError)
+    expect(() => election83bStatement({ ...base, pricePaidPerShare: -1 })).toThrow(RangeError)
+    expect(() => election83bStatement({ ...base, fmvAtTransferPerShare: Infinity })).toThrow(RangeError)
+  })
+
+  it('keeps placeholders for blank issuer and restrictions', () => {
+    const s = election83bStatement({ ...base, issuerName: '  ', restrictions: '' })
+    expect(s.missing).toContain('property')
+    expect(s.missing).toContain('restrictions')
+    expect(s.text).toContain('of [issuer name]')
+    expect(s.text).toContain('[describe the vesting and repurchase restrictions]')
+  })
+})
+
+describe('election83bFilingStatus: timely, late, pending, missing', () => {
+  // Fictional transfer on 2026-03-02 (Monday): day 30 is 2026-04-01 (Wednesday).
+  const transferDate = '2026-03-02'
+
+  it('pending with days remaining while the window is open', () => {
+    const s = election83bFilingStatus({ transferDate, asOf: '2026-03-20' })
+    expect(s).toMatchObject({ due: '2026-04-01', lastFilingDay: '2026-04-01', status: 'pending', daysRemaining: 12, filedOn: null })
+  })
+
+  it('missing after the window closes with no filing recorded', () => {
+    const s = election83bFilingStatus({ transferDate, asOf: '2026-04-02' })
+    expect(s.status).toBe('missing')
+    expect(s.daysRemaining).toBeNull()
+  })
+
+  it('timely with proof and copy; findings flag absent proof and copies', () => {
+    const full = election83bFilingStatus({
+      transferDate,
+      asOf: '2026-05-01',
+      record: { filedOn: '2026-03-10', proofType: 'certified-mail-receipt', serviceRecipientCopyOn: '2026-03-10' },
+    })
+    expect(full.status).toBe('timely')
+    expect(full.findings).toEqual([])
+    const bare = election83bFilingStatus({ transferDate, asOf: '2026-05-01', record: { filedOn: '2026-03-10' }, transfereeIsServiceProvider: false })
+    expect(bare.status).toBe('timely')
+    expect(bare.findings).toHaveLength(3)
+    expect(bare.copies.transferee).toBeNull()
+  })
+
+  it('late after day 30', () => {
+    const s = election83bFilingStatus({ transferDate, asOf: '2026-05-01', record: { filedOn: '2026-04-02', proofType: 'irs-stamped-copy', serviceRecipientCopyOn: '2026-04-02' } })
+    expect(s.status).toBe('late')
+    expect(s.findings.some((f) => f.includes('not timely'))).toBe(true)
+  })
+
+  it('a weekend day 30 moves the last filing day to Monday', () => {
+    // 2026-01-03 + 30 days = 2026-02-02 (Monday); 2026-01-01 + 30 = 2026-01-31 (Saturday).
+    const s = election83bFilingStatus({ transferDate: '2026-01-01', asOf: '2026-02-02', record: { filedOn: '2026-02-02' } })
+    expect(s.due).toBe('2026-01-31')
+    expect(s.lastFilingDay).toBe('2026-02-02')
+    expect(s.status).toBe('timely')
+  })
+
+  it('accepts a filing before the transfer (Treas. Reg. § 1.83-2(b))', () => {
+    expect(election83bFilingStatus({ transferDate, asOf: '2026-03-05', record: { filedOn: '2026-02-27' } }).status).toBe('timely')
+  })
+
+  it('rejects a recorded date after asOf', () => {
+    expect(() => election83bFilingStatus({ transferDate, asOf: '2026-03-05', record: { filedOn: '2026-03-06' } })).toThrow(RangeError)
+  })
+})
+
+describe('election83bStatement amount included', () => {
+  it('rounds the spread once, matching compare83bScenario', () => {
+    const statement = election83bStatement({
+      propertyKind: 'restricted-stock',
+      shares: 3,
+      classDescription: 'Common Stock',
+      transferDate: '2026-01-05',
+      fmvAtTransferPerShare: 0.332,
+      pricePaidPerShare: 0.111,
+    })
+    const scenario = compare83bScenario({ shares: 3, pricePaidPerShare: 0.111, fmvAtTransferPerShare: 0.332 }, [])
+    expect(statement.amountIncluded).toBe(0.66)
+    expect(statement.amountIncluded).toBe(scenario.withElection.incomeAtTransfer)
+  })
+})
+

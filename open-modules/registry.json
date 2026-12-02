@@ -734,6 +734,10 @@
                       "amount"
                     ]
                   }
+                },
+                "sizingNewMoney": {
+                  "type": "string",
+                  "pattern": "^(0|[1-9]\\d{0,19})(\\.\\d{1,18})?$"
                 }
               },
               "required": [
@@ -804,6 +808,7 @@
               }
             ],
             "fullyDilutedShares": "string",
+            "pricingShares": "string",
             "poolPct": "string",
             "rounding": "string"
           }
@@ -1397,6 +1402,8 @@
       "exports": [
         "compare83bScenario",
         "earlyExercise83b",
+        "election83bFilingStatus",
+        "election83bStatement",
         "forfeitureAfterElection",
         "scenarioTax83b"
       ],
@@ -2564,6 +2571,187 @@
       }
     },
     {
+      "id": "roundAllocation",
+      "title": "Decimal pro rata allocation and multiple closings",
+      "file": "lib/openstartup/roundAllocation.ts",
+      "readme": "open-modules/README.md#decimal-pro-rata-allocation-and-multiple-closings",
+      "status": "verified + property-tested",
+      "exports": [
+        "allocateProRata",
+        "planClosings",
+        "proRataBasisShares"
+      ],
+      "entrypoint": {
+        "function": "allocateProRata",
+        "signature": "allocateProRata(input)",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "array",
+          "description": "Positional arguments of allocateProRata",
+          "prefixItems": [
+            {
+              "title": "input",
+              "type": "object",
+              "properties": {
+                "offeredShares": {
+                  "type": "string",
+                  "pattern": "^(0|[1-9]\\d{0,29})$"
+                },
+                "rights": {
+                  "maxItems": 1000,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "holderId": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 256
+                      },
+                      "source": {
+                        "type": "string",
+                        "enum": [
+                          "safe_side_letter",
+                          "investors_rights",
+                          "other"
+                        ]
+                      },
+                      "heldShares": {
+                        "type": "string",
+                        "pattern": "^(0|[1-9]\\d{0,29})$"
+                      },
+                      "basisShares": {
+                        "type": "string",
+                        "pattern": "^(0|[1-9]\\d{0,29})$"
+                      },
+                      "multiple": {
+                        "type": "string",
+                        "pattern": "^[1-9]\\d{0,2}(\\.\\d{1,6})?$"
+                      },
+                      "takeUp": {
+                        "type": "string",
+                        "enum": [
+                          "full",
+                          "partial",
+                          "none"
+                        ]
+                      },
+                      "partialShares": {
+                        "type": "string",
+                        "pattern": "^(0|[1-9]\\d{0,29})$"
+                      },
+                      "oversubscribeShares": {
+                        "type": "string",
+                        "pattern": "^(0|[1-9]\\d{0,29})$"
+                      }
+                    },
+                    "required": [
+                      "holderId",
+                      "source",
+                      "heldShares",
+                      "basisShares",
+                      "takeUp"
+                    ]
+                  }
+                },
+                "newInvestors": {
+                  "maxItems": 1000,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "holderId": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 256
+                      },
+                      "shares": {
+                        "type": "string",
+                        "pattern": "^(0|[1-9]\\d{0,29})$"
+                      },
+                      "lead": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "holderId",
+                      "shares"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "offeredShares",
+                "rights",
+                "newInvestors"
+              ]
+            }
+          ],
+          "items": false,
+          "minItems": 1,
+          "maxItems": 1
+        },
+        "note": "Decimal-string companion of round.ts: pro rata entitlements on the NVCA IRA, outstanding or YC side letter basis, super pro rata multiples, partial take-up, oversubscription and cutbacks (allocateProRata; proRataBasisShares builds the basis), and per-closing pro formas for initial and additional closings at one price (planClosings).",
+        "example": {
+          "args": [
+            {
+              "offeredShares": "4486719",
+              "rights": [
+                {
+                  "holderId": "investor-b",
+                  "source": "safe_side_letter",
+                  "heldShares": "1176470",
+                  "basisShares": "11764705",
+                  "takeUp": "full"
+                }
+              ],
+              "newInvestors": [
+                {
+                  "holderId": "lead",
+                  "shares": "3589375",
+                  "lead": true
+                },
+                {
+                  "holderId": "other-new-investors",
+                  "shares": "897344"
+                }
+              ]
+            }
+          ],
+          "resultShape": {
+            "rights": [
+              {
+                "holderId": "string",
+                "source": "string",
+                "entitlementShares": "string",
+                "electedShares": "string",
+                "cutbackShares": "string",
+                "oversubscriptionShares": "string",
+                "allocatedShares": "string",
+                "proRataPct": "string"
+              }
+            ],
+            "newInvestors": [
+              {
+                "holderId": "string",
+                "requestedShares": "string",
+                "allocatedShares": "string",
+                "cutbackShares": "string"
+              }
+            ],
+            "offeredShares": "string",
+            "proRataShares": "string",
+            "newInvestorShares": "string",
+            "unsoldShares": "string",
+            "needsReview": "boolean",
+            "notes": [
+              "string"
+            ]
+          }
+        }
+      }
+    },
+    {
       "id": "roundComposer",
       "title": "Priced-round composer",
       "file": "lib/openstartup/roundComposer.ts",
@@ -3276,6 +3464,642 @@
             },
             "runwayDeltaMonths": "null",
             "becomesDefaultDead": "boolean"
+          }
+        }
+      }
+    },
+    {
+      "id": "secondaryLiquidity",
+      "title": "Secondary transfers and tender offers",
+      "file": "lib/openstartup/secondaryLiquidity.ts",
+      "readme": "open-modules/README.md#secondary-transfers-and-tender-offers",
+      "status": "verified + property-tested",
+      "exports": [
+        "modelSecondaryLiquidity",
+        "modelSecondaryTransfer",
+        "modelTenderOffer"
+      ],
+      "entrypoint": {
+        "function": "modelSecondaryLiquidity",
+        "signature": "modelSecondaryLiquidity(input)",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "array",
+          "description": "Positional arguments of modelSecondaryLiquidity",
+          "prefixItems": [
+            {
+              "title": "input",
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "sellerId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 256
+                    },
+                    "buyerId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 256
+                    },
+                    "classId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 256
+                    },
+                    "securityId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 256
+                    },
+                    "shares": {
+                      "type": "string",
+                      "pattern": "^(0|[1-9]\\d{0,29})$"
+                    },
+                    "pricePerShare": {
+                      "type": "string",
+                      "pattern": "^(0|[1-9]\\d{0,19})(\\.\\d{1,18})?$"
+                    },
+                    "sellerShares": {
+                      "type": "string",
+                      "pattern": "^(0|[1-9]\\d{0,29})$"
+                    },
+                    "sellerVestedShares": {
+                      "type": "string",
+                      "pattern": "^(0|[1-9]\\d{0,29})$"
+                    },
+                    "sellerServiceProvider": {
+                      "type": "boolean"
+                    },
+                    "fairMarketValue": {
+                      "type": "string",
+                      "pattern": "^(0|[1-9]\\d{0,19})(\\.\\d{1,18})?$"
+                    },
+                    "companySurplus": {
+                      "type": "string",
+                      "pattern": "^(0|[1-9]\\d{0,19})(\\.\\d{1,18})?$"
+                    },
+                    "restrictions": {
+                      "type": "object",
+                      "properties": {
+                        "bylawsRef": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 500
+                        },
+                        "consents": {
+                          "maxItems": 50,
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "ref": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 500
+                              },
+                              "obtained": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "ref",
+                              "obtained"
+                            ]
+                          }
+                        }
+                      }
+                    },
+                    "rofr": {
+                      "type": "object",
+                      "properties": {
+                        "documentRef": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 500
+                        },
+                        "company": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "decision": {
+                                  "type": "string",
+                                  "enum": [
+                                    "exercised",
+                                    "waived"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "decision"
+                              ]
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "decision": {
+                                  "type": "string",
+                                  "const": "partial"
+                                },
+                                "shares": {
+                                  "type": "string",
+                                  "pattern": "^(0|[1-9]\\d{0,29})$"
+                                }
+                              },
+                              "required": [
+                                "decision",
+                                "shares"
+                              ]
+                            }
+                          ]
+                        },
+                        "investors": {
+                          "maxItems": 1000,
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "holderId": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 256
+                              },
+                              "capitalStock": {
+                                "type": "string",
+                                "pattern": "^(0|[1-9]\\d{0,29})$"
+                              },
+                              "electedShares": {
+                                "type": "string",
+                                "pattern": "^(0|[1-9]\\d{0,29})$"
+                              },
+                              "additionalShares": {
+                                "type": "string",
+                                "pattern": "^(0|[1-9]\\d{0,29})$"
+                              }
+                            },
+                            "required": [
+                              "holderId",
+                              "capitalStock",
+                              "electedShares"
+                            ]
+                          }
+                        },
+                        "forfeitIfUndersubscribed": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "documentRef",
+                        "company"
+                      ]
+                    },
+                    "coSale": {
+                      "type": "object",
+                      "properties": {
+                        "documentRef": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 500
+                        },
+                        "sellerTransferStock": {
+                          "type": "string",
+                          "pattern": "^(0|[1-9]\\d{0,29})$"
+                        },
+                        "includeSecondaryRefusalShares": {
+                          "type": "boolean"
+                        },
+                        "participants": {
+                          "maxItems": 1000,
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "holderId": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 256
+                              },
+                              "capitalStock": {
+                                "type": "string",
+                                "pattern": "^(0|[1-9]\\d{0,29})$"
+                              },
+                              "electedShares": {
+                                "type": "string",
+                                "pattern": "^(0|[1-9]\\d{0,29})$"
+                              }
+                            },
+                            "required": [
+                              "holderId",
+                              "capitalStock",
+                              "electedShares"
+                            ]
+                          }
+                        }
+                      },
+                      "required": [
+                        "documentRef",
+                        "participants"
+                      ]
+                    },
+                    "capTable": {
+                      "maxItems": 10000,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "holderId": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 256
+                          },
+                          "classId": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 256
+                          },
+                          "shares": {
+                            "type": "string",
+                            "pattern": "^(0|[1-9]\\d{0,29})$"
+                          }
+                        },
+                        "required": [
+                          "holderId",
+                          "classId",
+                          "shares"
+                        ]
+                      }
+                    },
+                    "mode": {
+                      "type": "string",
+                      "const": "secondary_transfer"
+                    }
+                  },
+                  "required": [
+                    "sellerId",
+                    "buyerId",
+                    "classId",
+                    "shares",
+                    "pricePerShare",
+                    "sellerShares",
+                    "restrictions",
+                    "mode"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "pricePerShare": {
+                      "type": "string",
+                      "pattern": "^(0|[1-9]\\d{0,19})(\\.\\d{1,18})?$"
+                    },
+                    "maxShares": {
+                      "type": "string",
+                      "pattern": "^(0|[1-9]\\d{0,29})$"
+                    },
+                    "maxAmount": {
+                      "type": "string",
+                      "pattern": "^(0|[1-9]\\d{0,19})(\\.\\d{1,18})?$"
+                    },
+                    "eligibleClassIds": {
+                      "minItems": 1,
+                      "maxItems": 100,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 256
+                      }
+                    },
+                    "eligibleHolderIds": {
+                      "maxItems": 10000,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 256
+                      }
+                    },
+                    "optionsEligible": {
+                      "type": "boolean"
+                    },
+                    "perHolderCap": {
+                      "type": "object",
+                      "properties": {
+                        "shares": {
+                          "type": "string",
+                          "pattern": "^(0|[1-9]\\d{0,29})$"
+                        },
+                        "pctOfEligible": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 100
+                        }
+                      }
+                    },
+                    "buyers": {
+                      "minItems": 1,
+                      "maxItems": 100,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "buyerId": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 256
+                          },
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "company",
+                              "third_party"
+                            ]
+                          },
+                          "maxShares": {
+                            "type": "string",
+                            "pattern": "^(0|[1-9]\\d{0,29})$"
+                          },
+                          "maxAmount": {
+                            "type": "string",
+                            "pattern": "^(0|[1-9]\\d{0,19})(\\.\\d{1,18})?$"
+                          }
+                        },
+                        "required": [
+                          "buyerId",
+                          "kind"
+                        ]
+                      }
+                    },
+                    "buyerAllocation": {
+                      "type": "string",
+                      "enum": [
+                        "priority",
+                        "pro_rata"
+                      ]
+                    },
+                    "fairMarketValue": {
+                      "type": "string",
+                      "pattern": "^(0|[1-9]\\d{0,19})(\\.\\d{1,18})?$"
+                    },
+                    "companySurplus": {
+                      "type": "string",
+                      "pattern": "^(0|[1-9]\\d{0,19})(\\.\\d{1,18})?$"
+                    },
+                    "issuerReporting": {
+                      "type": "boolean"
+                    },
+                    "offerPeriod": {
+                      "type": "object",
+                      "properties": {
+                        "commencement": {
+                          "type": "string",
+                          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                        },
+                        "expiration": {
+                          "type": "string",
+                          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                        },
+                        "holidays": {
+                          "maxItems": 100,
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                          }
+                        },
+                        "lastTermsChange": {
+                          "type": "string",
+                          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                        },
+                        "minimumBusinessDays": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 260
+                        }
+                      },
+                      "required": [
+                        "commencement",
+                        "expiration"
+                      ]
+                    },
+                    "holders": {
+                      "minItems": 1,
+                      "maxItems": 10000,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "holderId": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 256
+                          },
+                          "serviceProvider": {
+                            "type": "boolean"
+                          },
+                          "positions": {
+                            "maxItems": 1000,
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "securityId": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 256
+                                },
+                                "classId": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 256
+                                },
+                                "kind": {
+                                  "type": "string",
+                                  "enum": [
+                                    "share",
+                                    "option"
+                                  ]
+                                },
+                                "shares": {
+                                  "type": "string",
+                                  "pattern": "^(0|[1-9]\\d{0,29})$"
+                                },
+                                "vestedShares": {
+                                  "type": "string",
+                                  "pattern": "^(0|[1-9]\\d{0,29})$"
+                                },
+                                "exercisePrice": {
+                                  "type": "string",
+                                  "pattern": "^(0|[1-9]\\d{0,19})(\\.\\d{1,18})?$"
+                                },
+                                "optionType": {
+                                  "type": "string",
+                                  "enum": [
+                                    "ISO",
+                                    "NSO"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "securityId",
+                                "classId",
+                                "kind",
+                                "shares"
+                              ]
+                            }
+                          },
+                          "tenders": {
+                            "maxItems": 1000,
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "securityId": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 256
+                                },
+                                "shares": {
+                                  "type": "string",
+                                  "pattern": "^(0|[1-9]\\d{0,29})$"
+                                }
+                              },
+                              "required": [
+                                "securityId",
+                                "shares"
+                              ]
+                            }
+                          }
+                        },
+                        "required": [
+                          "holderId",
+                          "positions",
+                          "tenders"
+                        ]
+                      }
+                    },
+                    "mode": {
+                      "type": "string",
+                      "const": "tender_offer"
+                    }
+                  },
+                  "required": [
+                    "pricePerShare",
+                    "eligibleClassIds",
+                    "buyers",
+                    "buyerAllocation",
+                    "holders",
+                    "mode"
+                  ]
+                }
+              ]
+            }
+          ],
+          "items": false,
+          "minItems": 1,
+          "maxItems": 1
+        },
+        "note": "mode \"secondary_transfer\" runs the NVCA ROFR, Secondary Refusal and co-sale sequence; mode \"tender_offer\" runs eligibility, per-holder caps, Rule 13e-4(f)(3) proration and buyer allocation. Decimal strings; whole shares floor; every result carries needsReview and proposed ledger events.",
+        "example": {
+          "args": [
+            {
+              "mode": "secondary_transfer",
+              "sellerId": "founder-a",
+              "buyerId": "buyer",
+              "classId": "common",
+              "shares": "10000",
+              "pricePerShare": "2.5",
+              "sellerShares": "4000000",
+              "sellerVestedShares": "4000000",
+              "restrictions": {
+                "bylawsRef": "Bylaws transfer restrictions"
+              },
+              "rofr": {
+                "documentRef": "ROFR and Co-Sale Agreement § 2.1",
+                "company": {
+                  "decision": "waived"
+                }
+              },
+              "coSale": {
+                "documentRef": "ROFR and Co-Sale Agreement § 2.2",
+                "participants": [
+                  {
+                    "holderId": "founder-b",
+                    "capitalStock": "4000000",
+                    "electedShares": "10000"
+                  },
+                  {
+                    "holderId": "investor",
+                    "capitalStock": "2000000",
+                    "electedShares": "10000"
+                  }
+                ]
+              }
+            }
+          ],
+          "resultShape": {
+            "mode": "string",
+            "pricePerShare": "string",
+            "offeredShares": "string",
+            "legs": [
+              {
+                "kind": "string",
+                "sellerId": "string",
+                "buyerId": "string",
+                "shares": "string",
+                "requestedShares": "string",
+                "proceeds": "string"
+              }
+            ],
+            "companyRofrShares": "string",
+            "investorRofrShares": "string",
+            "coSaleShares": "string",
+            "sellerSharesSold": "string",
+            "buyerShares": "string",
+            "sellerProceeds": "string",
+            "rofrForfeited": "boolean",
+            "checks": [
+              {
+                "check": "string",
+                "status": "string",
+                "detail": "string",
+                "sources": []
+              },
+              {
+                "check": "string",
+                "status": "string",
+                "detail": "string",
+                "sources": [
+                  "string"
+                ]
+              }
+            ],
+            "transferStatus": "string",
+            "taxNotes": [],
+            "events": [
+              {
+                "ref": "string",
+                "action": "string",
+                "fromHolderId": "string",
+                "toHolderId": "string",
+                "shares": "string",
+                "reason": "string",
+                "documentRef": "string",
+                "classId": "string",
+                "pricePerShare": "string"
+              }
+            ],
+            "holdingChanges": [
+              {
+                "holderId": "string",
+                "classId": "string",
+                "change": "string"
+              }
+            ],
+            "rounding": "string",
+            "needsReview": "boolean"
           }
         }
       }
@@ -5229,11 +6053,13 @@
         "commonValuePerShareAt",
         "conversionEquilibrium",
         "conversionIndifferencePrice",
+        "earnoutWaterfall",
         "liquidityWaterfall",
         "optionExerciseNote",
         "safeLiquidityShares",
         "waterfallAnalysis",
         "waterfallBreakpoints",
+        "waterfallScenarios",
         "waterfallSweep"
       ],
       "entrypoint": {
