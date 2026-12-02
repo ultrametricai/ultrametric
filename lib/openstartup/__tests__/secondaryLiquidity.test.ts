@@ -37,6 +37,17 @@ describe('modelSecondaryTransfer: Cooley GO co-sale worked example', () => {
     expect(r.transferStatus).toBe('pass')
   })
 
+  it('leaves a holder who elects nothing out of the co-sale fraction', () => {
+    const r = modelSecondaryTransfer(cooley({
+      coSale: { documentRef: 'ROFR Agreement § 2.2', participants: [
+        { holderId: 'founder-b', capitalStock: '4000000', electedShares: '0' },
+        { holderId: 'investor', capitalStock: '2000000', electedShares: '10000' },
+      ] },
+    }))
+    expect(r.coSaleShares).toBe('3333')
+    expect(r.sellerSharesSold).toBe('6667')
+  })
+
   it('replays 6,667 / 3,333 when only the investor has the co-sale right', () => {
     const r = modelSecondaryTransfer(cooley({
       coSale: { documentRef: 'ROFR Agreement § 2.2', participants: [{ holderId: 'investor', capitalStock: '2000000', electedShares: '10000' }] },

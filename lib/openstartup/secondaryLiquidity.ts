@@ -383,8 +383,9 @@ export function modelSecondaryTransfer(input: SecondaryTransferInput): Secondary
     const k = investors.findIndex(i => i.holderId === holderId);
     return k < 0 ? ZERO : accepted[k]! + extra[k]!;
   };
-  const numerators = participants.map(p =>
-    BigInt(p.capitalStock) + (input.coSale?.includeSecondaryRefusalShares ? srr(p.holderId) : ZERO));
+  // Only Participating Investors (a positive election) enter the § 2.2(b) fraction.
+  const numerators = participants.map(p => BigInt(p.electedShares) === ZERO ? ZERO
+    : BigInt(p.capitalStock) + (input.coSale?.includeSecondaryRefusalShares ? srr(p.holderId) : ZERO));
   const denominator = total(numerators) + BigInt(input.coSale?.sellerTransferStock ?? input.sellerShares);
   const coSale = participants.map((p, k) =>
     denominator === ZERO ? ZERO : min(BigInt(p.electedShares), toBuyer * numerators[k]! / denominator));

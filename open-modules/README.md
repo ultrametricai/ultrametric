@@ -714,7 +714,8 @@ may buy up to floor(remaining × its Capital Stock ÷ all Investors' Capital Sto
 to those purchases (§ 2.1(d)); shares a capped request leaves go round again to the other
 requesters. The bracketed forfeiture in § 2.1(e) is an input. Co-sale
 participants then include floor(shares left for the buyer × their Capital Stock ÷ (all
-participants' Capital Stock + the seller's Transfer Stock)), and the seller's shares fall
+participants' Capital Stock + the seller's Transfer Stock)), where participants are the
+holders with a positive election, and the seller's shares fall
 by the same amount (§ 2.2(b)). Restriction checks read the stated references: a missing
 bylaw reference, ROFR decision or vesting figure returns `needs_review`; an unvested sale or
 an outstanding consent returns `blocked`.
