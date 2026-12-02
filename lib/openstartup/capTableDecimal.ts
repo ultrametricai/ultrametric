@@ -52,6 +52,8 @@ export type RoundResult = {
   }[];
   allocations: { holderId: string; shares: string; amount: string; unallocatedCash: string }[];
   fullyDilutedShares: string;
+  /** Shares the pre-money buys: fully diluted after conversions and the pool top-up, before new money. */
+  pricingShares: string;
   poolPct: string;
   rounding: string;
 };
@@ -65,6 +67,11 @@ export type DecimalRoundInput = {
   preMoney: string;
   poolTargetPct: number;
   investments: { holderId: string; amount: string }[];
+  /** New money that sizes the post-money pool target, when it differs from the sum of
+   * investments: the whole round when this call issues only the initial closing, or the
+   * term-sheet amount when pro rata carve-outs change individual purchases. At least the sum
+   * of investments. */
+  sizingNewMoney?: string;
 };
 // Bounded decimal strings prevent Number precision loss and unbounded parse work.
 const quantity = z.string().regex(/^(0|[1-9]\d{0,29})$/);
@@ -81,6 +88,7 @@ export const modelDecimalRoundEntry = entrySpec("modelDecimalRound", [{
       discountPct: z.number().min(0).lt(100).optional(),
       valuationType: z.enum(["post_money", "pre_money"]).optional() })).max(10000),
     investments: z.array(z.object({ holderId: id, amount })).min(1).max(10000),
+    sizingNewMoney: amount.optional(),
   }),
 }]);
 /**
@@ -120,7 +128,9 @@ export function modelDecimalRound(input: DecimalRoundInput): RoundResult {
   )
     fail("SAFE price claims reach the pre-money valuation.");
   const preUnits = moneyUnits(terms.preMoney);
-  const cashUnits = totalShares(terms.investments.map(x => moneyUnits(x.amount)));
+  const investedUnits = totalShares(terms.investments.map(x => moneyUnits(x.amount)));
+  const cashUnits = terms.sizingNewMoney === undefined ? investedUnits : moneyUnits(terms.sizingNewMoney);
+  if (cashUnits < investedUnits) fail("sizingNewMoney must be at least the sum of investments.");
   const fdShares = BigInt(input.fullyDilutedShares);
   const available = BigInt(input.availablePoolShares);
   const [targetNumerator, targetDenominator] = percentage(terms.poolTargetPct);
@@ -183,7 +193,7 @@ export function modelDecimalRound(input: DecimalRoundInput): RoundResult {
     pricePerShare: price.toFixed(18),
     preMoney: terms.preMoney,
     newMoney: cash.toFixed(),
-    postMoney: pre.plus(cash).toFixed(),
+    postMoney: pre.plus(terms.sizingNewMoney ?? cash).toFixed(),
     poolIncrease: increase.toString(),
     conversions: safes.map((s, i) => ({
       securityId: s.id,
@@ -196,6 +206,7 @@ export function modelDecimalRound(input: DecimalRoundInput): RoundResult {
     })),
     allocations,
     fullyDilutedShares: fullyDiluted.toString(),
+    pricingShares: pricingShares.toString(),
     poolPct: dec((available + increase).toString()).div(fullyDiluted.toString()).times(100).toFixed(8),
     rounding:
       "Whole shares floor and pool increases ceil using exact integer ratios; prices calculate at 60 significant digits and display at 18 decimal places. Residual cash is reported.",
