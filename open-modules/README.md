@@ -286,6 +286,8 @@ a § 83(b) election from explicit share, price, FMV, and rate inputs.
 | `scenarioTax83b` | the same facts plus a sale price and hypothetical rates | total tax on each path and the election savings |
 | `forfeitureAfterElection` | shares, price paid, FMV at transfer, repurchase price | gain or capped loss and the unrecovered inclusion |
 | `earlyExercise83b` | early-exercise flag, shares, strike, FMV at exercise | the NSO income or ISO AMT inclusion the election locks in |
+| `election83bStatement` | restricted stock or early exercise, shares, class, transfer date, restrictions, FMV, price paid | the Treas. Reg. § 1.83-2(e) fields and statement text, with personal data as placeholders and absent facts listed as missing |
+| `election83bFilingStatus` | transfer date, as-of date, recorded filing date, proof type, copy dates | timely, late, pending, or missing; days remaining; gaps in the recorded evidence |
 
 **Worked example.** Rev. Proc. 2012-29's own fact pattern (§ 5, Examples 1 and 2),
 replayed in `lib/openstartup/__tests__/election83b.test.ts`: 25,000 substantially
@@ -296,6 +298,14 @@ and a $40,000 basis. Selling at $2.40 ($60,000 total) yields a $35,000 capital g
 the election versus $20,000 without. At the test's hypothetical 37% ordinary and 20%
 capital-gains rates: with = 0.20 × 35,000 = $7,000; without = 0.37 × 15,000 +
 0.20 × 20,000 = $9,550; savings $2,550.
+
+The statement follows the Rev. Proc. 2012-29 § 6 sample election (rule
+`us-fed.83b-statement-contents`). The tests complete it with the Example 1 facts: items 5
+and 6 read $1.00 per share x 25,000 shares = $25,000.00, the amount to include is $0.00,
+and nominal day 30 after the 2012-04-01 transfer is 2012-05-01. Name, address, and
+taxpayer identification number are never inputs; the taxpayer completes them on the
+signed copy. The filing status reads a recorded filing date and proof; it does not file
+an election.
 
 **Serves:** [Incorporate the company](https://ultrametric.ai/processes/incorporate-the-company) (n8a `compare83bScenario`) · [Sign the founder agreement & split equity](https://ultrametric.ai/processes/sign-the-founder-agreement-split-equity) (n4b `compare83bScenario`) · [Change the company legal form](https://ultrametric.ai/processes/change-the-company-legal-form) (n8a `compare83bScenario`) · [Recover from a missed 83(b) deadline](https://ultrametric.ai/processes/recover-from-a-missed-83-b-deadline) (n3 `compare83bScenario`)
 
