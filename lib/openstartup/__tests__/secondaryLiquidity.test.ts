@@ -179,6 +179,7 @@ describe('modelSecondaryTransfer: restrictions and tax notes', () => {
   it('rejects malformed and inconsistent input', () => {
     expect(() => modelSecondaryTransfer({ ...cooley(), shares: '1.5' })).toThrow(/modelSecondaryTransfer: input.shares/)
     expect(() => modelSecondaryTransfer(cooley({ buyerId: 'founder-a' }))).toThrow(/differ/)
+    expect(() => modelSecondaryTransfer(cooley({ rofr: { documentRef: 'x', company: { decision: 'waived' }, investors: [{ holderId: 'founder-a', capitalStock: '1', electedShares: '1' }] } }))).toThrow(/own shares/)
     expect(() => modelSecondaryTransfer(cooley({ rofr: { documentRef: 'x', company: { decision: 'partial', shares: '20000' } } }))).toThrow(/more than the offered/)
   })
 })

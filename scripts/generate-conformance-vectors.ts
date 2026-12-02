@@ -27,6 +27,7 @@ import * as qsbs from '../lib/openstartup/qsbs'
 import * as rdCredit from '../lib/openstartup/rdCredit'
 import * as round from '../lib/openstartup/round'
 import * as roundComposer from '../lib/openstartup/roundComposer'
+import * as rule701 from '../lib/openstartup/rule701'
 import * as runway from '../lib/openstartup/runway'
 import * as secondaryLiquidity from '../lib/openstartup/secondaryLiquidity'
 import * as unitEconomics from '../lib/openstartup/unitEconomics'
@@ -786,6 +787,50 @@ export const CONFORMANCE_MODULES: readonly ConformanceModuleDef[] = [
             conversionPriceAtClose: 1.1144,
             conversionRatioAtClose: 1,
           },
+        },
+      },
+    ],
+  },
+  {
+    id: 'rule701',
+    ns: rule701,
+    fn: 'rule701Report',
+    cases: [
+      {
+        name: 'sec-cdi-271-26-three-fixed-periods',
+        description:
+          'SEC staff example: options with an aggregate exercise price of $9.9 million, $10.1 million and $9.6 million ' +
+          'granted in three consecutive fixed 12-month periods. Only the second period exceeds $10 million, so only its ' +
+          'grant requires the Rule 701(e) disclosure. Fictional balance sheets ($80,000,000 total assets) keep every period ' +
+          'within the 701(d)(2) limit; the current (third) period has $400,000 of disclosure headroom.',
+        source:
+          'SEC Division of Corporation Finance, Securities Act Rules C&DIs 271.26 and 271.27 ' +
+          '(https://www.sec.gov/rules-regulations/staff-guidance/compliance-disclosure-interpretations/securities-act-rules); ' +
+          'replayed in lib/openstartup/__tests__/rule701.test.ts',
+        inputs: [
+          {
+            sales: [
+              { id: 'period-1', kind: 'option', date: '2023-06-01', shares: 9_900_000, aggregateSalesPrice: 9_900_000 },
+              { id: 'period-2', kind: 'option', date: '2024-06-01', shares: 10_100_000, aggregateSalesPrice: 10_100_000 },
+              { id: 'period-3', kind: 'option', date: '2025-06-01', shares: 9_600_000, aggregateSalesPrice: 9_600_000 },
+            ],
+            balanceSheets: [
+              { date: '2022-12-31', totalAssets: 80_000_000, outstandingClassShares: 20_000_000 },
+              { date: '2023-12-31', totalAssets: 80_000_000, outstandingClassShares: 20_000_000 },
+              { date: '2024-12-31', totalAssets: 80_000_000, outstandingClassShares: 20_000_000 },
+            ],
+            asOf: '2025-12-31',
+            fiscalYearEnd: '12-31',
+            fixedPeriodStart: '2023-01-01',
+          },
+        ],
+        expected: {
+          method: 'fixed',
+          current: { periodStart: '2025-01-01', periodEnd: '2025-12-31', aggregateSalesPrice: 9_600_000, disclosureRequired: false, disclosureHeadroom: 400_000, withinLimit: true },
+          firstDisclosureRequiredOn: '2024-06-01',
+          firstLimitExceededOn: null,
+          salesRequiringDisclosure: ['period-2'],
+          needsReview: true,
         },
       },
     ],

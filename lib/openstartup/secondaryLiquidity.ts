@@ -326,6 +326,8 @@ export function modelSecondaryTransfer(input: SecondaryTransferInput): Secondary
   const investors = rofr?.investors ?? [];
   if (new Set(investors.map(i => i.holderId)).size !== investors.length)
     fail("ROFR investor holderIds must be unique.");
+  if (investors.some(i => i.holderId === input.sellerId))
+    fail("The seller cannot hold a Secondary Refusal Right on its own shares; list the other Investors.");
   const afterCompany = offered - company;
   const investorBase = total(investors.map(i => BigInt(i.capitalStock)));
   if (investors.length && investorBase === ZERO) fail("ROFR investors hold no Capital Stock.");
