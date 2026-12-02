@@ -64,6 +64,7 @@ lines; edit the map, rerun the script.
 | [Cap table](#cap-table) | Issuance, pools, SAFE conversion, priced-round PPS, dilution waterfall | Incorporate the company · Sign the founder agreement & split equity · Set up cap table · Update cap table · Audit cap table · Raise pre-seed funding · Close a priced equity round · Issue employee equity awards · Convert fundraising instruments at the priced round · Handle a co-founder departure | YC Post-Money Safe User Guide (Appendix II) | verified + property-tested |
 | [Vesting mechanics](#vesting-mechanics) | Cliff/periodic/back-loaded schedules, acceleration, departures | Incorporate the company · Sign the founder agreement & split equity · Issue employee equity awards · Hire first employee · Hire an executive · Handle a co-founder departure | Cooley GO; Amazon 5/15/40/40; FAST grid | verified + property-tested |
 | [Decimal vesting schedules and note interest](#decimal-vesting-schedules-and-note-interest) | Decimal-string vesting, leaves, milestones, acceleration and note interest | Issue employee equity awards · Handle a co-founder departure · Raise on a convertible note | Cooley GO; NASPP; New York Fed; FINRA | verified + property-tested |
+| [Multi-currency amounts and UK and EU equity plans](#multi-currency-amounts-and-uk-and-eu-equity-plans) | Stated-rate currency conversion, EMI and CSOP limits, EMI notification deadlines, BSPCE conditions | Issue employee equity awards | HMRC ETASSUM41230 example; FA 2024 s 13; BOFiP BOI-RSA-ES-20-40-10 example | verified; always `needsReview` |
 | [83(b) election math](#83b-election-math) | Tax-at-grant vs tax-at-vesting, forfeiture cost | Incorporate the company · Sign the founder agreement & split equity · Change the company legal form · Recover from a missed 83(b) deadline | Rev. Proc. 2012-29 (all six examples) | verified |
 | [QSBS (§ 1202)](#qsbs--1202) | Eligibility checklist, holding clock, exclusion %, per-issuer cap | Incorporate the company · Change the company legal form | IRC § 1202 (re-derived caps) | verified, checklist-shaped |
 | [Offer / equity-comp scenarios](#offer--equity-comp-scenarios) | Grant %, spread, exit scenarios | Issue employee equity awards · Hire first employee · Hire an executive | Holloway equity guide; Rewarding Talent | verified, pre-tax by design |
@@ -279,6 +280,55 @@ and [FINRA day-count examples](https://www.finra.org/rules-guidance/rulebooks/fi
 and compares monthly schedules with `vestedMonthlyShares` across generated inputs.
 Anniversary compounding and acceleration allocation are module conventions;
 these calculations do not determine trigger eligibility or authorize external actions.
+
+### Multi-currency amounts and UK and EU equity plans
+
+`lib/openstartup/capTableInternational.ts` converts decimal-string amounts between
+currencies and checks UK and French equity plan conditions. Each threshold cites a rule
+in `open-law/UK` or `open-law/FR`. Results are `needsReview: true`.
+
+| Function | Required inputs | Returns |
+| --- | --- | --- |
+| `convertAmount` | `amount`, `from`, `to`, optional `rate` (`base`, `quote`, `rate`, `date`, `source`) and `asOf` | the converted amount rounded half-up to 18 places with the rate used, or `needs_review` with the reason |
+| `checkUkPlanLimits` | `grants` (`id`, `holderId`, `plan` of `emi` or `csop`, `grantDate`, `shares`, optional `marketValueGbp` and `reductions`), optional `specifiedNorthernIrelandCompany` | per grant: `within_limits`, `over_limit` or `needs_review`, whole qualifying shares, limit findings with the value and excess in GBP, and the EMI notification deadline |
+| `emiNotificationDeadline` | `grantDate` | 6 July after the tax year of grant from 6 April 2024; 92 days after grant before then |
+| `checkBspceGrant` | `grantDate` and the known company, beneficiary and price facts | `conditions_met`, `conditions_not_met` or `needs_review`, with a finding per failed or unknown condition |
+
+A rate of `base` to `quote` means one unit of `base` equals `rate` units of `quote`. The
+module fetches no rates and does not invert one: a missing rate, a rate for the other
+direction, or a rate dated after `asOf` returns `needs_review`.
+
+`checkUkPlanLimits` processes grants by grant date, with input order breaking ties. An
+option counts towards later limits while it has unexercised shares at the later grant
+date, valued at the market value at its own grant. Earlier EMI options count only for
+their qualifying shares; CSOP options count in full towards the EMI individual limit. The
+limits are £250,000 per employee for EMI from 16 June 2012; £6 million per company for EMI
+grants from 6 April 2026 (£3 million before, and for a specified Northern Ireland
+company); and £60,000 per individual for CSOP grants from 6 April 2023 (£30,000 before).
+An EMI grant over a limit qualifies up to the limit; a CSOP grant over its limit is
+prohibited and reports zero qualifying shares with the largest grant that would fit.
+A missing market value returns `needs_review` for that grant and for later grants whose
+totals depend on it. CSOP grants from 6 April 2027 return `needs_review`, because HMRC has
+announced changes from that date that are not yet law. The paragraph 6 three-year rule,
+company qualifying conditions, employee working time and material interest are listed as
+review items, not tested.
+
+`checkBspceGrant` tests the issuer's legal form, registration age (under fifteen years),
+corporate-tax liability, individual holding (15% from 1 January 2026, 25% before), listed
+market capitalisation (below €150 million), restructuring origin, the beneficiary's role,
+and an exercise price below an equivalent share issue in the six months before grant. An
+omitted issue history returns `needs_review`; an empty list states that there were none.
+
+German virtual share plans (VSOP) and other plan types have no cited rules here; a
+consumer records them with a jurisdiction and a tax-favoured flag and treats them as
+`needs_review`.
+
+**Sources and tests.** ITEPA 2003 Sch 5 paras 5, 7, 26, 28-29 and 44, Sch 4 para 6,
+Finance Act 2026 s 13, Finance (No. 2) Act 2023 s 16, Finance Act 2024 s 13, HMRC manual
+pages ETASSUM51020, ETASSUM41230, ETASSUM56010 and SVM110050, and the BOFiP commentary
+BOI-RSA-ES-20-40-10 and BOI-RSA-ES-20-40-20 on CGI art. 163 bis G (versions of 28 May
+2026). `capTableInternational.test.ts` replays the ETASSUM41230 example (a £60,000 CSOP
+option leaves £190,000 of EMI headroom) and the BOFiP fifteen-year registration example.
 
 ### 83(b) election math
 
