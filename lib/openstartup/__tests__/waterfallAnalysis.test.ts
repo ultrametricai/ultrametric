@@ -29,6 +29,7 @@ import {
   waterfallAnalysis,
   waterfallBreakpoints,
   waterfallSweep,
+  type AnalysisNote,
   type AnalysisSeries,
   type WaterfallAnalysisInputs,
 } from '../waterfall'
@@ -356,6 +357,28 @@ describe('options, unvested handling, notes and deductions (hand-derived)', () =
     expect(r.rows.find((x) => x.holder === 'Bridge')).toMatchObject({ total: 1_080_000, decision: 'repay' })
     expect(r.rows.find((x) => x.holder === 'Series A')?.total).toBe(1_420_000)
     expect(r.rows.find((x) => x.holder === 'Founder')?.total).toBe(0)
+  })
+
+  it('a note claim follows its stated day count, compounding and maturity stop (figures from capTableSchedules.noteAccruedInterest)', () => {
+    const claim = (note: Partial<AnalysisNote>, exitDate: string) =>
+      waterfallBreakpoints({
+        exitDate,
+        common: [{ name: 'Founder', shares: 1_000_000 }],
+        notes: [{ name: 'Note', principal: 10_000, annualRatePct: 8, issuedOn: '2024-01-15', ...note }],
+      }).securities.find((x) => x.kind === 'note')
+    // 10,000 × 1.08² × (1 + 0.08 × 150/360) − 10,000 = 2,052.80 (30/360, annual compounding).
+    expect(claim({ compounding: 'annual', dayCount: '30_360' }, '2026-06-15')).toMatchObject({ claim: 12_052.8, accruedInterest: 2_052.8 })
+    // 10,000 × (1 + 0.08 × 366/365) × 1.08 × (1 + 0.08 × 181/365) − 10,000 = 2,129.19 (actual/365).
+    expect(claim({ compounding: 'annual' }, '2026-07-15')?.claim).toBe(12_129.19)
+    // 250,000 at 6% actual/360 from 2026-01-01 stops at the 2026-05-31 maturity: 150 days → 6,250.
+    const stopped = claim({ principal: 250_000, annualRatePct: 6, issuedOn: '2026-01-01', dayCount: 'actual_360', maturityDate: '2026-05-31', stopAtMaturity: true }, '2027-01-01')
+    expect(stopped).toMatchObject({ claim: 256_250, accruedInterest: 6_250 })
+    // Without stated terms the claim stays on the actual/365 simple path: 10,000 × 8% × 365/365.
+    expect(claim({ issuedOn: '2025-01-01' }, '2026-01-01')?.claim).toBe(10_800)
+    expect(() => claim({ basisDays: 360, dayCount: '30_360' }, '2026-01-01')).toThrow(/basisDays or dayCount/)
+    // A note issued after the exit is rejected on both paths.
+    expect(() => claim({ dayCount: 'actual_365', issuedOn: '2027-01-01' }, '2026-01-01')).toThrow(/before fromIso/)
+    expect(() => claim({ issuedOn: '2027-01-01' }, '2026-01-01')).toThrow(/before fromIso/)
   })
 
   it('debt, expenses, carve-out and escrow reconcile: $10M − 1M − 0.5M = 8.5M net; carve 10% = 0.85M; equity 7.65M; escrow 10% of exit = 1M', () => {

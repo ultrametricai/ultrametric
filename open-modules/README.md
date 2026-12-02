@@ -487,7 +487,7 @@ breakpoint schedule that the 409A prototype's option-pricing method reuses.
 | `safeLiquidityShares` | safes, outstanding shares | each safe's conversion shares and Liquidity Price |
 | `conversionIndifferencePrice` | series, other shares | the sale price where preference and conversion pay the same |
 | `allocateCents` | total dollars, weights | proportional whole-cent split that sums exactly |
-| `waterfallAnalysis` | common, options/warrants with exercise prices, preferred series (multiple, participation, cap, seniority, dividends, conversion ratio), safes, notes, debt, expenses, carve-out, escrow, exit value | per-holder rows in cents with decisions and escrow split, per-class totals and per-share values, the reconciliation |
+| `waterfallAnalysis` | common, options/warrants with exercise prices, preferred series (multiple, participation, cap, seniority, dividends, conversion ratio), safes, notes (day count, simple or annual compounding, maturity stop), debt, expenses, carve-out, escrow, exit value | per-holder rows in cents with decisions and escrow split, per-class totals and per-share values, the reconciliation |
 | `waterfallBreakpoints` | the same inputs | the equity values where each security starts or stops sharing, and each tranche's share fractions by security and class |
 | `waterfallSweep` | the same inputs, a list or range of exit values | per-class proceeds at each exit value |
 | `conversionEquilibrium` | the same inputs, an equity value | each convertible's best-response route solved directly (the cross-check on the breakpoint schedule) |
