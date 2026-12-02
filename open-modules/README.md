@@ -439,7 +439,7 @@ breakpoint schedule that the 409A prototype's option-pricing method reuses.
 | `safeLiquidityShares` | safes, outstanding shares | each safe's conversion shares and Liquidity Price |
 | `conversionIndifferencePrice` | series, other shares | the sale price where preference and conversion pay the same |
 | `allocateCents` | total dollars, weights | proportional whole-cent split that sums exactly |
-| `waterfallAnalysis` | common, options/warrants with exercise prices, preferred series (multiple, participation, cap, seniority, dividends, conversion ratio), safes, notes (day count, simple or annual compounding, maturity stop), debt, expenses, carve-out, escrow, exit value | per-holder rows in cents with decisions and escrow split, per-class totals and per-share values, the reconciliation |
+| `waterfallAnalysis` | common, options/warrants with exercise prices, preferred series (multiple, participation, cap, seniority, dividends, conversion ratio), post-money, pre-money, discount-only and unelected MFN safes, notes (day count, simple or annual compounding, maturity stop), debt, expenses, carve-out, escrow, exit value | per-holder rows in cents with decisions and escrow split, per-class totals and per-share values, the reconciliation |
 | `waterfallBreakpoints` | the same inputs | the equity values where each security starts or stops sharing, and each tranche's share fractions by security and class |
 | `waterfallSweep` | the same inputs, a list or range of exit values | per-class proceeds at each exit value |
 | `conversionEquilibrium` | the same inputs, an equity value | each convertible's best-response route solved directly (the cross-check on the breakpoint schedule) |
@@ -478,7 +478,18 @@ is paid from net proceeds ahead of notes and preferred, notes rank ahead of ever
 tier, safes default to the most junior preferred tier, and a note's change-of-control
 conversion shares come from the caller. Carve-out, escrow, note interest and gross/net
 exercise have no reachable published worked example, so their tests are hand-derived.
-Uncapped safes are rejected because their treatment needs an FMV input. In a mixed outcome,
+A pre-money safe converts at its Valuation Cap divided by a Liquidity Capitalization that
+excludes the unissued pool, every safe and convertible notes (the YC pre-money form), so
+every pre-money safe converts on the same base, and its conversion shares count as
+Converting Securities for any post-money safe. The pre-money form ranks cash-out safes only
+among themselves, so their tier against preferred is the stated seniority input. An MFN
+safe with no recorded election takes its Purchase Amount as a cash-out claim. A
+discount-only safe's Liquidity Price is the deal-implied fair market value of the common
+times the Discount Rate, so converting pays Purchase Amount ÷ Discount Rate on par with the
+common: the common shares nothing until every converting discount-only safe has that
+amount, and a safe switches from cash-out to conversion once the dollars per unit of
+Conversion Amount pass its Discount Rate. Discount-only safes stay out of the post-money
+safes' Liquidity Capitalization because their share count moves with the exit value. In a mixed outcome,
 Conversion Amounts stay fixed from the all-safes-included solve (the guide's Appendix II Q4
 convention); a strict §C.1 recomputation excluding cashed-out safes is not performed.
 
@@ -492,7 +503,15 @@ https://www.equidam.com/liquidation-preference/ · Hustle Fund, "Waterfall model
 startup exits" — https://www.hustlefund.vc/post/exit-waterfall-modeling · Frank Kiepura,
 "Valuing Securities Using the Option Pricing Method", The CPA Journal (Sept 2020), Exhibits
 1–3 — https://www.cpajournal.com/2020/09/09/valuing-securities-using-the-option-pricing-method/
-· CRV, "Liquidation Preference" — https://www.crv.com/content/liquidation-preference.
+· CRV, "Liquidation Preference" — https://www.crv.com/content/liquidation-preference
+· YC "Safe: Valuation Cap" (2016 pre-money form) §1(b), §2 —
+https://web.archive.org/web/20160414103913/http://www.ycombinator.com/docs/SAFE_Cap.rtf
+· YC "Post-Money Safe - MFN Only" §1(b) and "Post-Money Safe - Discount Only" §1(b), §1(d) —
+linked from https://www.ycombinator.com/documents · YC "Safe: Discount, no Valuation Cap"
+(2016 pre-money form) — https://web.archive.org/web/20160305022620/http://www.ycombinator.com/docs/SAFE_Discount.rtf
+· Ashurst Perkins Coie, "What is the Difference Between 'Pre-Money' and 'Post-Money'
+Valuation Cap SAFEs?" (June 15, 2021) —
+https://www.ashurstperkinscoie.com/en/insights/what-is-the-difference-between-pre-money-and-post-money-valuation-cap-safes/.
 
 ### Anti-dilution
 
