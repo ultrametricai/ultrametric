@@ -7,6 +7,8 @@
 // loadApiQualityRepairCoverage), keeps the rows still carrying the api-quality gap
 // signature, and routes every row:
 //
+//   - shutdown products (lib/shutdown.ts isShutdown) are deferred: a retired product is
+//     never offered, so no repair is scheduled and nothing goes to a human.
 //   - exclusions file (rankings-engine/api-gap-exclusions.json): route 'skip' defers the
 //     product; route 'needs-human' sends it to the run's needs-human issue.
 //   - affiliated/disclosed products (products.json `affiliation`) always go to the
@@ -40,6 +42,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { z } from 'zod'
 import { isSharedCodeHostOrigin } from '../stages/probe'
+import { isShutdown } from '../../lib/shutdown'
 import { ProductSchema, StorySchema, VerdictSchema, EvidenceSchema, type Evidence, type Product } from '../../lib/schemas'
 import { recordsAbsence } from './staleness-scan'
 import { DATA_DIR, readJson } from '../paths'
@@ -86,11 +89,18 @@ export function routeCandidates(
   exclusions: ExclusionEntry[],
   affiliationOf: (arena: string, product: string) => string | undefined,
   top: number,
+  shutdownOf: (arena: string, product: string) => boolean,
 ): RoutedPick {
   const picked: Candidate[] = []
   const deferred: RoutedRow[] = []
   const needsHuman: RoutedRow[] = []
   for (const c of candidates) {
+    // Shutdown gate first (lib/shutdown.ts): a retired product is never offered, so it is
+    // neither repaired autonomously nor re-queued for a human.
+    if (shutdownOf(c.arena, c.product)) {
+      deferred.push({ ...c, reason: 'shutdown/retired product (products.json `shutdown`): not offered as a pick, so no api-quality repair is scheduled.' })
+      continue
+    }
     const excluded = exclusions.find((e) => e.arena === c.arena && e.product === c.product)
     if (excluded?.route === 'skip') {
       deferred.push({ ...c, reason: excluded.reason })
@@ -517,17 +527,22 @@ async function runPick(args: CliArgs): Promise<void> {
     candidates = gapRows.map((r) => ({ arena: r.arena, product: r.productId, staleness: r.staleness }))
   }
 
-  const affiliationCache = new Map<string, Map<string, string | undefined>>()
-  const affiliationOf = (arena: string, product: string): string | undefined => {
-    let byId = affiliationCache.get(arena)
+  const productCache = new Map<string, Map<string, Product>>()
+  const productOf = (arena: string, product: string): Product | undefined => {
+    let byId = productCache.get(arena)
     if (!byId) {
-      byId = new Map(loadArena(arena).products.map((p) => [p.id, p.affiliation]))
-      affiliationCache.set(arena, byId)
+      byId = new Map(loadArena(arena).products.map((p) => [p.id, p]))
+      productCache.set(arena, byId)
     }
     return byId.get(product)
   }
+  const affiliationOf = (arena: string, product: string): string | undefined => productOf(arena, product)?.affiliation
+  const shutdownOf = (arena: string, product: string): boolean => {
+    const p = productOf(arena, product)
+    return p !== undefined && isShutdown(p)
+  }
 
-  const routed = routeCandidates(candidates, exclusions, affiliationOf, args.top)
+  const routed = routeCandidates(candidates, exclusions, affiliationOf, args.top, shutdownOf)
   console.log(`api-gap-pick: ${gapRows.length} gap rows → ${routed.picked.length} picked, ${routed.needsHuman.length} needs-human, ${routed.deferred.length} deferred`)
 
   const items: ManifestItem[] = []

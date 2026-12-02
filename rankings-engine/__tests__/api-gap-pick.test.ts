@@ -29,25 +29,37 @@ const exclusions: ExclusionEntry[] = [
 const affiliationOf = (arena: string, product: string): string | undefined =>
   (arena === 'ai-assistants' && product === 'claude' ? 'Claude is made by Anthropic, whose model judges every arena.' : undefined)
 
+const neverShutdown = (): boolean => false
+
 describe('routeCandidates', () => {
   it('skips exclusions, routes needs-human and affiliated rows, picks the rest in order', () => {
-    const routed = routeCandidates(candidates, exclusions, affiliationOf, 12)
+    const routed = routeCandidates(candidates, exclusions, affiliationOf, 12, neverShutdown)
     expect(routed.deferred.map((r) => r.product)).toEqual(['iterm2'])
     expect(routed.needsHuman.map((r) => r.product)).toEqual(['foreloop', 'claude'])
     expect(routed.picked.map((r) => r.product)).toEqual(['missive', 'attio'])
   })
 
   it('caps the pick at top but still routes every excluded/affiliated row', () => {
-    const routed = routeCandidates(candidates, exclusions, affiliationOf, 1)
+    const routed = routeCandidates(candidates, exclusions, affiliationOf, 1, neverShutdown)
     expect(routed.picked.map((r) => r.product)).toEqual(['missive'])
     expect(routed.needsHuman).toHaveLength(2)
     expect(routed.deferred).toHaveLength(1)
   })
 
   it('routing never depends on roster position: an affiliated row is needs-human even when picked explicitly', () => {
-    const routed = routeCandidates([{ arena: 'ai-assistants', product: 'claude', staleness: null }], [], affiliationOf, 12)
+    const routed = routeCandidates([{ arena: 'ai-assistants', product: 'claude', staleness: null }], [], affiliationOf, 12, neverShutdown)
     expect(routed.picked).toEqual([])
     expect(routed.needsHuman.map((r) => r.product)).toEqual(['claude'])
+  })
+
+  it('defers a shutdown product before exclusion or affiliation routing: a retired product is neither repaired nor re-queued for a human', () => {
+    const shutdownOf = (_arena: string, product: string): boolean => product === 'foreloop'
+    const routed = routeCandidates(candidates, exclusions, affiliationOf, 12, shutdownOf)
+    expect(routed.deferred.map((r) => r.product)).toEqual(['iterm2', 'foreloop'])
+    const foreloop = routed.deferred.find((r) => r.product === 'foreloop')
+    expect(foreloop?.reason).toContain('shutdown/retired product')
+    expect(routed.needsHuman.map((r) => r.product)).toEqual(['claude'])
+    expect(routed.picked.map((r) => r.product)).toEqual(['missive', 'attio'])
   })
 })
 
@@ -87,12 +99,15 @@ describe('resolveRosterCandidates', () => {
 })
 
 describe('the committed exclusions file', () => {
-  it('validates and carries the two seeded exclusions', () => {
+  it('validates and carries the seeded iterm2 skip; foreloop left on retirement (2026-12-02 decision record)', () => {
     const file = path.join(ROOT, 'rankings-engine', 'api-gap-exclusions.json')
     const parsed = ExclusionsFileSchema.parse(JSON.parse(fs.readFileSync(file, 'utf8')))
     const keys = parsed.exclusions.map((e) => `${e.arena}/${e.product}:${e.route}`)
-    expect(keys).toContain('product-feedback/foreloop:needs-human')
     expect(keys).toContain('terminals/iterm2:skip')
+    // Foreloop's needs-human entry was removed when the 2026-12-02 retirement ruling
+    // (docs/adjudications/2026-12-02-foreloop-retirement.md) mooted it: the shutdown
+    // skip in routeCandidates now covers the product.
+    expect(keys).not.toContain('product-feedback/foreloop:needs-human')
   })
 })
 
