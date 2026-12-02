@@ -153,6 +153,7 @@ module computes for, written from the committed module-to-process map by
 | [Runway](open-modules/README.md#runway--burn) | Default-alive trajectories, hiring impact | Track runway · Send the board financial report · Set the annual budget & get board approval · Avert a missed payroll |
 | [Unit economics](open-modules/README.md#unit-economics) | LTV/CAC, burn multiple, Rule of 40, magic number | Track runway · Send the board financial report · Prepare a board meeting · Save a churning customer · Roll out a pricing change |
 | [Deferred revenue](open-modules/README.md#deferred-revenue-subscriptions) | Subscription revenue recognition, plan-change proration | Bookkeeping close · Set up subscription billing · Roll out a pricing change |
+| [Stock-based compensation](open-modules/README.md#stock-based-compensation-expense) | ASC 718 expense, option roll-forward, disclosure tables | Bookkeeping close · Administer an employee equity plan · Prepare for and complete an external financial audit |
 
 [`open-modules/README.md`](open-modules/README.md) has each module's contract, worked
 examples, and boundaries.

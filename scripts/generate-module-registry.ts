@@ -31,6 +31,7 @@ import * as rdCredit from '../lib/openstartup/rdCredit'
 import * as round from '../lib/openstartup/round'
 import * as roundComposer from '../lib/openstartup/roundComposer'
 import * as runway from '../lib/openstartup/runway'
+import * as stockComp from '../lib/openstartup/stockComp'
 import * as unitEconomics from '../lib/openstartup/unitEconomics'
 import * as valuation409a from '../lib/openstartup/valuation409a'
 import * as vesting from '../lib/openstartup/vesting'
@@ -266,6 +267,35 @@ export const REGISTRY_ENTRIES: readonly RegistryEntryDef[] = [
     exampleArgs: [
       { cash: 200_000, monthlyRevenue: 10_000, monthlyExpenses: 30_000, revenueGrowthPctMoM: 10 },
       [{ monthlyCost: 15_000, startMonth: 3 }],
+    ],
+  },
+  {
+    id: 'stockComp',
+    ns: stockComp,
+    entry: stockComp.stockCompensationReportEntry,
+    note: 'Every report carries needsReview. Share price, volatility, risk-free rate, expected term, forfeiture estimates, performance probabilities and modification fair values are inputs.',
+    exampleArgs: [
+      {
+        policy: { attribution: 'graded', forfeitures: 'as-occur' },
+        grants: [
+          {
+            id: 'example-option',
+            type: 'option',
+            grantDate: '2026-01-01',
+            quantity: 4_000,
+            exercisePrice: 1,
+            expirationDate: '2036-01-01',
+            tranches: [
+              { vestDate: '2027-01-01', quantity: 1_000 },
+              { vestDate: '2028-01-01', quantity: 1_000 },
+              { vestDate: '2029-01-01', quantity: 1_000 },
+              { vestDate: '2030-01-01', quantity: 1_000 },
+            ],
+            valuation: { sharePrice: 1, volatility: 0.6, riskFreeRate: 0.04, expectedTerm: { method: 'simplified' } },
+          },
+        ],
+        report: { from: '2026-01-01', to: '2026-12-31', frequency: 'quarter', sharePriceAtEnd: 1.5 },
+      },
     ],
   },
   {

@@ -1,0 +1,1333 @@
+// Stock-based compensation expense under ASC 718 (with the IFRS 2 differences flagged), from
+// grant records and their dated events: grant-date fair value, period expense, the option
+// roll-forward and the ASC 718-10-50-2 disclosure tables an auditor asks for.
+//
+// Pure, client-safe and deterministic. Every valuation assumption (share price, volatility or
+// the peer-set volatilities it is averaged from, risk-free rate, dividend yield, expected term
+// or the method that sets it, forfeiture estimates, performance-condition probability,
+// modification-date fair values) is an INPUT. Nothing is fetched from market data. Every report
+// carries needsReview: the accounting policy elections and the judgments behind each input
+// belong to the preparer and the auditor.
+//
+// What the module computes, with the paragraph each rule comes from:
+// - Measurement at grant-date fair value: ASC 718-10-30-2 and 30-3. Options and stock-settled
+//   SARs use the Black-Scholes (1973) call from valuation409a.ts (the same function the 409A
+//   module's OPM uses, replayed there against Hull's printed example). RSUs are measured at the
+//   share price; restricted stock at the share price less the purchase price. A
+//   fairValuePerUnit input (an appraiser's or lattice figure) overrides the model, per grant or
+//   per tranche. The forfeitability of unvested awards is not priced into fair value; it enters
+//   by recognizing cost only for awards whose service is rendered (ASC 718-10-30-11).
+// - Expected term: an input, or the SEC staff's "simplified" method for plain-vanilla options,
+//   ((vesting term + original contractual term) / 2) with the vesting term weighted across the
+//   tranches (SAB Topic 14.D.2, Question 6, as amended by SAB 110, footnote 77: 4-year graded
+//   vesting and a 10-year term give 6.25 years), or the nonpublic-entity practical expedient,
+//   the midpoint between the requisite service period and the contractual term
+//   (ASC 718-10-30-20A(a), for awards meeting ASC 718-10-30-20B).
+// - Attribution for service-only graded vesting: the ASC 718-10-35-8 policy election, either
+//   (a) straight-line per separately vesting tranche ("graded") or (b) straight-line over the
+//   whole award with cumulative cost at least the grant-date value of the tranches vested to
+//   date ("straight-line"). Cliff vesting is the one-tranche case of both.
+// - Forfeitures: the ASU 2016-09 election, recognized as they occur or estimated (an annual
+//   forfeiture rate or an expected-to-vest count, revised by dated estimates and trued up to
+//   actual at vesting), ASC 718-10-35-3.
+// - Performance conditions: cost accrues only while the condition is probable, at the probable
+//   outcome's quantity, with the cumulative effect of a changed assessment in the period it
+//   changes (ASC 718-10-25-20; ASC 718-20-55-36 to 55-40).
+// - Modifications: incremental cost is the excess, if any, of the modified award's fair value
+//   over the original award's immediately before modification (ASC 718-20-35-3(a)); the
+//   incremental cost of vested units is recognized at once and of unvested units over the
+//   remaining service period (ASC 718-20-55-94 to 55-101). Improbable-to-probable
+//   modifications measure the modified award at its modification-date fair value and drop the
+//   original grant-date cost (ASC 718-20-55-116 to 55-117). Repricing, exercise-window or term
+//   extension, acceleration and other modifications share this mechanism.
+// - Cancellations without a concurrent replacement: unrecognized cost is recognized at the
+//   cancellation date (ASC 718-20-35-9).
+// - Cash-settled SARs are liabilities remeasured at each reporting date until settlement
+//   (ASC 718-30-35-4); an exercised unit's cost is its cash payout.
+// - Exercises draw on vested units first-vested, first-exercised (ASC 718-20-55-34).
+// - Disclosure tables: ASC 718-10-50-2(c) through (i) and (m).
+//
+// Published examples replayed in lib/openstartup/__tests__/stockComp.test.ts (ASC text as
+// reproduced, with FASB permission, in Grant Thornton, "Share-based payments: Navigating the
+// guidance in ASC 718", June 2019,
+// https://grantthornton.com/-/media/content-page-files/audit/pdfs/2019/share-based-payments-navigating-guidance-in-ASC-718.ashx;
+// the Codification itself is behind the FASB login):
+// - ASC 718-20-55-10 / 55-123 (Example 1, Case A): 900,000 cliff options at $14.69, 3%
+//   estimated annual forfeitures, 821,406 expected to vest, $4,022,151 a year; with the
+//   estimate revised to 6%, 747,526 options vest and $10,981,157 is recognized (55-96).
+// - ASC 718-20-55-25 to 55-32 (Example 1, Case B): graded vesting at $13.44 / $14.17 / $14.69
+//   per tranche, $6,444,412 / $3,511,133 / $2,011,061 under graded attribution and
+//   $3,988,868 a year under straight-line.
+// - ASC 718-20-55-36 to 55-40 (Example 2): performance condition with a changed outcome,
+//   cumulative cost $447,066 / $813,826 / $2,441,478.
+// - ASC 718-20-55-94 to 55-101 (Example 12, Cases A and C): repricing of vested and unvested
+//   options, $2,593,915 recognized at once; $3.23 incremental plus $9.79 unrecognized.
+// - ASC 718-20-55-116 to 55-117 (Example 14, Case C): improbable-to-probable, $80,000.
+// - ASC 718-20-55-135 to 55-136: cash-settled SARs remeasured to $10, liability $2,738,020.
+// - SAB 110 footnote 77: simplified expected term 6.25 years
+//   (https://www.sec.gov/interps/account/sab110.htm).
+// - ASC 718-10-55-136 (Example 9, Case A): the option activity roll-forward layout.
+//
+// IFRS 2 differences are listed in IFRS2_DIFFERENCES with their source (EY, "US GAAP versus
+// IFRS Accounting Standards: The basics", January 2026). Under framework 'ifrs' the module
+// requires graded attribution and estimated forfeitures and refuses improbable-to-probable
+// modifications; the IFRS 2 text sits behind the IFRS Foundation's registration wall, so no
+// IFRS 2 paragraph is quoted here.
+//
+// Conventions (stated): UTC ISO dates. A tranche's service runs from serviceStart through the
+// day before its vestDate; cost is attributed by whole days, evaluated at the end of each day.
+// Cumulative cost is rounded to cents and each period's expense is the difference of two
+// rounded cumulatives, so periods sum exactly to the total. The published examples state
+// whole-dollar figures, so their replays carry a $1 tolerance. Educational model, not
+// accounting advice.
+// ---------------------------------------------------------------------------
+
+import { z } from 'zod'
+import { addMonthsClamped, parseIso } from './calendar'
+import { entrySpec } from './entryValidation'
+import { roundPrice } from './rounding'
+import { blackScholesCall } from './valuation409a'
+
+const DAY_MS = 86_400_000
+const round2 = (x: number): number => Math.round((x + Number.EPSILON * Math.sign(x)) * 100) / 100
+
+function day(iso: string, field: string): number {
+  return parseIso(iso, field).getTime() / DAY_MS
+}
+function iso(d: number): string {
+  return new Date(d * DAY_MS).toISOString().slice(0, 10)
+}
+/** Calendar years between two dates: whole months / 12 plus the leftover days / 365. */
+function yearsBetween(fromIso: string, toIso: string): number {
+  const a = parseIso(fromIso, 'from')
+  const b = parseIso(toIso, 'to')
+  let months = (b.getUTCFullYear() - a.getUTCFullYear()) * 12 + (b.getUTCMonth() - a.getUTCMonth())
+  if (addMonthsClamped(fromIso, Math.max(0, months)) > toIso) months -= 1
+  if (months < 0) return (b.getTime() - a.getTime()) / DAY_MS / 365
+  const anchor = day(addMonthsClamped(fromIso, months), 'anchor')
+  return months / 12 + (b.getTime() / DAY_MS - anchor) / 365
+}
+
+// ---------------------------------------------------------------------------
+// Inputs
+// ---------------------------------------------------------------------------
+
+export type AwardType = 'option' | 'sar' | 'rsu' | 'rsa'
+export type Framework = 'us-gaap' | 'ifrs'
+
+export type ExpectedTerm =
+  /** A stated expected term in years. */
+  | { years: number }
+  /** SAB Topic 14.D.2 Q6 (SAB 110): ((weighted vesting term + contractual term) / 2). */
+  | { method: 'simplified' }
+  /** ASC 718-10-30-20A(a): midpoint of the requisite service period and the contractual term. */
+  | { method: 'practical-expedient' }
+
+export interface ValuationInputs {
+  /** Fair value of one underlying share at the grant date (for a private company, typically
+   * the 409A or appraisal figure). */
+  sharePrice: number
+  /** Annualized volatility as a decimal. Supply this or peerVolatilities. */
+  volatility?: number
+  /** Peer-set volatilities; the module uses their arithmetic mean. Peer selection and weighting
+   * are the preparer's. */
+  peerVolatilities?: number[]
+  /** Risk-free rate, decimal, used as the continuously compounded r of Black-Scholes. */
+  riskFreeRate?: number
+  dividendYield?: number
+  expectedTerm?: ExpectedTerm
+  /** Original contractual term in years; defaults to grantDate → expirationDate. */
+  contractualTermYears?: number
+  /** Value each tranche with its own expected term (IFRS 2 measures each tranche separately;
+   * US GAAP permits either). */
+  perTranche?: boolean
+}
+
+export interface Tranche {
+  /** The day the tranche's units vest (service runs through the day before). For a
+   * performance tranche, the estimated or actual achievement date. */
+  vestDate: string
+  quantity: number
+  /** Overrides the grant's fair value for this tranche (an appraiser's or lattice figure). */
+  fairValuePerUnit?: number
+  /** Performance condition id; the tranche accrues only while an assessment says probable. */
+  conditionId?: string
+}
+
+export interface PerformanceAssessment {
+  asOf: string
+  /** Omit for a grant-level condition that governs every tranche without its own conditionId. */
+  conditionId?: string
+  probable: boolean
+  /** Probable-outcome quantity (units of the grant, or of the condition's tranches). */
+  quantity?: number
+}
+
+export interface ForfeitureEstimate {
+  asOf: string
+  /** Expected annual forfeiture rate (decimal); applied over each tranche's service years. */
+  annualRate?: number
+  /** Units expected to vest across the whole grant, after the probable performance outcome. */
+  expectedToVest?: number
+  /** Units expected to vest per tranche, in tranche order. */
+  expectedToVestByTranche?: number[]
+}
+
+export interface StockCompGrant {
+  id: string
+  type: AwardType
+  /** SARs only: 'cash' makes the award a remeasured liability. */
+  settlement?: 'stock' | 'cash'
+  grantDate: string
+  /** Service inception; defaults to grantDate. */
+  serviceStart?: string
+  quantity: number
+  /** Options and SARs. */
+  exercisePrice?: number
+  /** Restricted stock: the price the holder paid per share. */
+  purchasePrice?: number
+  /** Options and SARs: contractual expiration date. */
+  expirationDate?: string
+  tranches: Tranche[]
+  /** A stated grant-date fair value per unit; overrides the model. */
+  fairValuePerUnit?: number
+  valuation?: ValuationInputs
+  performance?: PerformanceAssessment[]
+  /** Used only when the forfeiture policy is 'estimate'. */
+  forfeitureEstimates?: ForfeitureEstimate[]
+  /** Cash-settled SARs: fair value per unit at each reporting date. */
+  remeasurements?: { date: string; fairValuePerUnit: number }[]
+}
+
+export interface ModificationValuation {
+  sharePrice: number
+  exercisePrice: number
+  volatility: number
+  riskFreeRate: number
+  dividendYield?: number
+  expectedTermYears: number
+}
+
+export type StockCompEvent =
+  /** Unvested units forfeited because service was not rendered. */
+  | { type: 'forfeit'; grantId: string; date: string; quantity: number }
+  /** Vested units exercised (options, SARs) or settled (RSUs). sharePrice gives the intrinsic
+   * value disclosed and, for cash SARs, the payout. */
+  | { type: 'exercise'; grantId: string; date: string; quantity: number; sharePrice?: number }
+  /** Vested, unexercised units lapse. Default: all of them. */
+  | { type: 'expire'; grantId: string; date: string; quantity?: number }
+  /** Cancellation without a concurrent replacement (ASC 718-20-35-9). Default: all outstanding. */
+  | { type: 'cancel'; grantId: string; date: string; quantity?: number }
+  | {
+      type: 'modify'
+      grantId: string
+      date: string
+      kind: 'reprice' | 'accelerate' | 'extend-term' | 'other'
+      /** 'improbable-to-probable' is ASC 718's Type III modification. */
+      probability?: 'probable-to-probable' | 'improbable-to-probable'
+      fairValueBefore?: number
+      fairValueAfter?: number
+      valuationBefore?: ModificationValuation
+      valuationAfter?: ModificationValuation
+      newExercisePrice?: number
+      newExpirationDate?: string
+      /** 'accelerate': units vesting on the modification date (default: all unvested),
+       * taken from the latest-vesting tranches first. */
+      quantity?: number
+    }
+
+export interface StockCompPolicy {
+  /** ASC 718-10-35-8 election for service-only graded vesting. */
+  attribution: 'graded' | 'straight-line'
+  /** ASU 2016-09 election (ASC 718-10-35-3). */
+  forfeitures: 'as-occur' | 'estimate'
+}
+
+export interface StockCompReportSpec {
+  from: string
+  to: string
+  frequency: 'month' | 'quarter' | 'year'
+  /** First month (1-12) of the fiscal year, for quarter and year periods. Default 1. */
+  fiscalYearStartMonth?: number
+  /** Fair value of one share at `to`, for aggregate intrinsic values. */
+  sharePriceAtEnd?: number
+}
+
+export interface StockCompInput {
+  framework?: Framework
+  policy: StockCompPolicy
+  grants: StockCompGrant[]
+  events?: StockCompEvent[]
+  report: StockCompReportSpec
+}
+
+// Structural schemas: the registry entry contract (value rules stay in the functions).
+const ExpectedTermSchema = z.union([
+  z.object({ years: z.number() }),
+  z.object({ method: z.enum(['simplified', 'practical-expedient']) }),
+])
+const ValuationInputsSchema = z.object({
+  sharePrice: z.number(),
+  volatility: z.number().optional(),
+  peerVolatilities: z.array(z.number()).optional(),
+  riskFreeRate: z.number().optional(),
+  dividendYield: z.number().optional(),
+  expectedTerm: ExpectedTermSchema.optional(),
+  contractualTermYears: z.number().optional(),
+  perTranche: z.boolean().optional(),
+})
+const ModificationValuationSchema = z.object({
+  sharePrice: z.number(),
+  exercisePrice: z.number(),
+  volatility: z.number(),
+  riskFreeRate: z.number(),
+  dividendYield: z.number().optional(),
+  expectedTermYears: z.number(),
+})
+export const StockCompGrantSchema = z.object({
+  id: z.string(),
+  type: z.enum(['option', 'sar', 'rsu', 'rsa']),
+  settlement: z.enum(['stock', 'cash']).optional(),
+  grantDate: z.string(),
+  serviceStart: z.string().optional(),
+  quantity: z.number(),
+  exercisePrice: z.number().optional(),
+  purchasePrice: z.number().optional(),
+  expirationDate: z.string().optional(),
+  tranches: z.array(
+    z.object({
+      vestDate: z.string(),
+      quantity: z.number(),
+      fairValuePerUnit: z.number().optional(),
+      conditionId: z.string().optional(),
+    }),
+  ),
+  fairValuePerUnit: z.number().optional(),
+  valuation: ValuationInputsSchema.optional(),
+  performance: z
+    .array(
+      z.object({
+        asOf: z.string(),
+        conditionId: z.string().optional(),
+        probable: z.boolean(),
+        quantity: z.number().optional(),
+      }),
+    )
+    .optional(),
+  forfeitureEstimates: z
+    .array(
+      z.object({
+        asOf: z.string(),
+        annualRate: z.number().optional(),
+        expectedToVest: z.number().optional(),
+        expectedToVestByTranche: z.array(z.number()).optional(),
+      }),
+    )
+    .optional(),
+  remeasurements: z.array(z.object({ date: z.string(), fairValuePerUnit: z.number() })).optional(),
+})
+const base = { grantId: z.string(), date: z.string() }
+export const StockCompEventSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('forfeit'), ...base, quantity: z.number() }),
+  z.object({ type: z.literal('exercise'), ...base, quantity: z.number(), sharePrice: z.number().optional() }),
+  z.object({ type: z.literal('expire'), ...base, quantity: z.number().optional() }),
+  z.object({ type: z.literal('cancel'), ...base, quantity: z.number().optional() }),
+  z.object({
+    type: z.literal('modify'),
+    ...base,
+    kind: z.enum(['reprice', 'accelerate', 'extend-term', 'other']),
+    probability: z.enum(['probable-to-probable', 'improbable-to-probable']).optional(),
+    fairValueBefore: z.number().optional(),
+    fairValueAfter: z.number().optional(),
+    valuationBefore: ModificationValuationSchema.optional(),
+    valuationAfter: ModificationValuationSchema.optional(),
+    newExercisePrice: z.number().optional(),
+    newExpirationDate: z.string().optional(),
+    quantity: z.number().optional(),
+  }),
+])
+export const StockCompInputSchema = z.object({
+  framework: z.enum(['us-gaap', 'ifrs']).optional(),
+  policy: z.object({
+    attribution: z.enum(['graded', 'straight-line']),
+    forfeitures: z.enum(['as-occur', 'estimate']),
+  }),
+  grants: z.array(StockCompGrantSchema),
+  events: z.array(StockCompEventSchema).optional(),
+  report: z.object({
+    from: z.string(),
+    to: z.string(),
+    frequency: z.enum(['month', 'quarter', 'year']),
+    fiscalYearStartMonth: z.number().optional(),
+    sharePriceAtEnd: z.number().optional(),
+  }),
+})
+
+/** Registered entrypoint arguments (open-modules/registry.json). */
+export const stockCompensationReportEntry = entrySpec('stockCompensationReport', [
+  { name: 'input', schema: StockCompInputSchema },
+])
+
+// ---------------------------------------------------------------------------
+// Schedules and expected term
+// ---------------------------------------------------------------------------
+
+/**
+ * Tranches for a cliff + periodic schedule, matching the cap-table ledger's fields: nothing
+ * vests before the cliff, the cliff date vests floor(quantity × cliff / months), and each
+ * frequency anniversary after it vests up to floor(quantity × elapsed / months); the last date
+ * takes the remainder (the cumulative-floor convention of vesting.ts and capTableSchedules.ts).
+ */
+export function tranchesFromSchedule(input: {
+  quantity: number
+  start: string
+  months: number
+  cliffMonths?: number
+  frequencyMonths?: number
+}): Tranche[] {
+  const { quantity, start, months } = input
+  const cliff = input.cliffMonths ?? 0
+  const freq = input.frequencyMonths ?? 1
+  if (!Number.isInteger(quantity) || quantity <= 0) throw new RangeError('quantity must be a positive integer')
+  if (!Number.isInteger(months) || months <= 0) throw new RangeError('months must be a positive integer')
+  if (!Number.isInteger(freq) || freq <= 0 || months % freq !== 0) throw new RangeError('months must be a multiple of frequencyMonths')
+  if (!Number.isInteger(cliff) || cliff < 0 || cliff > months) throw new RangeError('cliffMonths must be in [0, months]')
+  parseIso(start, 'start')
+  const points: number[] = []
+  if (cliff > 0) points.push(cliff)
+  for (let m = freq; m <= months; m += freq) if (m > cliff) points.push(m)
+  const out: Tranche[] = []
+  let prev = 0
+  for (const [i, m] of points.entries()) {
+    const cum = i === points.length - 1 ? quantity : Math.floor((quantity * m) / months + 1e-9)
+    if (cum > prev) out.push({ vestDate: addMonthsClamped(start, m), quantity: cum - prev })
+    prev = cum
+  }
+  return out
+}
+
+/** SAB Topic 14.D.2 Q6 as amended by SAB 110 (footnote 77): ((Σ vesting years weighted by
+ * tranche quantity) + contractual term) / 2. Four 25% annual tranches and a 10-year term give
+ * (((1 + 2 + 3 + 4) / 4) + 10) / 2 = 6.25 years. */
+export function simplifiedExpectedTerm(tranches: readonly { vestingYears: number; quantity: number }[], contractualTermYears: number): number {
+  const total = tranches.reduce((s, t) => s + t.quantity, 0)
+  if (!(total > 0)) throw new RangeError('tranches must carry a positive quantity')
+  if (!(contractualTermYears > 0)) throw new RangeError('contractualTermYears must be > 0')
+  const vesting = tranches.reduce((s, t) => s + t.vestingYears * t.quantity, 0) / total
+  return (vesting + contractualTermYears) / 2
+}
+
+// ---------------------------------------------------------------------------
+// Internal model
+// ---------------------------------------------------------------------------
+
+interface Segment {
+  from: number
+  fromFrac: number
+  end: number
+}
+/** Attribution fraction at the end of day t, using only rebases known by day k. */
+function fracAt(segs: readonly Segment[], t: number, k: number): number {
+  let seg: Segment | undefined
+  for (const s of segs) if (s.from <= t && s.from <= k) seg = s
+  if (!seg) return 0
+  if (seg.end <= seg.from) return 1
+  return seg.fromFrac + (1 - seg.fromFrac) * Math.min(1, (t - seg.from + 1) / (seg.end - seg.from))
+}
+
+interface Layer {
+  kind: 'original' | 'incremental' | 'replacement'
+  fv: number
+  start: number
+  endedAt?: number
+  /** Units fixed at creation (incremental cost on units already vested). */
+  fixedUnits?: number
+  tranche: Segment[]
+  award: Segment[]
+}
+
+interface Piece {
+  origin: number
+  originQuantity: number
+  granted: number
+  conditionId?: string
+  vestHistory: { from: number; vestDay: number }[]
+  forfeits: { day: number; units: number }[]
+  exercises: { day: number; units: number; payout: number; sharePrice?: number }[]
+  expiries: { day: number; units: number }[]
+  closed?: { day: number; kind: 'cancel' }
+  cancelledVested: { day: number; units: number }[]
+  layers: Layer[]
+}
+
+interface ModRecord {
+  grantId: string
+  date: string
+  kind: string
+  probability: 'probable-to-probable' | 'improbable-to-probable'
+  fairValueBefore: number
+  fairValueAfter: number
+  incrementalPerUnit: number
+  unitsAffected: number
+  incrementalCost: number
+}
+
+interface GrantModel {
+  g: StockCompGrant
+  liability: boolean
+  serviceStart: number
+  grantDay: number
+  awardEnd: number
+  fvByTranche: number[]
+  termByTranche: (number | null)[]
+  volatility: number | null
+  pieces: Piece[]
+  priceHistory: { from: number; price: number }[]
+  expiryHistory: { from: number; day: number }[]
+  mods: ModRecord[]
+  grantedDay: number
+}
+
+const sumUnits = (xs: readonly { day: number; units: number }[], k: number): number =>
+  xs.reduce((s, x) => (x.day <= k ? s + x.units : s), 0)
+
+function latestAt<T extends { from: number }>(h: readonly T[], k: number): T {
+  let out = h[0]
+  for (const x of h) if (x.from <= k) out = x
+  return out
+}
+
+function vestDayAt(p: Piece, k: number): number {
+  return latestAt(p.vestHistory, k).vestDay
+}
+function isVested(p: Piece, k: number): boolean {
+  if (p.closed && p.closed.day <= k) return true
+  // Service is complete at the end of the day before vestDate.
+  return vestDayAt(p, k) - 1 <= k
+}
+function baseUnits(p: Piece, k: number): number {
+  return p.granted - sumUnits(p.forfeits, k)
+}
+
+function performanceFactor(m: GrantModel, p: Piece, k: number): number {
+  const list = (m.g.performance ?? []).filter((a) => a.conditionId === p.conditionId)
+  const conditioned = p.conditionId !== undefined || list.length > 0
+  if (!conditioned) return 1
+  let a: PerformanceAssessment | undefined
+  for (const x of list) if (day(x.asOf, 'performance.asOf') <= k) a = x
+  if (!a || !a.probable) return 0
+  if (a.quantity === undefined) return 1
+  const denom =
+    p.conditionId === undefined
+      ? m.g.quantity
+      : m.g.tranches.filter((t) => t.conditionId === p.conditionId).reduce((s, t) => s + t.quantity, 0)
+  return a.quantity / denom
+}
+
+function estimatedUnits(m: GrantModel, p: Piece, factor: number, k: number): number | null {
+  let e: ForfeitureEstimate | undefined
+  for (const x of m.g.forfeitureEstimates ?? []) if (day(x.asOf, 'forfeitureEstimates.asOf') <= k) e = x
+  if (!e) return null
+  const share = p.granted / p.originQuantity
+  const t = m.g.tranches[p.origin]
+  if (e.expectedToVestByTranche) return e.expectedToVestByTranche[p.origin] * share
+  if (e.expectedToVest !== undefined) return (e.expectedToVest * t.quantity * share) / m.g.quantity
+  const years = yearsBetween(iso(m.serviceStart), t.vestDate)
+  return Math.round(t.quantity * factor * (1 - (e.annualRate ?? 0)) ** years) * share
+}
+
+/** Units carrying cost for a piece, known as of day k. */
+function costUnits(m: GrantModel, p: Piece, k: number, estimate: boolean): number {
+  const factor = performanceFactor(m, p, k)
+  const actual = Math.round(baseUnits(p, k) * factor * 1e6) / 1e6
+  if (isVested(p, k) || !estimate) return actual
+  const est = estimatedUnits(m, p, factor, k)
+  return est === null ? actual : Math.min(est, actual)
+}
+
+function liabilityFv(m: GrantModel, k: number): number {
+  let fv = m.fvByTranche[0]
+  for (const r of m.g.remeasurements ?? []) if (day(r.date, 'remeasurements.date') <= k) fv = r.fairValuePerUnit
+  return fv
+}
+
+/** Cumulative cost of one grant at the end of day t, using facts known by day k. */
+function grantCost(m: GrantModel, t: number, k: number, policy: StockCompPolicy): number {
+  const estimate = policy.forfeitures === 'estimate'
+  const straight = policy.attribution === 'straight-line'
+  let attributed = 0
+  let vestedFloor = 0
+  for (const p of m.pieces) {
+    const q = costUnits(m, p, k, estimate)
+    const vested = isVested(p, k) && (p.closed ? p.closed.day <= t : vestDayAt(p, k) - 1 <= t)
+    if (m.liability) {
+      // Cash-settled SAR: remeasured liability (ASC 718-30-35-4); exercised units cost their payout.
+      const settled = p.exercises.filter((x) => x.day <= k)
+      const out = Math.max(0, q - settled.reduce((s, x) => s + x.units, 0) - sumUnits(p.expiries, k))
+      const paid = settled.reduce((s, x) => s + x.units * x.payout, 0)
+      const l = p.layers[0]
+      const f = fracAt(straight ? l.award : l.tranche, t, k)
+      attributed += paid + out * liabilityFv(m, k) * f
+      if (vested) vestedFloor += paid + out * liabilityFv(m, k)
+      continue
+    }
+    for (const l of p.layers) {
+      if (l.start > k || l.start > t) continue
+      if (l.endedAt !== undefined && l.endedAt <= k && l.endedAt <= t) continue
+      const amount = (l.fixedUnits ?? q) * l.fv
+      const f = fracAt(straight ? l.award : l.tranche, t, k)
+      attributed += amount * f
+      if (vested) vestedFloor += amount * (l.fixedUnits !== undefined ? 1 : fracAt(l.tranche, t, k))
+    }
+  }
+  return straight ? Math.max(attributed, vestedFloor) : attributed
+}
+
+// ---------------------------------------------------------------------------
+// Build: fair values, pieces, events
+// ---------------------------------------------------------------------------
+
+interface GrantValuation {
+  grantId: string
+  type: AwardType
+  classification: 'equity' | 'liability'
+  method: 'stated' | 'black-scholes' | 'share-price' | 'share-price-less-purchase-price'
+  fairValuePerUnit: number[]
+  expectedTermYears: (number | null)[]
+  volatility: number | null
+  riskFreeRate: number | null
+  dividendYield: number | null
+  grantDateFairValue: number
+}
+
+function valueGrant(g: StockCompGrant, framework: Framework): { fv: number[]; term: (number | null)[]; vol: number | null; method: GrantValuation['method'] } {
+  const n = g.tranches.length
+  const stated = g.tranches.map((t) => t.fairValuePerUnit ?? g.fairValuePerUnit)
+  if (stated.every((v) => v !== undefined)) {
+    for (const v of stated) if (!(v! >= 0)) throw new RangeError(`${g.id}: fairValuePerUnit must be >= 0`)
+    return { fv: stated as number[], term: Array(n).fill(null), vol: null, method: 'stated' }
+  }
+  const v = g.valuation
+  if (!v) throw new RangeError(`${g.id}: supply fairValuePerUnit or valuation inputs`)
+  if (!(v.sharePrice >= 0)) throw new RangeError(`${g.id}: valuation.sharePrice must be >= 0`)
+  if (g.type === 'rsu') return { fv: stated.map((s) => s ?? v.sharePrice), term: Array(n).fill(null), vol: null, method: 'share-price' }
+  if (g.type === 'rsa') {
+    const fv = Math.max(0, v.sharePrice - (g.purchasePrice ?? 0))
+    return { fv: stated.map((s) => s ?? fv), term: Array(n).fill(null), vol: null, method: 'share-price-less-purchase-price' }
+  }
+  let vol = v.volatility
+  if (vol === undefined) {
+    if (!v.peerVolatilities?.length) throw new RangeError(`${g.id}: supply valuation.volatility or peerVolatilities`)
+    vol = v.peerVolatilities.reduce((s, x) => s + x, 0) / v.peerVolatilities.length
+  }
+  if (v.riskFreeRate === undefined) throw new RangeError(`${g.id}: valuation.riskFreeRate is required for an option model`)
+  const contractual =
+    v.contractualTermYears ?? (g.expirationDate ? yearsBetween(g.grantDate, g.expirationDate) : undefined)
+  const start = g.serviceStart ?? g.grantDate
+  const vestYears = g.tranches.map((t) => yearsBetween(start, t.vestDate))
+  const et = v.expectedTerm
+  if (!et) throw new RangeError(`${g.id}: valuation.expectedTerm is required for an option model`)
+  if ('method' in et && et.method === 'practical-expedient' && framework === 'ifrs')
+    throw new RangeError(`${g.id}: the ASC 718-10-30-20A practical expedient is a US GAAP election`)
+  const perTranche = v.perTranche || framework === 'ifrs'
+  const termFor = (i: number | null): number => {
+    if ('years' in et) return et.years
+    if (contractual === undefined) throw new RangeError(`${g.id}: expectedTerm method needs expirationDate or contractualTermYears`)
+    if (i !== null) return (vestYears[i] + contractual) / 2
+    if (et.method === 'simplified')
+      return simplifiedExpectedTerm(g.tranches.map((t, j) => ({ vestingYears: vestYears[j], quantity: t.quantity })), contractual)
+    return (Math.max(...vestYears) + contractual) / 2
+  }
+  const terms = g.tranches.map((_, i) => termFor(perTranche ? i : null))
+  const strike = g.exercisePrice ?? 0
+  const fv = terms.map((T, i) =>
+    stated[i] ?? roundPrice(blackScholesCall(v.sharePrice, strike, { volatility: vol!, termYears: T, riskFreeRate: v.riskFreeRate!, dividendYield: v.dividendYield ?? 0 })),
+  )
+  return { fv, term: terms, vol, method: 'black-scholes' }
+}
+
+function trancheSegments(start: number, end: number): Segment[] {
+  return [{ from: start, fromFrac: 0, end }]
+}
+
+function buildGrant(g: StockCompGrant, framework: Framework): { model: GrantModel; valuation: GrantValuation } {
+  const label = `grant ${g.id}`
+  if (!Number.isInteger(g.quantity) || g.quantity <= 0) throw new RangeError(`${label}: quantity must be a positive integer`)
+  const grantDay = day(g.grantDate, `${label}.grantDate`)
+  const serviceStart = day(g.serviceStart ?? g.grantDate, `${label}.serviceStart`)
+  if (g.tranches.length === 0) throw new RangeError(`${label}: at least one tranche`)
+  if (g.tranches.reduce((s, t) => s + t.quantity, 0) !== g.quantity) throw new RangeError(`${label}: tranche quantities must sum to quantity`)
+  for (const t of g.tranches) {
+    if (!Number.isInteger(t.quantity) || t.quantity <= 0) throw new RangeError(`${label}: tranche quantity must be a positive integer`)
+    if (day(t.vestDate, `${label}.vestDate`) <= serviceStart) throw new RangeError(`${label}: vestDate must be after serviceStart`)
+  }
+  if ((g.type === 'option' || g.type === 'sar') && !(g.exercisePrice !== undefined && g.exercisePrice >= 0))
+    throw new RangeError(`${label}: exercisePrice is required for options and SARs`)
+  if (g.settlement === 'cash' && g.type !== 'sar') throw new RangeError(`${label}: only SARs take settlement 'cash'`)
+  const liability = g.type === 'sar' && g.settlement === 'cash'
+  const val = valueGrant(g, framework)
+  const vestDays = g.tranches.map((t) => day(t.vestDate, 'vestDate'))
+  const awardEnd = Math.max(...vestDays)
+  const pieces: Piece[] = g.tranches.map((t, i) => ({
+    origin: i,
+    originQuantity: t.quantity,
+    granted: t.quantity,
+    conditionId: t.conditionId,
+    vestHistory: [{ from: -Infinity, vestDay: vestDays[i] }],
+    forfeits: [],
+    exercises: [],
+    expiries: [],
+    cancelledVested: [],
+    layers: [
+      {
+        kind: 'original',
+        fv: val.fv[i],
+        start: serviceStart,
+        tranche: trancheSegments(serviceStart, vestDays[i]),
+        award: trancheSegments(serviceStart, awardEnd),
+      },
+    ],
+  }))
+  const model: GrantModel = {
+    g,
+    liability,
+    serviceStart,
+    grantDay,
+    awardEnd,
+    fvByTranche: val.fv,
+    termByTranche: val.term,
+    volatility: val.vol,
+    pieces,
+    priceHistory: [{ from: -Infinity, price: g.exercisePrice ?? 0 }],
+    expiryHistory: [{ from: -Infinity, day: g.expirationDate ? day(g.expirationDate, `${label}.expirationDate`) : Infinity }],
+    mods: [],
+    grantedDay: grantDay,
+  }
+  const grantDateFairValue = round2(g.tranches.reduce((s, t, i) => s + t.quantity * val.fv[i], 0))
+  return {
+    model,
+    valuation: {
+      grantId: g.id,
+      type: g.type,
+      classification: liability ? 'liability' : 'equity',
+      method: val.method,
+      fairValuePerUnit: val.fv,
+      expectedTermYears: val.term.map((x) => (x === null ? null : Math.round(x * 10_000) / 10_000)),
+      volatility: val.vol,
+      riskFreeRate: val.method === 'black-scholes' ? (g.valuation?.riskFreeRate ?? null) : null,
+      dividendYield: val.method === 'black-scholes' ? (g.valuation?.dividendYield ?? 0) : null,
+      grantDateFairValue,
+    },
+  }
+}
+
+/** Split `units` off piece p into a new piece sharing its history (proportional forfeits). */
+function splitPiece(m: GrantModel, p: Piece, units: number): Piece {
+  if (units >= baseUnits(p, Infinity)) return p
+  const ratio = units / p.granted
+  const np: Piece = {
+    ...p,
+    granted: units,
+    forfeits: [],
+    exercises: [],
+    expiries: [],
+    cancelledVested: [],
+    vestHistory: [...p.vestHistory],
+    layers: p.layers.map((l) => ({ ...l, tranche: [...l.tranche], award: [...l.award], fixedUnits: l.fixedUnits === undefined ? undefined : l.fixedUnits * ratio })),
+  }
+  // The split-off units carry no forfeit history: they are taken from units still in service.
+  p.granted -= units
+  for (const l of p.layers) if (l.fixedUnits !== undefined) l.fixedUnits -= l.fixedUnits * ratio
+  m.pieces.push(np)
+  return np
+}
+
+function rebaseTranche(l: Layer, at: number, newEnd: number): void {
+  const f = fracAt(l.tranche, at - 1, at - 1)
+  l.tranche.push({ from: at, fromFrac: f, end: newEnd })
+}
+
+function outstandingVested(p: Piece, k: number): number {
+  if (!isVested(p, k) || (p.closed && p.closed.day <= k)) return 0
+  return (
+    baseUnits(p, k) -
+    sumUnits(p.exercises, k) -
+    sumUnits(p.expiries, k) -
+    sumUnits(p.cancelledVested, k)
+  )
+}
+function outstandingUnvested(p: Piece, k: number): number {
+  if (isVested(p, k)) return 0
+  return baseUnits(p, k)
+}
+
+/** Largest-remainder integer split of `total` across weights. */
+function splitInteger(total: number, weights: readonly number[]): number[] {
+  const sum = weights.reduce((s, w) => s + w, 0)
+  if (sum <= 0) return weights.map(() => 0)
+  const raw = weights.map((w) => (total * w) / sum)
+  const out = raw.map((x) => Math.floor(x + 1e-9))
+  let rest = total - out.reduce((s, x) => s + x, 0)
+  const order = raw.map((x, i) => [x - out[i], i] as const).sort((a, b) => b[0] - a[0] || a[1] - b[1])
+  for (const [, i] of order) {
+    if (rest <= 0) break
+    out[i] += 1
+    rest -= 1
+  }
+  return out
+}
+
+function fairValuesForMod(m: GrantModel, e: Extract<StockCompEvent, { type: 'modify' }>): { before: number; after: number } {
+  const bs = (v: ModificationValuation) =>
+    roundPrice(blackScholesCall(v.sharePrice, v.exercisePrice, { volatility: v.volatility, termYears: v.expectedTermYears, riskFreeRate: v.riskFreeRate, dividendYield: v.dividendYield ?? 0 }))
+  const before = e.fairValueBefore ?? (e.valuationBefore ? bs(e.valuationBefore) : undefined)
+  const after = e.fairValueAfter ?? (e.valuationAfter ? bs(e.valuationAfter) : undefined)
+  if (before === undefined || after === undefined) {
+    if (e.kind === 'accelerate' && before === undefined && after === undefined) return { before: 0, after: 0 }
+    throw new RangeError(`grant ${m.g.id}: modification on ${e.date} needs fair values (or valuation inputs) before and after`)
+  }
+  if (!(before >= 0) || !(after >= 0)) throw new RangeError(`grant ${m.g.id}: modification fair values must be >= 0`)
+  return { before, after }
+}
+
+function applyEvent(m: GrantModel, e: StockCompEvent, framework: Framework): void {
+  const d = day(e.date, `event ${e.type} ${e.grantId}.date`)
+  const label = `event ${e.type} on ${e.date} for grant ${m.g.id}`
+  if (d < m.grantDay) throw new RangeError(`${label}: dated before the grant`)
+  const live = () => m.pieces.filter((p) => !(p.closed && p.closed.day <= d))
+  if (e.type === 'forfeit') {
+    const unvested = live().filter((p) => outstandingUnvested(p, d) > 0)
+    const available = unvested.reduce((s, p) => s + outstandingUnvested(p, d), 0)
+    if (!Number.isInteger(e.quantity) || e.quantity <= 0 || e.quantity > available)
+      throw new RangeError(`${label}: forfeit quantity must be a positive integer up to the ${available} unvested units`)
+    const parts = splitInteger(e.quantity, unvested.map((p) => outstandingUnvested(p, d)))
+    unvested.forEach((p, i) => parts[i] > 0 && p.forfeits.push({ day: d, units: parts[i] }))
+    return
+  }
+  if (e.type === 'exercise') {
+    const vested = live()
+      .filter((p) => outstandingVested(p, d) > 0)
+      .sort((a, b) => vestDayAt(a, d) - vestDayAt(b, d) || a.origin - b.origin)
+    const available = vested.reduce((s, p) => s + outstandingVested(p, d), 0)
+    if (!Number.isInteger(e.quantity) || e.quantity <= 0 || e.quantity > available)
+      throw new RangeError(`${label}: exercise quantity must be a positive integer up to the ${available} vested outstanding units`)
+    if (m.liability && e.sharePrice === undefined) throw new RangeError(`${label}: a cash-settled SAR exercise needs sharePrice`)
+    if (d > latestAt(m.expiryHistory, d).day) throw new RangeError(`${label}: exercised after expiration`)
+    const strike = m.g.type === 'rsu' || m.g.type === 'rsa' ? 0 : latestAt(m.priceHistory, d).price
+    const payout = e.sharePrice === undefined ? 0 : Math.max(0, e.sharePrice - strike)
+    let left = e.quantity
+    for (const p of vested) {
+      const take = Math.min(left, outstandingVested(p, d))
+      if (take > 0) p.exercises.push({ day: d, units: take, payout, sharePrice: e.sharePrice })
+      left -= take
+      if (left === 0) break
+    }
+    return
+  }
+  if (e.type === 'expire') {
+    const vested = live().filter((p) => outstandingVested(p, d) > 0)
+    const available = vested.reduce((s, p) => s + outstandingVested(p, d), 0)
+    const qty = e.quantity ?? available
+    if (!Number.isInteger(qty) || qty < 0 || qty > available)
+      throw new RangeError(`${label}: expire quantity must be an integer up to the ${available} vested outstanding units`)
+    const parts = splitInteger(qty, vested.map((p) => outstandingVested(p, d)))
+    vested.forEach((p, i) => parts[i] > 0 && p.expiries.push({ day: d, units: parts[i] }))
+    return
+  }
+  if ((e.type === 'cancel' || e.type === 'modify') && m.liability)
+    throw new RangeError(`${label}: cash-settled SARs are remeasured each period; record a remeasurement instead of a ${e.type}`)
+  if (e.type === 'cancel') {
+    const pieces = live()
+    const unvestedTotal = pieces.reduce((s, p) => s + outstandingUnvested(p, d), 0)
+    const vestedTotal = pieces.reduce((s, p) => s + outstandingVested(p, d), 0)
+    const qty = e.quantity ?? unvestedTotal + vestedTotal
+    if (!Number.isInteger(qty) || qty <= 0 || qty > unvestedTotal + vestedTotal)
+      throw new RangeError(`${label}: cancel quantity must be a positive integer up to the ${unvestedTotal + vestedTotal} outstanding units`)
+    // Unvested units first: their unrecognized cost is recognized now (ASC 718-20-35-9).
+    let left = qty
+    const unvested = pieces.filter((p) => outstandingUnvested(p, d) > 0).sort((a, b) => vestDayAt(b, d) - vestDayAt(a, d))
+    for (const p of unvested) {
+      if (left === 0) break
+      const take = Math.min(left, outstandingUnvested(p, d))
+      const target = splitPiece(m, p, take)
+      target.closed = { day: d, kind: 'cancel' }
+      for (const l of target.layers) rebaseTranche(l, d, d)
+      left -= take
+    }
+    const vested = pieces.filter((p) => outstandingVested(p, d) > 0)
+    const parts = splitInteger(left, vested.map((p) => outstandingVested(p, d)))
+    vested.forEach((p, i) => parts[i] > 0 && p.cancelledVested.push({ day: d, units: parts[i] }))
+    return
+  }
+  // modify
+  const probability = e.probability ?? 'probable-to-probable'
+  if (probability === 'improbable-to-probable' && framework === 'ifrs')
+    throw new RangeError(`${label}: IFRS 2 measures an improbable-to-probable modification differently (grant-date value plus incremental value, by ultimate outcome); not modeled`)
+  const { before, after } = fairValuesForMod(m, e)
+  const type3 = probability === 'improbable-to-probable'
+  const incremental = type3 ? after : Math.max(0, after - before)
+  if (e.newExercisePrice !== undefined) {
+    if (!(e.newExercisePrice >= 0)) throw new RangeError(`${label}: newExercisePrice must be >= 0`)
+    m.priceHistory.push({ from: d, price: e.newExercisePrice })
+  }
+  if (e.newExpirationDate !== undefined) m.expiryHistory.push({ from: d, day: day(e.newExpirationDate, `${label}.newExpirationDate`) })
+  if (e.kind === 'accelerate') {
+    const unvested = live().filter((p) => outstandingUnvested(p, d) > 0).sort((a, b) => vestDayAt(b, d) - vestDayAt(a, d))
+    const total = unvested.reduce((s, p) => s + outstandingUnvested(p, d), 0)
+    const qty = e.quantity ?? total
+    if (!Number.isInteger(qty) || qty < 0 || qty > total) throw new RangeError(`${label}: accelerate quantity must be an integer up to the ${total} unvested units`)
+    let left = qty
+    for (const p of unvested) {
+      if (left === 0) break
+      const take = Math.min(left, outstandingUnvested(p, d))
+      const target = splitPiece(m, p, take)
+      target.vestHistory.push({ from: d, vestDay: d })
+      for (const l of target.layers) rebaseTranche(l, d, d)
+      left -= take
+    }
+  }
+  let affected = 0
+  for (const p of live()) {
+    const vestedUnits = outstandingVested(p, d)
+    const unvestedUnits = outstandingUnvested(p, d)
+    if (vestedUnits + unvestedUnits === 0) continue
+    affected += vestedUnits + unvestedUnits
+    if (type3) for (const l of p.layers) if (l.endedAt === undefined) l.endedAt = d
+    if (incremental === 0) continue
+    const vd = vestDayAt(p, d)
+    const vestedNow = isVested(p, d)
+    p.layers.push({
+      kind: type3 ? 'replacement' : 'incremental',
+      fv: incremental,
+      start: d,
+      fixedUnits: vestedNow ? vestedUnits : undefined,
+      tranche: [{ from: d, fromFrac: 0, end: vestedNow ? d : vd }],
+      award: [{ from: d, fromFrac: 0, end: vestedNow ? d : Math.max(m.awardEnd, d) }],
+    })
+  }
+  m.mods.push({
+    grantId: m.g.id,
+    date: e.date,
+    kind: e.kind,
+    probability,
+    fairValueBefore: before,
+    fairValueAfter: after,
+    incrementalPerUnit: roundPrice(incremental),
+    unitsAffected: affected,
+    incrementalCost: round2(incremental * affected),
+  })
+}
+
+// ---------------------------------------------------------------------------
+// Periods
+// ---------------------------------------------------------------------------
+
+export interface ExpensePeriod {
+  label: string
+  start: string
+  end: string
+  expense: number
+  cumulative: number
+}
+
+function periodBounds(spec: StockCompReportSpec): { label: string; start: number; end: number }[] {
+  const from = day(spec.from, 'report.from')
+  const to = day(spec.to, 'report.to')
+  if (to < from) throw new RangeError('report.to must be on or after report.from')
+  const fy = spec.fiscalYearStartMonth ?? 1
+  if (!Number.isInteger(fy) || fy < 1 || fy > 12) throw new RangeError('report.fiscalYearStartMonth must be 1-12')
+  const step = spec.frequency === 'month' ? 1 : spec.frequency === 'quarter' ? 3 : 12
+  const f = parseIso(spec.from, 'report.from')
+  // First period boundary at or before `from`, aligned to the fiscal calendar.
+  let y = f.getUTCFullYear()
+  let mo = f.getUTCMonth() + 1
+  const offset = (((mo - fy) % step) + step) % step
+  mo -= offset
+  while (mo < 1) {
+    mo += 12
+    y -= 1
+  }
+  const out: { label: string; start: number; end: number }[] = []
+  let cursor = `${y}-${String(mo).padStart(2, '0')}-01`
+  for (let guard = 0; guard < 2000; guard++) {
+    const next = addMonthsClamped(cursor, step)
+    const s = Math.max(day(cursor, 'period'), from)
+    const e = Math.min(day(next, 'period') - 1, to)
+    if (s > to) break
+    const cy = Number(cursor.slice(0, 4))
+    const cm = Number(cursor.slice(5, 7))
+    const fyEndYear = fy === 1 ? cy : cm >= fy ? cy + 1 : cy
+    const fyLabel = fy === 1 ? `${cy}` : `FY${fyEndYear}`
+    const q = Math.floor((((cm - fy + 12) % 12) / 3)) + 1
+    const label = step === 1 ? cursor.slice(0, 7) : step === 3 ? `${fyLabel}-Q${q}` : fyLabel
+    out.push({ label, start: s, end: e })
+    cursor = next
+  }
+  if (out.length > 1200) throw new RangeError('report spans more than 1,200 periods')
+  return out
+}
+
+// ---------------------------------------------------------------------------
+// Report
+// ---------------------------------------------------------------------------
+
+export interface OptionRollForwardRow {
+  units: number
+  weightedAverageExercisePrice: number | null
+}
+export interface OptionRollForward {
+  awardType: 'option' | 'sar'
+  outstandingBeginning: OptionRollForwardRow
+  granted: OptionRollForwardRow
+  exercised: OptionRollForwardRow
+  forfeited: OptionRollForwardRow
+  cancelled: OptionRollForwardRow
+  expired: OptionRollForwardRow
+  outstandingEnding: OptionRollForwardRow & { weightedAverageRemainingTermYears: number | null; aggregateIntrinsicValue: number | null }
+  exercisableEnding: OptionRollForwardRow & { weightedAverageRemainingTermYears: number | null; aggregateIntrinsicValue: number | null }
+  /** Units repriced in the period: the beginning row uses the old price, the ending row the new. */
+  repricedUnits: number
+}
+export interface NonvestedRow {
+  units: number
+  weightedAverageGrantDateFairValue: number | null
+}
+export interface NonvestedRollForward {
+  awardTypes: AwardType[]
+  nonvestedBeginning: NonvestedRow
+  granted: NonvestedRow
+  vested: NonvestedRow
+  forfeited: NonvestedRow
+  nonvestedEnding: NonvestedRow
+}
+
+export interface StockCompReport {
+  framework: Framework
+  policy: StockCompPolicy
+  valuations: GrantValuation[]
+  periods: ExpensePeriod[]
+  grantPeriods: { grantId: string; label: string; expense: number }[]
+  totalExpense: number
+  modifications: ModRecord[]
+  optionRollForwards: OptionRollForward[]
+  nonvestedRollForward: NonvestedRollForward | null
+  disclosures: {
+    paragraph: string
+    item: string
+    value: number | string | null
+  }[]
+  unrecognizedCost: number
+  weightedAverageRecognitionYears: number | null
+  ifrsDifferences: typeof IFRS2_DIFFERENCES
+  needsReview: true
+  notes: string[]
+}
+
+export const IFRS2_DIFFERENCES = [
+  {
+    topic: 'Forfeitures',
+    usGaap: 'Policy election: account for service forfeitures as they occur or estimate them (ASC 718-10-35-3).',
+    ifrs: 'No election: accruals use the estimated number of instruments expected to vest, revised as information changes.',
+  },
+  {
+    topic: 'Graded vesting',
+    usGaap: 'Policy election for service-only awards: straight-line per tranche or over the whole award (ASC 718-10-35-8).',
+    ifrs: 'Accelerated method required; each tranche is measured separately.',
+  },
+  {
+    topic: 'Improbable-to-probable modifications',
+    usGaap: 'Cost is the modified award’s modification-date fair value; the original grant-date fair value is not recognized.',
+    ifrs: 'Cost is the grant-date fair value plus any incremental fair value, applied by the ultimate outcome rather than modification-date probability.',
+  },
+  {
+    topic: 'Performance period beyond service',
+    usGaap: 'A performance target achievable after the requisite service period is a performance condition.',
+    ifrs: 'Such a target is a non-vesting condition reflected in grant-date fair value.',
+  },
+  {
+    topic: 'Deferred taxes',
+    usGaap: 'Deferred tax assets follow cumulative book expense; excess benefits and deficiencies go to income tax expense.',
+    ifrs: 'Deferred tax follows the estimated tax deduction at each reporting date; any excess over cumulative cost is credited to equity.',
+  },
+] as const
+export const IFRS2_SOURCE =
+  'EY, "US GAAP versus IFRS Accounting Standards: The basics" (January 2026), Share-based payments, pp. 49-51 — ' +
+  'https://www.ey.com/content/dam/ey-unified-site/ey-com/en-us/technical/accountinglink/documents/ey-ifrs29540-261us-01-21-2026.pdf'
+
+function weightedAverage(rows: readonly { units: number; value: number }[]): number | null {
+  const n = rows.reduce((s, r) => s + r.units, 0)
+  if (n === 0) return null
+  return roundPrice(rows.reduce((s, r) => s + r.units * r.value, 0) / n)
+}
+
+function row(rows: readonly { units: number; value: number }[]): OptionRollForwardRow {
+  return { units: rows.reduce((s, r) => s + r.units, 0), weightedAverageExercisePrice: weightedAverage(rows) }
+}
+
+function outstandingAll(p: Piece, k: number): number {
+  if (k === -Infinity) return 0
+  return outstandingUnvested(p, k) + outstandingVested(p, k)
+}
+
+function optionRollForward(models: GrantModel[], type: 'option' | 'sar', from: number, to: number, sharePriceAtEnd: number | undefined): OptionRollForward | null {
+  const ms = models.filter((m) => m.g.type === type)
+  if (ms.length === 0) return null
+  const before = from - 1
+  const price = (m: GrantModel, k: number) => latestAt(m.priceHistory, k).price
+  const beg: { units: number; value: number }[] = []
+  const granted: typeof beg = []
+  const exercised: typeof beg = []
+  const forfeited: typeof beg = []
+  const cancelled: typeof beg = []
+  const expired: typeof beg = []
+  const end: { units: number; value: number; years: number }[] = []
+  const exercisable: typeof end = []
+  let repriced = 0
+  for (const m of ms) {
+    const inRange = (d: number) => d >= from && d <= to
+    if (m.grantDay <= before) {
+      const units = m.pieces.reduce((s, p) => s + outstandingAll(p, before), 0)
+      if (units > 0) beg.push({ units, value: price(m, before) })
+    }
+    if (inRange(m.grantDay)) granted.push({ units: m.g.quantity, value: m.g.exercisePrice ?? 0 })
+    for (const p of m.pieces) {
+      for (const x of p.exercises) if (inRange(x.day)) exercised.push({ units: x.units, value: price(m, x.day) })
+      for (const x of p.forfeits) if (inRange(x.day)) forfeited.push({ units: x.units, value: price(m, x.day) })
+      for (const x of p.expiries) if (inRange(x.day)) expired.push({ units: x.units, value: price(m, x.day) })
+      for (const x of p.cancelledVested) if (inRange(x.day)) cancelled.push({ units: x.units, value: price(m, x.day) })
+      if (p.closed && inRange(p.closed.day)) cancelled.push({ units: baseUnits(p, p.closed.day), value: price(m, p.closed.day) })
+    }
+    if (m.grantDay <= to) {
+      const remaining = Math.max(0, (latestAt(m.expiryHistory, to).day - to) / 365.25)
+      const units = m.pieces.reduce((s, p) => s + outstandingAll(p, to), 0)
+      const ex = m.pieces.reduce((s, p) => s + outstandingVested(p, to), 0)
+      if (units > 0) end.push({ units, value: price(m, to), years: remaining })
+      if (ex > 0) exercisable.push({ units: ex, value: price(m, to), years: remaining })
+      if (m.priceHistory.some((h) => h.from >= from && h.from <= to)) repriced += units
+    }
+  }
+  const intrinsic = (rows: typeof end) =>
+    sharePriceAtEnd === undefined ? null : round2(rows.reduce((s, r) => s + r.units * Math.max(0, sharePriceAtEnd - r.value), 0))
+  const wart = (rows: typeof end) => {
+    const n = rows.reduce((s, r) => s + r.units, 0)
+    return n === 0 ? null : Math.round((rows.reduce((s, r) => s + r.units * r.years, 0) / n) * 100) / 100
+  }
+  return {
+    awardType: type,
+    outstandingBeginning: row(beg),
+    granted: row(granted),
+    exercised: row(exercised),
+    forfeited: row(forfeited),
+    cancelled: row(cancelled),
+    expired: row(expired),
+    outstandingEnding: { ...row(end), weightedAverageRemainingTermYears: wart(end), aggregateIntrinsicValue: intrinsic(end) },
+    exercisableEnding: { ...row(exercisable), weightedAverageRemainingTermYears: wart(exercisable), aggregateIntrinsicValue: intrinsic(exercisable) },
+    repricedUnits: repriced,
+  }
+}
+
+function nonvestedRollForward(models: GrantModel[], from: number, to: number): NonvestedRollForward | null {
+  const ms = models.filter((m) => m.g.type === 'rsu' || m.g.type === 'rsa')
+  if (ms.length === 0) return null
+  const before = from - 1
+  const nb = (rows: { units: number; value: number }[]): NonvestedRow => ({
+    units: rows.reduce((s, r) => s + r.units, 0),
+    weightedAverageGrantDateFairValue: weightedAverage(rows),
+  })
+  const beg: { units: number; value: number }[] = []
+  const granted: typeof beg = []
+  const vested: typeof beg = []
+  const forfeited: typeof beg = []
+  const end: typeof beg = []
+  for (const m of ms) {
+    const inRange = (d: number) => d >= from && d <= to
+    if (inRange(m.grantDay)) m.g.tranches.forEach((t, i) => granted.push({ units: t.quantity, value: m.fvByTranche[i] }))
+    for (const p of m.pieces) {
+      const fv = m.fvByTranche[p.origin]
+      if (m.grantDay <= before) beg.push({ units: outstandingUnvested(p, before), value: fv })
+      end.push({ units: m.grantDay <= to ? outstandingUnvested(p, to) : 0, value: fv })
+      for (const x of p.forfeits) if (inRange(x.day)) forfeited.push({ units: x.units, value: fv })
+      if (p.closed && inRange(p.closed.day)) forfeited.push({ units: baseUnits(p, p.closed.day), value: fv })
+      const vd = vestDayAt(p, to) - 1
+      if (!(p.closed && p.closed.day <= to) && inRange(vd)) vested.push({ units: baseUnits(p, vd), value: fv })
+    }
+  }
+  return {
+    awardTypes: [...new Set(ms.map((m) => m.g.type))],
+    nonvestedBeginning: nb(beg),
+    granted: nb(granted),
+    vested: nb(vested),
+    forfeited: nb(forfeited),
+    nonvestedEnding: nb(end),
+  }
+}
+
+/**
+ * ASC 718 stock-based compensation report from grant records and dated events: grant-date
+ * fair values, period expense (monthly, quarterly or annual, on a fiscal calendar), the
+ * option and SAR roll-forwards, the nonvested-shares table, modifications with their
+ * incremental cost, unrecognized cost with its weighted-average recognition period, and the
+ * ASC 718-10-50-2 disclosure items. See the module header for the paragraph behind each rule
+ * and the published examples the tests replay. needsReview, always.
+ */
+export function stockCompensationReport(input: StockCompInput): StockCompReport {
+  stockCompensationReportEntry.validate(input)
+  const framework = input.framework ?? 'us-gaap'
+  const policy = input.policy
+  if (framework === 'ifrs' && policy.attribution !== 'graded')
+    throw new RangeError('IFRS 2 requires graded (accelerated) attribution with each tranche measured separately')
+  if (framework === 'ifrs' && policy.forfeitures !== 'estimate')
+    throw new RangeError('IFRS 2 has no as-they-occur election: use forfeitures "estimate"')
+  if (input.grants.length === 0) throw new RangeError('at least one grant')
+  if (input.grants.length > 5000) throw new RangeError('at most 5,000 grants')
+  const ids = new Set<string>()
+  const built = input.grants.map((g) => {
+    if (ids.has(g.id)) throw new RangeError(`duplicate grant id ${g.id}`)
+    ids.add(g.id)
+    return buildGrant(g, framework)
+  })
+  const byId = new Map(built.map((b) => [b.model.g.id, b.model]))
+  const events = [...(input.events ?? [])]
+    .map((e, i) => ({ e, i, d: day(e.date, `event ${e.type}.date`) }))
+    .sort((a, b) => a.d - b.d || a.i - b.i)
+  for (const { e } of events) {
+    const m = byId.get(e.grantId)
+    if (!m) throw new RangeError(`event ${e.type} on ${e.date} names unknown grant ${e.grantId}`)
+    applyEvent(m, e, framework)
+  }
+  const models = built.map((b) => b.model)
+  const bounds = periodBounds(input.report)
+  const from = bounds[0].start
+  const to = bounds[bounds.length - 1].end
+  const cum = (m: GrantModel, t: number) => round2(grantCost(m, t, t, policy))
+
+  const grantPeriods: StockCompReport['grantPeriods'] = []
+  const periodTotals = bounds.map(() => 0)
+  let total = 0
+  for (const m of models) {
+    let prev = cum(m, from - 1)
+    bounds.forEach((b, i) => {
+      const c = cum(m, b.end)
+      const expense = round2(c - prev)
+      prev = c
+      periodTotals[i] = round2(periodTotals[i] + expense)
+      if (expense !== 0) grantPeriods.push({ grantId: m.g.id, label: b.label, expense })
+    })
+  }
+  let running = 0
+  const periods: ExpensePeriod[] = bounds.map((b, i) => {
+    running = round2(running + periodTotals[i])
+    total = running
+    return { label: b.label, start: iso(b.start), end: iso(b.end), expense: periodTotals[i], cumulative: running }
+  })
+
+  // Unrecognized cost at `to` and its weighted-average recognition period (endpoint convention).
+  let unrecognized = 0
+  let weighted = 0
+  for (const m of models) {
+    const far = Math.max(m.awardEnd, ...m.pieces.flatMap((p) => p.layers.flatMap((l) => [...l.tranche, ...l.award].map((s) => s.end)))) + 1
+    if (m.liability) continue
+    if (policy.attribution === 'straight-line') {
+      const u = grantCost(m, far, to, policy) - grantCost(m, to, to, policy)
+      if (u > 0.005) {
+        const endDay = Math.max(...m.pieces.map((p) => vestDayAt(p, to)))
+        unrecognized += u
+        weighted += u * Math.max(0, endDay - 1 - to) / 365.25
+      }
+    } else {
+      for (const p of m.pieces) {
+        const only: GrantModel = { ...m, pieces: [p] }
+        const u = grantCost(only, far, to, policy) - grantCost(only, to, to, policy)
+        if (u > 0.005) {
+          unrecognized += u
+          weighted += (u * Math.max(0, vestDayAt(p, to) - 1 - to)) / 365.25
+        }
+      }
+    }
+  }
+  unrecognized = round2(unrecognized)
+  const waYears = unrecognized > 0 ? Math.round((weighted / unrecognized) * 100) / 100 : null
+
+  const optionRfs = (['option', 'sar'] as const)
+    .map((t) => optionRollForward(models, t, from, to, input.report.sharePriceAtEnd))
+    .filter((x): x is OptionRollForward => x !== null)
+  const nonvested = nonvestedRollForward(models, from, to)
+
+  // Disclosure items (ASC 718-10-50-2).
+  const inRange = (d: number) => d >= from && d <= to
+  const grantedOptions = models.filter((m) => (m.g.type === 'option' || m.g.type === 'sar') && inRange(m.grantDay))
+  const grantedRows = grantedOptions.flatMap((m) => m.g.tranches.map((t, i) => ({ units: t.quantity, value: m.fvByTranche[i] })))
+  let intrinsicExercised = 0
+  let intrinsicKnown = true
+  let fairValueVested = 0
+  for (const m of models) {
+    for (const p of m.pieces) {
+      const vd = vestDayAt(p, to) - 1
+      if (!(p.closed && p.closed.day <= to) && inRange(vd)) fairValueVested += baseUnits(p, vd) * m.fvByTranche[p.origin]
+      for (const x of p.exercises) {
+        if (!inRange(x.day)) continue
+        if (x.sharePrice === undefined) intrinsicKnown = false
+        else {
+          const strike = m.g.type === 'rsu' || m.g.type === 'rsa' ? 0 : latestAt(m.priceHistory, x.day).price
+          intrinsicExercised += x.units * Math.max(0, x.sharePrice - strike)
+        }
+      }
+    }
+  }
+  const optionValuations = built.filter((b) => b.valuation.method === 'black-scholes' && inRange(b.model.grantDay)).map((b) => b.valuation)
+  const range = (xs: number[]) =>
+    xs.length === 0 ? null : Math.min(...xs) === Math.max(...xs) ? `${Math.min(...xs)}` : `${Math.min(...xs)}-${Math.max(...xs)}`
+  const mods = models.flatMap((m) => m.mods).filter((x) => inRange(day(x.date, 'date')))
+  const disclosures: StockCompReport['disclosures'] = [
+    { paragraph: '718-10-50-2(h)(1)(i)', item: 'Total compensation cost recognized', value: total },
+    { paragraph: '718-10-50-2(d)(1)', item: 'Weighted-average grant-date fair value of options and SARs granted', value: weightedAverage(grantedRows) },
+    { paragraph: '718-10-50-2(d)(2)', item: 'Total intrinsic value of awards exercised or settled', value: intrinsicKnown ? round2(intrinsicExercised) : null },
+    { paragraph: '718-10-50-2(d)(2)', item: 'Total grant-date fair value of awards vested', value: round2(fairValueVested) },
+    { paragraph: '718-10-50-2(f)(2)(i)', item: 'Expected term (years)', value: range(optionValuations.flatMap((v) => v.expectedTermYears.filter((x): x is number => x !== null))) },
+    { paragraph: '718-10-50-2(f)(2)(ii)', item: 'Expected volatility', value: range(optionValuations.map((v) => v.volatility!).filter((x) => x !== null)) },
+    { paragraph: '718-10-50-2(f)(2)(iii)', item: 'Expected dividend yield', value: range(optionValuations.map((v) => v.dividendYield ?? 0)) },
+    { paragraph: '718-10-50-2(f)(2)(iv)', item: 'Risk-free rate', value: range(optionValuations.map((v) => v.riskFreeRate ?? 0)) },
+    { paragraph: '718-10-50-2(h)(2)', item: 'Modifications: incremental compensation cost', value: round2(mods.reduce((s, x) => s + x.incrementalCost, 0)) },
+    { paragraph: '718-10-50-2(h)(2)', item: 'Modifications: units affected', value: mods.reduce((s, x) => s + x.unitsAffected, 0) },
+    { paragraph: '718-10-50-2(i)', item: 'Unrecognized compensation cost for nonvested awards', value: unrecognized },
+    { paragraph: '718-10-50-2(i)', item: 'Weighted-average recognition period (years)', value: waYears },
+    {
+      paragraph: '718-10-50-2(m)',
+      item: 'Forfeiture policy',
+      value: policy.forfeitures === 'as-occur' ? 'Forfeitures are recognized as they occur.' : 'Forfeitures are estimated and trued up to actual at vesting.',
+    },
+  ]
+
+  const notes = [
+    'Valuation inputs (share price, volatility, risk-free rate, dividend yield, expected term, forfeiture estimates, performance probabilities, modification fair values) are the preparer’s inputs and need audit support.',
+    `Attribution: ${policy.attribution === 'graded' ? 'straight-line per separately vesting tranche' : 'straight-line over the whole award, at least the grant-date value vested to date'} (ASC 718-10-35-8).`,
+    'Cost is attributed by whole days of service, evaluated at the end of each day; periods are differences of cumulatives rounded to cents.',
+    'The weighted-average recognition period weights each tranche’s unrecognized cost by the time to its vest date (the whole award’s last vest date under straight-line).',
+  ]
+  if (models.some((m) => m.liability))
+    notes.push('Cash-settled SARs are remeasured at each supplied remeasurement date; their liability is excluded from unrecognized equity cost.')
+  if (!intrinsicKnown) notes.push('An exercise without sharePrice leaves the exercised intrinsic value unreported.')
+  if (input.report.sharePriceAtEnd === undefined && optionRfs.length > 0)
+    notes.push('No sharePriceAtEnd: aggregate intrinsic values are not computed.')
+  if (models.some((m) => m.g.tranches.some((t) => t.conditionId) && !(m.g.performance ?? []).length))
+    notes.push('A tranche with a performance condition and no assessment accrues nothing until an assessment says probable (ASC 718-10-25-20).')
+  if (framework === 'ifrs') notes.push(`IFRS 2 mode: graded attribution and estimated forfeitures enforced. ${IFRS2_SOURCE}.`)
+
+  return {
+    framework,
+    policy,
+    valuations: built.map((b) => b.valuation),
+    periods,
+    grantPeriods,
+    totalExpense: total,
+    modifications: mods,
+    optionRollForwards: optionRfs,
+    nonvestedRollForward: nonvested,
+    disclosures,
+    unrecognizedCost: unrecognized,
+    weightedAverageRecognitionYears: waYears,
+    ifrsDifferences: IFRS2_DIFFERENCES,
+    needsReview: true,
+    notes,
+  }
+}

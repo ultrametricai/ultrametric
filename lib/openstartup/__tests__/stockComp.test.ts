@@ -1,0 +1,469 @@
+// Stock-based compensation (ASC 718): the Codification's own illustrations replayed, as
+// reproduced in Grant Thornton, "Share-based payments: Navigating the guidance in ASC 718"
+// (June 2019), with 20X5 mapped to 2025. The illustrations print whole dollars, so dollar
+// figures are asserted within $1; unit counts and per-unit values are exact. Also SAB 110's
+// simplified expected term, Hull's Black-Scholes example through the grant valuation path, and
+// the invariants: periods sum to the total, later events leave earlier periods unchanged,
+// as-they-occur forfeitures reverse cost, and cancellation recognizes the unrecognized cost.
+
+import { describe, expect, it } from 'vitest'
+import {
+  simplifiedExpectedTerm,
+  stockCompensationReport,
+  tranchesFromSchedule,
+  type StockCompEvent,
+  type StockCompGrant,
+  type StockCompInput,
+} from '../stockComp'
+
+const years = (from: string, to: string) => ({ from, to, frequency: 'year' as const })
+const byLabel = (r: ReturnType<typeof stockCompensationReport>) => Object.fromEntries(r.periods.map((p) => [p.label, p.expense]))
+const within = (actual: number, expected: number, tol = 1) => expect(Math.abs(actual - expected)).toBeLessThanOrEqual(tol)
+
+// Example 1, Case A (ASC 718-20-55-10; 55-123): 900,000 at-the-money options, $30 strike,
+// three-year cliff, grant-date fair value $14.69, 10-year term.
+const caseA: StockCompGrant = {
+  id: 'case-a',
+  type: 'option',
+  grantDate: '2025-01-01',
+  quantity: 900_000,
+  exercisePrice: 30,
+  expirationDate: '2035-01-01',
+  fairValuePerUnit: 14.69,
+  tranches: [{ vestDate: '2028-01-01', quantity: 900_000 }],
+  forfeitureEstimates: [
+    { asOf: '2025-01-01', annualRate: 0.03 },
+    { asOf: '2026-12-31', annualRate: 0.06 },
+  ],
+}
+// Actual forfeitures: 5% in 20X5, then enough for 900,000 × 0.94³ = 747,526 to vest.
+const caseAForfeits: StockCompEvent[] = [
+  { type: 'forfeit', grantId: 'case-a', date: '2025-07-01', quantity: 45_000 },
+  { type: 'forfeit', grantId: 'case-a', date: '2026-07-01', quantity: 50_526 },
+  { type: 'forfeit', grantId: 'case-a', date: '2027-07-01', quantity: 56_948 },
+]
+
+describe('Example 1, Case A: cliff vesting with estimated forfeitures (ASC 718-20-55-10, 55-96, 55-123)', () => {
+  const r = stockCompensationReport({
+    policy: { attribution: 'graded', forfeitures: 'estimate' },
+    grants: [caseA],
+    events: caseAForfeits,
+    report: years('2025-01-01', '2027-12-31'),
+  })
+
+  it('821,406 options expected to vest (900,000 × 0.97³) cost $12,066,454; $4,022,151 in 20X5', () => {
+    within(byLabel(r)['2025'], 4_022_151)
+  })
+
+  it('with the estimate revised to 6%, 747,526 options vest and cumulative cost is $10,981,157', () => {
+    within(r.totalExpense, 10_981_157)
+    expect(r.unrecognizedCost).toBe(0)
+  })
+
+  it('Example 12, Case A (55-94 to 55-96): repricing vested options $30 → $20 adds $3.47 × 747,526 = $2,593,915 at once', () => {
+    const repriced = stockCompensationReport({
+      policy: { attribution: 'graded', forfeitures: 'estimate' },
+      grants: [caseA],
+      events: [
+        ...caseAForfeits,
+        { type: 'modify', grantId: 'case-a', date: '2029-01-01', kind: 'reprice', fairValueBefore: 3.67, fairValueAfter: 7.14, newExercisePrice: 20 },
+      ],
+      report: years('2025-01-01', '2029-12-31'),
+    })
+    expect(repriced.modifications[0].incrementalPerUnit).toBe(3.47)
+    expect(repriced.modifications[0].unitsAffected).toBe(747_526)
+    within(byLabel(repriced)['2029'], 2_593_915)
+    within(byLabel(repriced)['2025'] + byLabel(repriced)['2026'] + byLabel(repriced)['2027'], 10_981_157)
+    const rf = repriced.optionRollForwards[0]
+    expect(rf.outstandingEnding.weightedAverageExercisePrice).toBe(20)
+    expect(rf.repricedUnits).toBe(747_526)
+  })
+})
+
+describe('Example 12, Case C: repricing nonvested options (ASC 718-20-55-98 to 55-101)', () => {
+  const grant: StockCompGrant = { ...caseA, id: 'case-c', forfeitureEstimates: undefined }
+  const r = stockCompensationReport({
+    policy: { attribution: 'graded', forfeitures: 'as-occur' },
+    grants: [grant],
+    events: [{ type: 'modify', grantId: 'case-c', date: '2026-01-01', kind: 'reprice', fairValueBefore: 5.36, fairValueAfter: 8.59, newExercisePrice: 20 }],
+    report: years('2025-01-01', '2027-12-31'),
+  })
+  it('incremental value $8.59 − $5.36 = $3.23 per option', () => {
+    expect(r.modifications[0].incrementalPerUnit).toBe(3.23)
+  })
+  it('$3.23 + the $9.79 unrecognized = $13.02 per option, recognized ratably over 20X6 and 20X7', () => {
+    const p = byLabel(r)
+    expect((p['2026'] + p['2027']) / 900_000).toBeCloseTo(13.02, 2)
+    within(p['2026'], p['2027'], 0.01)
+    expect(p['2025'] / 900_000).toBeCloseTo(4.9, 2)
+  })
+})
+
+describe('Example 1, Case B: graded vesting (ASC 718-20-55-25 to 55-32)', () => {
+  const grant: StockCompGrant = {
+    id: 'case-b',
+    type: 'option',
+    grantDate: '2025-01-01',
+    quantity: 900_000,
+    exercisePrice: 30,
+    expirationDate: '2035-01-01',
+    tranches: [
+      { vestDate: '2026-01-01', quantity: 225_000, fairValuePerUnit: 13.44 },
+      { vestDate: '2027-01-01', quantity: 225_000, fairValuePerUnit: 14.17 },
+      { vestDate: '2028-01-01', quantity: 450_000, fairValuePerUnit: 14.69 },
+    ],
+    forfeitureEstimates: [{ asOf: '2025-01-01', expectedToVestByTranche: [218_250, 211_725, 410_700] }],
+  }
+  // 90, 87 and 85 of 3,000 employees leave in 20X5-20X7, each forfeiting all unvested options.
+  const forfeits: StockCompEvent[] = [
+    { type: 'forfeit', grantId: 'case-b', date: '2025-07-01', quantity: 27_000 },
+    { type: 'forfeit', grantId: 'case-b', date: '2026-07-01', quantity: 19_575 },
+    { type: 'forfeit', grantId: 'case-b', date: '2027-07-01', quantity: 12_750 },
+  ]
+  const run = (attribution: 'graded' | 'straight-line') =>
+    stockCompensationReport({ policy: { attribution, forfeitures: 'estimate' }, grants: [grant], events: forfeits, report: years('2025-01-01', '2027-12-31') })
+
+  it('graded attribution: $6,444,412 / $3,511,133 / $2,011,061, total $11,966,606', () => {
+    const p = byLabel(run('graded'))
+    within(p['2025'], 6_444_412)
+    within(p['2026'], 3_511_133)
+    within(p['2027'], 2_011_061)
+    within(run('graded').totalExpense, 11_966_606)
+  })
+
+  it('straight-line attribution: $3,988,868 a year ($11,966,606 ÷ 3)', () => {
+    const p = byLabel(run('straight-line'))
+    for (const y of ['2025', '2026', '2027']) within(p[y], 3_988_868)
+  })
+
+  it('straight-line floor (55-32): with 50% vesting in year one, $5,866,560 (436,500 × $13.44) in 20X5', () => {
+    const front: StockCompGrant = {
+      ...grant,
+      tranches: [
+        { vestDate: '2026-01-01', quantity: 450_000, fairValuePerUnit: 13.44 },
+        { vestDate: '2027-01-01', quantity: 225_000, fairValuePerUnit: 14.17 },
+        { vestDate: '2028-01-01', quantity: 225_000, fairValuePerUnit: 14.69 },
+      ],
+      forfeitureEstimates: [{ asOf: '2025-01-01', expectedToVestByTranche: [436_500, 211_725, 205_350] }],
+    }
+    const r = stockCompensationReport({
+      policy: { attribution: 'straight-line', forfeitures: 'estimate' },
+      grants: [front],
+      events: [{ type: 'forfeit', grantId: 'case-b', date: '2025-07-01', quantity: 27_000 }],
+      report: years('2025-01-01', '2025-12-31'),
+    })
+    expect(byLabel(r)['2025']).toBe(5_866_560)
+  })
+})
+
+describe('Example 2: number of options varies with a performance condition (ASC 718-20-55-36 to 55-40)', () => {
+  const grant: StockCompGrant = {
+    id: 'example-2',
+    type: 'option',
+    grantDate: '2025-01-01',
+    quantity: 300_000,
+    exercisePrice: 30,
+    expirationDate: '2035-01-01',
+    fairValuePerUnit: 14.69,
+    tranches: [{ vestDate: '2028-01-01', quantity: 300_000 }],
+    performance: [
+      { asOf: '2025-01-01', probable: true, quantity: 100_000 },
+      { asOf: '2027-12-31', probable: true, quantity: 200_000 },
+    ],
+    forfeitureEstimates: [
+      { asOf: '2025-01-01', expectedToVest: 91_300 },
+      { asOf: '2026-12-31', expectedToVest: 83_100 },
+      { asOf: '2027-12-31', expectedToVest: 166_200 },
+    ],
+  }
+  const r = stockCompensationReport({
+    policy: { attribution: 'graded', forfeitures: 'estimate' },
+    grants: [grant],
+    events: [
+      { type: 'forfeit', grantId: 'example-2', date: '2025-07-01', quantity: 15_000 },
+      { type: 'forfeit', grantId: 'example-2', date: '2026-07-01', quantity: 18_000 },
+      { type: 'forfeit', grantId: 'example-2', date: '2027-07-01', quantity: 17_700 },
+    ],
+    report: years('2025-01-01', '2027-12-31'),
+  })
+  it('cumulative $447,066 / $813,826 / $2,441,478; period cost $447,066 / $366,760 / $1,627,652', () => {
+    const cum = r.periods.map((p) => p.cumulative)
+    within(cum[0], 447_066)
+    within(cum[1], 813_826)
+    within(cum[2], 2_441_478)
+    within(r.periods[1].expense, 366_760)
+    within(r.periods[2].expense, 1_627_652)
+  })
+  it('not probable means no accrual (ASC 718-10-25-20)', () => {
+    const none = stockCompensationReport({
+      policy: { attribution: 'graded', forfeitures: 'as-occur' },
+      grants: [{ ...grant, performance: [{ asOf: '2025-01-01', probable: false }], forfeitureEstimates: undefined }],
+      report: years('2025-01-01', '2027-12-31'),
+    })
+    expect(none.totalExpense).toBe(0)
+  })
+})
+
+describe('Example 14: modifications of performance awards (ASC 718-20-55-109 to 55-117)', () => {
+  const sales: StockCompGrant = {
+    id: 'sales',
+    type: 'option',
+    grantDate: '2025-01-01',
+    quantity: 10_000,
+    exercisePrice: 30,
+    expirationDate: '2035-01-01',
+    fairValuePerUnit: 14.69,
+    tranches: [{ vestDate: '2028-01-01', quantity: 10_000 }],
+  }
+  it('Case A, Type I (probable to probable): no incremental cost; cumulative $146,900', () => {
+    const r = stockCompensationReport({
+      policy: { attribution: 'graded', forfeitures: 'as-occur' },
+      grants: [{ ...sales, performance: [{ asOf: '2025-01-01', probable: true }] }],
+      events: [{ type: 'modify', grantId: 'sales', date: '2027-01-01', kind: 'other', fairValueBefore: 8, fairValueAfter: 8 }],
+      report: years('2025-01-01', '2027-12-31'),
+    })
+    expect(r.modifications[0].incrementalCost).toBe(0)
+    within(r.totalExpense, 146_900)
+  })
+  it('Case C, Type III (improbable to probable): incremental cost $80,000 (10,000 × $8), all recognized', () => {
+    const r = stockCompensationReport({
+      policy: { attribution: 'graded', forfeitures: 'as-occur' },
+      grants: [{ ...sales, performance: [{ asOf: '2025-01-01', probable: false }, { asOf: '2027-01-01', probable: true }] }],
+      events: [
+        { type: 'modify', grantId: 'sales', date: '2027-01-01', kind: 'other', probability: 'improbable-to-probable', fairValueBefore: 8, fairValueAfter: 8 },
+      ],
+      report: years('2025-01-01', '2027-12-31'),
+    })
+    expect(r.modifications[0].incrementalCost).toBe(80_000)
+    expect(byLabel(r)).toEqual({ 2025: 0, 2026: 0, 2027: 80_000 })
+  })
+})
+
+describe('Cash-settled SARs (ASC 718-20-55-135 to 55-136; ASC 718-30-35-4)', () => {
+  it('821,406 SARs remeasured to $10 at the end of 20X5: liability $2,738,020 (one third of $8,214,060)', () => {
+    const r = stockCompensationReport({
+      policy: { attribution: 'graded', forfeitures: 'estimate' },
+      grants: [
+        {
+          ...caseA,
+          id: 'sars',
+          type: 'sar',
+          settlement: 'cash',
+          forfeitureEstimates: [{ asOf: '2025-01-01', annualRate: 0.03 }],
+          remeasurements: [{ date: '2025-12-31', fairValuePerUnit: 10 }],
+        },
+      ],
+      report: years('2025-01-01', '2025-12-31'),
+    })
+    expect(r.valuations[0].classification).toBe('liability')
+    expect(byLabel(r)['2025']).toBe(2_738_020)
+  })
+})
+
+describe('Expected term and Black-Scholes', () => {
+  it('SAB 110 footnote 77: four 25% annual tranches and a 10-year term give 6.25 years', () => {
+    expect(simplifiedExpectedTerm([1, 2, 3, 4].map((y) => ({ vestingYears: y, quantity: 25 })), 10)).toBe(6.25)
+    const r = stockCompensationReport({
+      policy: { attribution: 'graded', forfeitures: 'as-occur' },
+      grants: [
+        {
+          id: 'plain-vanilla',
+          type: 'option',
+          grantDate: '2026-01-01',
+          quantity: 4_000,
+          exercisePrice: 1,
+          expirationDate: '2036-01-01',
+          tranches: tranchesFromSchedule({ quantity: 4_000, start: '2026-01-01', months: 48, frequencyMonths: 12 }),
+          valuation: { sharePrice: 1, volatility: 0.6, riskFreeRate: 0.04, expectedTerm: { method: 'simplified' } },
+        },
+      ],
+      report: years('2026-01-01', '2026-12-31'),
+    })
+    expect(r.valuations[0].expectedTermYears[0]).toBe(6.25)
+  })
+
+  it('ASC 718-10-30-20A(a) practical expedient: four-year service, 10-year term, midpoint 7 years', () => {
+    const r = stockCompensationReport({
+      policy: { attribution: 'straight-line', forfeitures: 'as-occur' },
+      grants: [
+        {
+          id: 'expedient',
+          type: 'option',
+          grantDate: '2026-01-01',
+          quantity: 4_800,
+          exercisePrice: 1,
+          expirationDate: '2036-01-01',
+          tranches: tranchesFromSchedule({ quantity: 4_800, start: '2026-01-01', months: 48, cliffMonths: 12 }),
+          valuation: { sharePrice: 1, peerVolatilities: [0.5, 0.6, 0.7], riskFreeRate: 0.04, expectedTerm: { method: 'practical-expedient' } },
+        },
+      ],
+      report: years('2026-01-01', '2026-12-31'),
+    })
+    expect(r.valuations[0].expectedTermYears[0]).toBe(7)
+    expect(r.valuations[0].volatility).toBeCloseTo(0.6, 12)
+  })
+
+  it('Hull 8th ed. pp. 315-316 through the grant path: S = 42, K = 40, r = 10%, σ = 20%, T = 0.5 → $4.76', () => {
+    const r = stockCompensationReport({
+      policy: { attribution: 'graded', forfeitures: 'as-occur' },
+      grants: [
+        {
+          id: 'hull',
+          type: 'option',
+          grantDate: '2026-01-01',
+          quantity: 100,
+          exercisePrice: 40,
+          tranches: [{ vestDate: '2027-01-01', quantity: 100 }],
+          valuation: { sharePrice: 42, volatility: 0.2, riskFreeRate: 0.1, expectedTerm: { years: 0.5 } },
+        },
+      ],
+      report: years('2026-01-01', '2026-12-31'),
+    })
+    expect(r.valuations[0].method).toBe('black-scholes')
+    expect(r.valuations[0].fairValuePerUnit[0]).toBeCloseTo(4.76, 2)
+  })
+})
+
+describe('tranchesFromSchedule (the ledger convention: cliff, then cumulative floor)', () => {
+  it('4,800 over 48 months with a 12-month cliff: 1,200 at the cliff, then 100 a month', () => {
+    const t = tranchesFromSchedule({ quantity: 4_800, start: '2026-01-31', months: 48, cliffMonths: 12 })
+    expect(t).toHaveLength(37)
+    expect(t[0]).toEqual({ vestDate: '2027-01-31', quantity: 1_200 })
+    expect(t[1]).toEqual({ vestDate: '2027-02-28', quantity: 100 })
+    expect(t.reduce((s, x) => s + x.quantity, 0)).toBe(4_800)
+  })
+})
+
+describe('Option roll-forward in the ASC 718-10-55-136 layout (Example 9, Case A)', () => {
+  const lot = (id: string, grantDate: string, vestDate: string, quantity: number, exercisePrice: number): StockCompGrant => ({
+    id,
+    type: 'option',
+    grantDate,
+    quantity,
+    exercisePrice,
+    expirationDate: `${Number(grantDate.slice(0, 4)) + 10}${grantDate.slice(4)}`,
+    fairValuePerUnit: 10,
+    tranches: [{ vestDate, quantity }],
+  })
+  const r = stockCompensationReport({
+    policy: { attribution: 'graded', forfeitures: 'as-occur' },
+    grants: [
+      lot('a', '2026-01-01', '2027-01-01', 800, 36),
+      lot('b', '2030-06-01', '2032-06-01', 80, 59),
+      lot('c1', '2025-01-01', '2026-01-01', 1_780, 40),
+      lot('c2', '2029-01-01', '2033-01-01', 2_000, 45.5),
+      lot('d', '2031-03-01', '2035-03-01', 950, 60),
+    ],
+    events: [
+      { type: 'exercise', grantId: 'a', date: '2031-06-01', quantity: 800, sharePrice: 65 },
+      { type: 'forfeit', grantId: 'b', date: '2031-03-01', quantity: 80 },
+    ],
+    report: { ...years('2031-01-01', '2031-12-31'), sharePriceAtEnd: 65 },
+  })
+  const rf = r.optionRollForwards[0]
+  it('reproduces the published rows: 4,660 at $42, +950 at $60, −800 at $36, −80 at $59, 4,730 outstanding', () => {
+    expect(rf.outstandingBeginning).toEqual({ units: 4_660, weightedAverageExercisePrice: 42 })
+    expect(rf.granted).toEqual({ units: 950, weightedAverageExercisePrice: 60 })
+    expect(rf.exercised).toEqual({ units: 800, weightedAverageExercisePrice: 36 })
+    expect(rf.forfeited).toEqual({ units: 80, weightedAverageExercisePrice: 59 })
+    expect(rf.outstandingEnding.units).toBe(4_730)
+  })
+  it('the ending weighted-average price follows from the rows ($219,200 ÷ 4,730 = $46.3425; the illustration prints $47)', () => {
+    expect(rf.outstandingEnding.weightedAverageExercisePrice).toBe(46.3425)
+    expect(rf.outstandingEnding.aggregateIntrinsicValue).toBe(88_250) // 4,730 × ($65 − $46.3425)
+    expect(rf.exercisableEnding).toMatchObject({ units: 1_780, weightedAverageExercisePrice: 40, aggregateIntrinsicValue: 44_500 })
+    const intrinsic = r.disclosures.find((d) => d.item === 'Total intrinsic value of awards exercised or settled')
+    expect(intrinsic?.value).toBe(23_200) // 800 × ($65 − $36)
+  })
+})
+
+describe('invariants', () => {
+  const grant: StockCompGrant = {
+    id: 'g',
+    type: 'option',
+    grantDate: '2026-03-15',
+    quantity: 4_800,
+    exercisePrice: 1,
+    expirationDate: '2036-03-15',
+    fairValuePerUnit: 0.6312,
+    tranches: tranchesFromSchedule({ quantity: 4_800, start: '2026-03-15', months: 48, cliffMonths: 12 }),
+  }
+  const base: StockCompInput = {
+    policy: { attribution: 'graded', forfeitures: 'as-occur' },
+    grants: [grant],
+    report: { from: '2026-01-01', to: '2030-12-31', frequency: 'month' },
+  }
+
+  it('monthly periods sum exactly to the grant-date value once fully vested', () => {
+    const r = stockCompensationReport(base)
+    expect(r.periods).toHaveLength(60)
+    expect(r.totalExpense).toBe(3_029.76)
+    expect(r.periods.reduce((s, p) => Math.round((s + p.expense) * 100) / 100, 0)).toBe(r.totalExpense)
+  })
+
+  it('graded front-loads relative to straight-line; both reach the same total', () => {
+    const graded = stockCompensationReport(base)
+    const straight = stockCompensationReport({ ...base, policy: { attribution: 'straight-line', forfeitures: 'as-occur' } })
+    expect(graded.periods[11].cumulative).toBeGreaterThan(straight.periods[11].cumulative)
+    expect(straight.totalExpense).toBe(graded.totalExpense)
+  })
+
+  it('a later forfeiture leaves earlier periods unchanged and reverses cost for the unvested units (as-occur)', () => {
+    const events: StockCompEvent[] = [{ type: 'forfeit', grantId: 'g', date: '2027-01-10', quantity: 4_800 }]
+    const before = stockCompensationReport(base)
+    const after = stockCompensationReport({ ...base, events })
+    expect(after.periods.slice(0, 12)).toEqual(before.periods.slice(0, 12))
+    expect(after.totalExpense).toBe(0)
+  })
+
+  it('cancellation without replacement recognizes the unrecognized cost at once (ASC 718-20-35-9)', () => {
+    const r = stockCompensationReport({ ...base, events: [{ type: 'cancel', grantId: 'g', date: '2027-06-30' }] })
+    const june = r.periods.find((p) => p.label === '2027-06')!
+    expect(june.cumulative).toBe(3_029.76)
+    expect(r.optionRollForwards[0].cancelled.units).toBe(4_800)
+    expect(r.unrecognizedCost).toBe(0)
+  })
+
+  it('acceleration vests the latest tranches now and recognizes their remaining cost', () => {
+    const r = stockCompensationReport({ ...base, events: [{ type: 'modify', grantId: 'g', date: '2028-03-15', kind: 'accelerate' }] })
+    const march = r.periods.find((p) => p.label === '2028-03')!
+    expect(march.cumulative).toBe(3_029.76)
+  })
+
+  it('quarterly fiscal periods (July year start) label FY by end year', () => {
+    const r = stockCompensationReport({ ...base, report: { from: '2026-07-01', to: '2027-06-30', frequency: 'quarter', fiscalYearStartMonth: 7 } })
+    expect(r.periods.map((p) => p.label)).toEqual(['FY2027-Q1', 'FY2027-Q2', 'FY2027-Q3', 'FY2027-Q4'])
+  })
+
+  it('reports unrecognized cost and its weighted-average recognition period', () => {
+    const r = stockCompensationReport({ ...base, report: { from: '2026-01-01', to: '2026-12-31', frequency: 'year' } })
+    expect(r.unrecognizedCost).toBeCloseTo(3_029.76 - r.totalExpense, 2)
+    expect(r.weightedAverageRecognitionYears).toBeGreaterThan(0)
+    expect(r.needsReview).toBe(true)
+  })
+
+  it('RSUs measure at the share price and appear in the nonvested table', () => {
+    const r = stockCompensationReport({
+      ...base,
+      grants: [{ id: 'r', type: 'rsu', grantDate: '2026-01-01', quantity: 1_000, valuation: { sharePrice: 2.5 }, tranches: tranchesFromSchedule({ quantity: 1_000, start: '2026-01-01', months: 12, frequencyMonths: 12 }) }],
+      report: years('2026-01-01', '2027-12-31'),
+    })
+    expect(r.valuations[0].fairValuePerUnit).toEqual([2.5])
+    expect(r.totalExpense).toBe(2_500)
+    expect(r.nonvestedRollForward?.granted).toEqual({ units: 1_000, weightedAverageGrantDateFairValue: 2.5 })
+    expect(r.nonvestedRollForward?.vested.units).toBe(1_000)
+    expect(r.nonvestedRollForward?.nonvestedEnding.units).toBe(0)
+  })
+
+  it('IFRS 2 mode refuses the US GAAP-only elections', () => {
+    expect(() => stockCompensationReport({ ...base, framework: 'ifrs' })).toThrow(/as-they-occur/)
+    expect(() => stockCompensationReport({ ...base, framework: 'ifrs', policy: { attribution: 'straight-line', forfeitures: 'estimate' } })).toThrow(/graded/)
+  })
+
+  it('rejects malformed input with named errors', () => {
+    expect(() => stockCompensationReport({ ...base, grants: [{ ...grant, quantity: 10 }] })).toThrow(/sum to quantity/)
+    expect(() => stockCompensationReport({ ...base, events: [{ type: 'exercise', grantId: 'g', date: '2026-04-01', quantity: 1 }] })).toThrow(/vested outstanding/)
+    expect(() => stockCompensationReport({ ...base, events: [{ type: 'forfeit', grantId: 'nope', date: '2026-04-01', quantity: 1 }] })).toThrow(/unknown grant/)
+    expect(() => stockCompensationReport({ policy: base.policy, grants: [], report: base.report })).toThrow(RangeError)
+  })
+})

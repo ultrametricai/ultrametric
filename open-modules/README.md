@@ -97,6 +97,7 @@ lines; edit the map, rerun the script.
 | [Runway & burn](#runway--burn) | Default-alive trajectories, hiring impact | Track runway · Send the board financial report · Set the annual budget & get board approval · Avert a missed payroll | paulgraham.com/aord.html (model) | verified, hand-derived arithmetic |
 | [Unit economics](#unit-economics) | LTV/CAC, MRR movement, burn multiple, Rule of 40, magic number | Track runway · Send the board financial report · Prepare a board meeting · Save a churning customer · Roll out a pricing change | Skok; Sacks; Feld; O'Driscoll (all verified 2026-10-14) | verified; benchmarks are inputs |
 | [Deferred revenue (subscriptions)](#deferred-revenue-subscriptions) | Straight-line day-count recognition, plan-change proration | Bookkeeping close · Set up subscription billing · Roll out a pricing change | Stripe revenue-recognition subscription examples | verified; ASC 606 judgment excluded |
+| [Stock-based compensation expense](#stock-based-compensation-expense) | ASC 718 grant-date fair value, period expense, option roll-forward, disclosure tables; IFRS 2 differences flagged | Bookkeeping close · Administer an employee equity plan · Prepare for and complete an external financial audit | ASC 718-20-55 illustrations via Grant Thornton (2019); SAB 110 | verified; valuation inputs and policy elections are the preparer's |
 
 ## Module registry
 
@@ -1022,6 +1023,78 @@ accountant-review step owns the books. Educational, not accounting advice.
 https://docs.stripe.com/revenue-recognition/examples/subscriptions · Stripe Docs,
 "Revenue Recognition examples" — https://docs.stripe.com/revenue-recognition/examples
 (verified 2026-10-14).
+
+### Stock-based compensation expense
+
+`lib/openstartup/stockComp.ts` — computes ASC 718 stock-based compensation from grant
+records and their dated events (forfeitures, exercises, expirations, cancellations,
+modifications): grant-date fair value per unit, expense by month, quarter or fiscal year,
+the option and SAR roll-forward, the nonvested-shares table, and the ASC 718-10-50-2
+disclosure items. Options and stock-settled SARs are valued with the Black-Scholes call
+from the 409A module; RSUs at the share price; restricted stock at the share price less the
+purchase price; a stated fair value (an appraiser's or lattice figure) overrides the model.
+
+| Function | Inputs | Returns |
+| --- | --- | --- |
+| `stockCompensationReport` | framework (`us-gaap` or `ifrs`), policy (attribution `graded` or `straight-line`; forfeitures `as-occur` or `estimate`), grants with tranches and valuation inputs, events, report period and frequency | per-grant fair values and expected terms, period expense and cumulative, per-grant period expense, modifications with incremental cost, option and SAR roll-forwards (weighted-average exercise price, remaining term, aggregate intrinsic value), the nonvested table, unrecognized cost with its weighted-average recognition period, the disclosure items with their paragraph, `needsReview` |
+| `tranchesFromSchedule` | quantity, start, months, cliff months, frequency months | vesting tranches under the ledger's cliff and cumulative-floor convention |
+| `simplifiedExpectedTerm` | tranche vesting years and quantities, contractual term | the SAB Topic 14 simplified expected term |
+
+The rules and their paragraphs: measurement at grant-date fair value (ASC 718-10-30-2,
+30-3), with unvested forfeitability handled through attribution rather than valuation
+(30-11); expected term as an input, the SEC staff's simplified method (SAB Topic 14.D.2
+Question 6 as amended by SAB 110) or the nonpublic practical expedient (ASC
+718-10-30-20A(a), for awards meeting 30-20B); the graded-vesting attribution election with
+the vested-portion floor (ASC 718-10-35-8); the forfeiture election (ASC 718-10-35-3);
+performance conditions accrued at the probable outcome (ASC 718-10-25-20); modification
+incremental cost (ASC 718-20-35-3(a)) and improbable-to-probable modifications (ASC
+718-20-55-116 to 55-117); cancellation without replacement (ASC 718-20-35-9);
+cash-settled SARs remeasured each reporting date (ASC 718-30-35-4); exercises drawn
+first-vested, first-exercised (ASC 718-20-55-34).
+
+**Worked example.** The Codification's Example 1, Case B (ASC 718-20-55-25 to 55-32),
+replayed in `lib/openstartup/__tests__/stockComp.test.ts` with 20X5 mapped to 2025: Entity T
+grants 900,000 options vesting 25%, 25% and 50% over three years, valued per tranche at
+$13.44, $14.17 and $14.69. Ninety, 87 and 85 of its 3,000 employees leave in successive
+years, so 218,250, 211,725 and 410,700 options vest and the expected cost is $11,966,606.
+Graded attribution recognizes the first tranche's $2,933,280 in year one, half of the
+second tranche's $3,000,143 in each of the first two years and a third of the third
+tranche's $6,033,183 in each year: $6,444,412, $3,511,133 and $2,011,061. The
+straight-line election spreads the same total at $3,988,868 a year, and when half the award
+vests in year one the floor lifts year one to $5,866,560 (436,500 × $13.44). The same tests
+replay Case A (821,406 options expected to vest at a 3% estimate, $4,022,151 a year, then
+747,526 vested and $10,981,157 after the estimate moves to 6%), Example 2's performance
+condition ($447,066, $813,826, $2,441,478 cumulative), Example 12's repricings ($2,593,915
+at once for vested options; $3.23 incremental plus $9.79 unrecognized over the remaining
+two years), Example 14's improbable-to-probable modification ($80,000), the cash-settled
+SAR liability of $2,738,020, and SAB 110's 6.25-year simplified term. The Codification
+prints whole dollars, so dollar figures are asserted within $1.
+
+**Serves:** [Bookkeeping close](https://ultrametric.ai/processes/bookkeeping-close) · [Administer an employee equity plan](https://ultrametric.ai/processes/administer-an-employee-equity-plan) (n5 `stockCompensationReport`) · [Prepare for and complete an external financial audit](https://ultrametric.ai/processes/prepare-for-and-complete-an-external-financial-audit) (n2 `stockCompensationReport`)
+
+**Honesty boundaries.** Share price, volatility (or the peer-set volatilities it averages),
+risk-free rate, dividend yield, expected term, forfeiture estimates, performance
+probabilities and modification-date fair values are the preparer's inputs, and every report
+is `needsReview`. The module values with Black-Scholes only; lattice values enter as a
+stated fair value. Not modeled: income tax effects and deferred taxes, EPS dilution,
+liability awards other than cash-settled SARs, intrinsic-value measurement of liabilities,
+market conditions, early exercise, modifications of cash-settled SARs, and the IFRS 2
+treatment of improbable-to-probable modifications (refused under `ifrs`). Under `ifrs` the
+module requires graded attribution and estimated forfeitures. The Example 9 disclosure
+illustration prints a $47 ending weighted-average exercise price that its own rows do not
+produce ($46.34); the test asserts the computed figure. The FASB Codification and the IFRS 2
+text are behind registration walls, so the ASC text is read in Grant Thornton's
+reproduction and the IFRS 2 differences in EY's comparison.
+
+**Sources.** Grant Thornton, "Share-based payments: Navigating the guidance in ASC 718"
+(June 2019), reproducing ASC 718-10 and 718-20 with FASB permission —
+https://grantthornton.com/-/media/content-page-files/audit/pdfs/2019/share-based-payments-navigating-guidance-in-ASC-718.ashx
+· SEC Staff Accounting Bulletin No. 110 (amending SAB Topic 14.D.2, Question 6) —
+https://www.sec.gov/interps/account/sab110.htm · EY, "US GAAP versus IFRS Accounting
+Standards: The basics" (January 2026), Share-based payments —
+https://www.ey.com/content/dam/ey-unified-site/ey-com/en-us/technical/accountinglink/documents/ey-ifrs29540-261us-01-21-2026.pdf
+· Black and Scholes (1973) and Hull's printed example, as cited in the 409A prototype
+allocation section.
 
 ## How the modules connect to the processes
 
