@@ -71,6 +71,7 @@ lines; edit the map, rerun the script.
 | [ISO / NSO exercise tax](#iso--nso-exercise-tax) | NSO income, ISO/AMT outcomes, § 422(d) $100k, dispositions | Issue employee equity awards · Offboard employee | Pub 525; Treas. Reg. § 1.422-4(d) Ex. 1–3; Rev. Proc. 2024-40/2025-32 | verified; AMT is illustration-only |
 | [409A grant sanity](#409a-grant-sanity) | Strike floor, staleness, presumptions, refresh triggers, penalty illustration | Close a priced equity round · Get a 409A valuation · Issue employee equity awards | Treas. Reg. § 1.409A law rules | sanity model — never a valuation |
 | [409A prototype allocation](#409a-prototype-allocation) | OPM backsolve and forward, PWERM, hybrid, Finnerty and Chaffe DLOM, as a labeled prototype | Get a 409A valuation | CPA Journal OPM example (Sept 2020); Elmore (2017) DLOM exhibits; Hull Black-Scholes | prototype estimate — never a valuation |
+| [Phantom units and profits interests](#phantom-units-and-profits-interests) | Phantom/VSOP and profits-interest exit payouts, thresholds and catch-ups, the Rev. Proc. 93-27/2001-43 and § 409A checklists | Get a 409A valuation · Issue employee equity awards | The Tax Adviser profits-interest examples (Jan 2025); Equidam phantom shares; CPA Journal OPM | verified; checklists need review |
 
 ### Fundraising & exits
 
@@ -1012,6 +1013,75 @@ vs PWERM" — https://axevil.com/learn/opm-backsolve-vs-pwerm · KNAV, "PWERM an
 for Allocation of Value" —
 https://uk.knavcpa.com/wp-content/uploads/2023/03/PWERM-AND-HYBRID-METHODS.pdf · West,
 "Better approximations to cumulative normal functions", Wilmott Magazine (2005).
+
+### Phantom units and profits interests
+
+`lib/openstartup/syntheticEquity.ts` — computes the grant-date threshold of an LLC profits
+interest and checks a grant against Rev. Proc. 93-27 and 2001-43; checks a phantom-unit plan
+against the § 409A exclusions and payment rules; and lists phantom units beside the equity
+fully diluted count. The exit payouts are in the [waterfall](#liquidity-event-waterfall)
+(`phantomUnits` and `profitsInterests` on the analysis inputs), so the waterfall, its
+breakpoints and the [409A prototype](#409a-prototype-allocation) OPM price the same terms.
+
+| Function | Inputs | Returns |
+| --- | --- | --- |
+| `profitsInterestThreshold` | structure before the grant, grant-date equity value | the value per common unit in a liquidation at that value: the lowest threshold with zero liquidation value |
+| `profitsInterestSafeHarbor` | structure with the grant, grant-date equity value, vesting at grant, stated facts | the grant's liquidation value at grant, findings against Rev. Proc. 93-27 §§ 2.01–4.02 and 2001-43 §§ 3–4, the § 83(b) position |
+| `phantomPlan409a` | settlement, base price, grant-date FMV, exercise and vesting terms, payment events | stock-right exclusion, short-term deferral or deferred compensation, with findings per rule |
+| `unitAwardsDilution` | equity fully diluted shares, phantom grants, profits interests | fully diluted shares without phantom units, phantom units and their economic percent beside it, profits interests with thresholds |
+
+Plan terms are inputs. A phantom grant pays each vested unit max(0, reference value − base
+price), with the base at 0 for full-value phantom stock. `payout: 'alongside'` takes the
+per-common-share value behind every preference. It is an option struck at the base price,
+so the payout solves P = n × ((E − P) ÷ S − K), the circular "exit proceeds per common
+share" a VSOP pays once the plan is itself paid. `payout: 'before'` pays a transaction bonus
+of n × max(0, net ÷ referenceShares − K) from net proceeds ahead of the security stack. A
+profits interest shares above `thresholdPerUnit`. With `catchUpPct` c it then takes c% of
+each dollar until its value per unit equals a common unit's. Unvested units follow
+`unvestedAtExit`, as options do.
+
+**Worked example.** Foreman and Kabel, The Tax Adviser (January 2025), replayed in
+`lib/openstartup/__tests__/syntheticEquity.test.ts`. Partnership P is valued at $1,000 (the
+hurdle). X and Y hold Class A units and Z a Class B profits interest taking 20% above the
+hurdle: 500, 500 and 250 units with a $1.00 threshold. At a $1,200 sale X and Y receive $580
+each and Z $40; at $900, $450 each and nothing to Z. With a full catch-up, a $1,750 sale pays Z
+the next $250 and then $500 pro rata: $700, $700 and $350. With a 30% catch-up, a $4,000 sale
+pays Z 30% of the next $2,000 ($600) and X and Y $700 each, then $1,000 pro rata: $1,600,
+$1,600 and $800. The article's second example, a 10% interest above $100 granted when the
+value was $500, has a $40 liquidation value at grant, so the safe-harbor check fails it.
+Equidam's phantom-share example (10,000,000 shares, 50,000 units, EUR 1.00 base, EUR 50M exit)
+pays 200,000 to appreciation units and 250,000 to full-value units, and at EUR 8M pays 0 and
+40,000. Holding the CPA Journal options as profits interests struck at $0.75 leaves Exhibit 6
+unchanged at $759,759.
+
+**Serves:** [Get a 409A valuation](https://ultrametric.ai/processes/get-a-409a-valuation) · [Issue employee equity awards](https://ultrametric.ai/processes/issue-employee-equity-awards)
+
+**Honesty boundaries.** The checklists apply stated facts to the cited text. Grant-date fair
+market value, plan definitions, the exit definition's match to a § 1.409A-3(i)(5) change in
+control event, and whether an exit condition is a substantial risk of forfeiture are inputs or
+flags for counsel. No published German VSOP example runs a payout through preferences with
+numbers; Orrick's VSOP guide gives the formula and ordering in prose, which the 'alongside'
+mode follows. Tax treatment outside US-FED returns `unsupported`. The OPM refuses 'before'
+payouts as it refuses other exit deductions. Profits interests with safes outstanding,
+overlapping catch-ups, and partial catch-ups in the direct equilibrium solver are
+unsupported.
+
+**Sources.** Rev. Proc. 93-27, 1993-2 C.B. 343, §§ 2.01, 2.02, 4.01, 4.02 (Tax Notes printout,
+https://wcginc.com/wp-content/documents/taxcourt/Rev.Proc.93-27.pdf; irs.gov does not host it)
+via rules `us-fed.profits-interest-safe-harbor` and
+`us-fed.profits-interest-safe-harbor-exceptions` · Rev. Proc. 2001-43, 2001-34 I.R.B. 191,
+§§ 3–4 (https://www.irs.gov/pub/irs-irbs/irb01-34.pdf) via `us-fed.profits-interest-unvested-grant`
+· Treas. Reg. § 1.409A-1(b)(4)(i)(A), (b)(5)(i)(B), (d)(1) and § 1.409A-3(a), (i)(5)(i),
+(i)(5)(iv)(A) (https://www.ecfr.gov/current/title-26/section-1.409A-1, section-1.409A-3) via
+`us-fed.409a-short-term-deferral`, `us-fed.409a-sar-exclusion`,
+`us-fed.409a-permissible-payment-events`, `us-fed.409a-change-in-control-event`,
+`us-fed.409a-transaction-based-compensation` · Foreman and Kabel, "Profits interests: The
+most tax-efficient equity grant to employees", The Tax Adviser (January 2025) —
+https://www.thetaxadviser.com/issues/2025/jan/profits-interests-the-most-tax-efficient-equity-grant-to-employees/
+· Faloppa, "Phantom Shares vs Stock Options for European Startups", Equidam —
+https://www.equidam.com/phantom-shares-vs-stock-options/ · Orrick, "OLNS#8 ESOPs, VSOPs &
+Co." (2025/26 edition), pp. 53–54 —
+https://media.orrick.com/Media%20Library/public/files/insights/2021/olns-8-esops-vsops-co.pdf
 
 ### Offer / equity-comp scenarios
 

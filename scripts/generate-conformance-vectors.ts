@@ -29,6 +29,7 @@ import * as round from '../lib/openstartup/round'
 import * as roundComposer from '../lib/openstartup/roundComposer'
 import * as rule701 from '../lib/openstartup/rule701'
 import * as runway from '../lib/openstartup/runway'
+import * as syntheticEquity from '../lib/openstartup/syntheticEquity'
 import * as secondaryLiquidity from '../lib/openstartup/secondaryLiquidity'
 import * as unitEconomics from '../lib/openstartup/unitEconomics'
 import * as valuation409a from '../lib/openstartup/valuation409a'
@@ -859,6 +860,54 @@ export const CONFORMANCE_MODULES: readonly ConformanceModuleDef[] = [
           becomesDefaultDead: true,
           runwayDeltaMonths: null,
         },
+      },
+    ],
+  },
+  {
+    id: 'syntheticEquity',
+    ns: syntheticEquity,
+    fn: 'profitsInterestSafeHarbor',
+    cases: [
+      {
+        name: 'tax-adviser-hurdle-at-grant-value',
+        description:
+          'Partnership P valued at $1,000: X and Y hold 500 Class A units each; Z holds 250 Class B units with a $1.00 ' +
+          'threshold (the $1,000 hurdle over 1,000 Class A units). A liquidation at $1,000 pays Z nothing, so the grant ' +
+          'is a profits interest (Rev. Proc. 93-27 sec. 2.02).',
+        source: 'Foreman and Kabel, "Profits interests: The most tax-efficient equity grant to employees", The Tax Adviser, Jan 2025',
+        inputs: [
+          {
+            structure: {
+              common: [
+                { name: 'X', shares: 500, class: 'Class A' },
+                { name: 'Y', shares: 500, class: 'Class A' },
+              ],
+              profitsInterests: [{ name: 'Z', units: 250, thresholdPerUnit: 1, class: 'Class B' }],
+            },
+            grant: 'Z',
+            equityValueAtGrant: 1000,
+            unvestedAtGrant: false,
+            facts: { predictableIncomeStream: false, disposedWithinTwoYears: false, publiclyTradedPartnership: false },
+          },
+        ],
+        expected: { liquidationValueAtGrant: 0, minimumThresholdPerUnit: 1, status: 'within-safe-harbor', election83b: 'not-applicable' },
+      },
+      {
+        name: 'tax-adviser-ten-percent-above-100-at-500',
+        description:
+          'A 10% interest above the first $100 (100 units over 900 member units, threshold $100 / 900 per unit) granted ' +
+          'when the partnership was worth $500: "the 10% interest was in fact worth $40 when granted", 10% x ($500 - $100).',
+        source: 'Foreman and Kabel, "Profits interests: The most tax-efficient equity grant to employees", The Tax Adviser, Jan 2025',
+        tolerance: 0.000001,
+        inputs: [
+          {
+            structure: { common: [{ name: 'Members', shares: 900 }], profitsInterests: [{ name: 'Grant', units: 100, thresholdPerUnit: 100 / 900 }] },
+            grant: 'Grant',
+            equityValueAtGrant: 500,
+            unvestedAtGrant: false,
+          },
+        ],
+        expected: { liquidationValueAtGrant: 40, minimumThresholdPerUnit: 0.555556, status: 'outside-safe-harbor' },
       },
     ],
   },

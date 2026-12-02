@@ -35,6 +35,7 @@ import * as roundAllocation from '../lib/openstartup/roundAllocation'
 import * as roundComposer from '../lib/openstartup/roundComposer'
 import * as rule701 from '../lib/openstartup/rule701'
 import * as runway from '../lib/openstartup/runway'
+import * as syntheticEquity from '../lib/openstartup/syntheticEquity'
 import * as secondaryLiquidity from '../lib/openstartup/secondaryLiquidity'
 import * as unitEconomics from '../lib/openstartup/unitEconomics'
 import * as valuation409a from '../lib/openstartup/valuation409a'
@@ -326,6 +327,26 @@ export const REGISTRY_ENTRIES: readonly RegistryEntryDef[] = [
     exampleArgs: [
       { cash: 200_000, monthlyRevenue: 10_000, monthlyExpenses: 30_000, revenueGrowthPctMoM: 10 },
       [{ monthlyCost: 15_000, startMonth: 3 }],
+    ],
+  },
+  {
+    id: 'syntheticEquity',
+    ns: syntheticEquity,
+    entry: syntheticEquity.profitsInterestSafeHarborEntry,
+    exampleArgs: [
+      {
+        structure: {
+          common: [
+            { name: 'X', shares: 500, class: 'Class A' },
+            { name: 'Y', shares: 500, class: 'Class A' },
+          ],
+          profitsInterests: [{ name: 'Z', units: 250, thresholdPerUnit: 1, class: 'Class B' }],
+        },
+        grant: 'Z',
+        equityValueAtGrant: 1000,
+        unvestedAtGrant: false,
+        facts: { predictableIncomeStream: false, disposedWithinTwoYears: false, publiclyTradedPartnership: false },
+      },
     ],
   },
   {
