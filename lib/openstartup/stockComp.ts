@@ -209,8 +209,9 @@ export interface ModificationValuation {
 }
 
 export type StockCompEvent =
-  /** Unvested units forfeited because service was not rendered. */
-  | { type: 'forfeit'; grantId: string; date: string; quantity: number }
+  /** Unvested units forfeited because service was not rendered. Default: all unvested units
+   * (a termination). */
+  | { type: 'forfeit'; grantId: string; date: string; quantity?: number }
   /** Vested units exercised (options, SARs) or settled (RSUs). sharePrice gives the intrinsic
    * value disclosed and, for cash SARs, the payout. */
   | { type: 'exercise'; grantId: string; date: string; quantity: number; sharePrice?: number }
@@ -328,7 +329,7 @@ export const StockCompGrantSchema = z.object({
 })
 const base = { grantId: z.string(), date: z.string() }
 export const StockCompEventSchema = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('forfeit'), ...base, quantity: z.number() }),
+  z.object({ type: z.literal('forfeit'), ...base, quantity: z.number().optional() }),
   z.object({ type: z.literal('exercise'), ...base, quantity: z.number(), sharePrice: z.number().optional() }),
   z.object({ type: z.literal('expire'), ...base, quantity: z.number().optional() }),
   z.object({ type: z.literal('cancel'), ...base, quantity: z.number().optional() }),
@@ -798,9 +799,10 @@ function applyEvent(m: GrantModel, e: StockCompEvent, framework: Framework): voi
   if (e.type === 'forfeit') {
     const unvested = live().filter((p) => outstandingUnvested(p, d) > 0)
     const available = unvested.reduce((s, p) => s + outstandingUnvested(p, d), 0)
-    if (!Number.isInteger(e.quantity) || e.quantity <= 0 || e.quantity > available)
-      throw new RangeError(`${label}: forfeit quantity must be a positive integer up to the ${available} unvested units`)
-    const parts = splitInteger(e.quantity, unvested.map((p) => outstandingUnvested(p, d)))
+    const qty = e.quantity ?? available
+    if (!Number.isInteger(qty) || qty < 0 || qty > available)
+      throw new RangeError(`${label}: forfeit quantity must be an integer up to the ${available} unvested units`)
+    const parts = splitInteger(qty, unvested.map((p) => outstandingUnvested(p, d)))
     unvested.forEach((p, i) => parts[i]! > 0 && p.forfeits.push({ day: d, units: parts[i]! }))
     return
   }

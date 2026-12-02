@@ -416,6 +416,13 @@ describe('invariants', () => {
     expect(after.totalExpense).toBe(0)
   })
 
+  it('a forfeit without a quantity (a termination) forfeits every unvested unit and keeps vested cost', () => {
+    const r = stockCompensationReport({ ...base, events: [{ type: 'forfeit', grantId: 'g', date: '2027-09-20' }] })
+    // 1,200 at the cliff plus six monthly tranches of 100 had vested: 1,800 × $0.6312.
+    expect(r.totalExpense).toBe(1_136.16)
+    expect(r.optionRollForwards[0].forfeited.units).toBe(3_000)
+  })
+
   it('cancellation without replacement recognizes the unrecognized cost at once (ASC 718-20-35-9)', () => {
     const r = stockCompensationReport({ ...base, events: [{ type: 'cancel', grantId: 'g', date: '2027-06-30' }] })
     const june = r.periods.find((p) => p.label === '2027-06')!
