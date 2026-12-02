@@ -432,21 +432,22 @@ export function election83bStatement(inputs: Election83bStatementInputs): Electi
     throw new RangeError("propertyKind must be 'restricted-stock' or 'early-exercise'")
   }
   if (!inputs.classDescription.trim()) throw new RangeError('classDescription must be non-empty')
-  if (inputs.fmvAtTransferPerShare !== undefined) assertNonNegative(inputs.fmvAtTransferPerShare, 'fmvAtTransferPerShare')
-  if (inputs.pricePaidPerShare !== undefined) assertNonNegative(inputs.pricePaidPerShare, 'pricePaidPerShare')
+  for (const [key, value] of Object.entries({ fmvAtTransferPerShare: inputs.fmvAtTransferPerShare, pricePaidPerShare: inputs.pricePaidPerShare })) {
+    if (value !== undefined && !(Number.isFinite(value) && value >= 0)) throw new RangeError(`${key} must be a finite number >= 0`)
+  }
   const window = election83bWindow(inputs.transferDate)
   const shares = inputs.shares.toLocaleString('en-US')
   const field = (regulation: string, key: string, label: string, value: string, status: StatementFieldStatus) =>
     ({ regulation, key, label, value, status }) satisfies Election83bStatementField
 
-  const issuer = inputs.issuerName?.trim()
+  const issuer = inputs.issuerName?.trim() || undefined
   const acquired = inputs.propertyKind === 'early-exercise' ? ', acquired on exercise of an option before vesting' : ''
   const fmv = inputs.fmvAtTransferPerShare
   const paid = inputs.pricePaidPerShare
   const fmvTotal = fmv === undefined ? null : round2(inputs.shares * fmv)
   const paidTotal = paid === undefined ? null : round2(inputs.shares * paid)
   const amountIncluded = fmvTotal === null || paidTotal === null ? null : round2(Math.max(0, fmvTotal - paidTotal))
-  const restrictions = inputs.restrictions?.trim()
+  const restrictions = inputs.restrictions?.trim() || undefined
   const transferee = inputs.transfereeIsServiceProvider ?? true
 
   const fields: Election83bStatementField[] = [
@@ -494,13 +495,15 @@ export function election83bStatement(inputs: Election83bStatementInputs): Electi
     '',
     `1. Name: ${value('taxpayerName')}. Address: ${value('taxpayerAddress')}. Taxpayer identification number: ${value('taxpayerTin')}. Taxable year: ${value('taxableYear')}.`,
     `2. The property which is the subject of this election is ${value('property')}.`,
-    `3. The property was transferred to the undersigned on ${value('transferDate')}.`,
+    transferee
+      ? `3. The property was transferred to the undersigned on ${value('transferDate')}.`
+      : `3. The property was transferred on ${value('transferDate')} to [transferee name], in connection with services performed by the undersigned.`,
     `4. The property is subject to the following restrictions: ${value('restrictions')}.`,
     `5. The fair market value of the property at the time of transfer (determined without regard to any restriction other than a nonlapse restriction as defined in Treas. Reg. § 1.83-3(h)) is: ${value('fmvAtTransfer')}.`,
     `6. For the property transferred, the undersigned paid: ${value('amountPaid')}.`,
     `7. The amount to include in gross income is ${value('amountIncluded')}.`,
     '',
-    `The undersigned will file this election with the Internal Revenue Service office with which the undersigned files an annual income tax return not later than 30 days after the date of transfer of the property. ${value('copiesFurnished')} The undersigned is the person performing the services in connection with which the property was transferred.`,
+    `The undersigned will file this election with the Internal Revenue Service office with which the undersigned files an annual income tax return not later than 30 days after the date of transfer of the property. ${value('copiesFurnished')} The undersigned is the person performing the services in connection with which the property was transferred${transferee ? '' : ' to the transferee named in item 3'}.`,
     '',
     'Dated: [date]',
     'Signature: [taxpayer signature]',

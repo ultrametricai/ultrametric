@@ -285,12 +285,23 @@ describe('election83bStatement covers Treas. Reg. § 1.83-2(e) and the Rev. Proc
   it('names the transferee copy when the transferee is a different person', () => {
     const s = election83bStatement({ ...base, transfereeIsServiceProvider: false })
     expect(s.fields.find((f) => f.key === 'copiesFurnished')?.value).toContain('transferee')
+    expect(s.text).toContain('3. The property was transferred on 2012-04-01 to [transferee name]')
+    expect(s.text).not.toContain('transferred to the undersigned')
   })
 
   it('rejects malformed inputs', () => {
     expect(() => election83bStatement({ ...base, shares: 0 })).toThrow(RangeError)
     expect(() => election83bStatement({ ...base, transferDate: '2026-02-30' })).toThrow(RangeError)
     expect(() => election83bStatement({ ...base, pricePaidPerShare: -1 })).toThrow(RangeError)
+    expect(() => election83bStatement({ ...base, fmvAtTransferPerShare: Infinity })).toThrow(RangeError)
+  })
+
+  it('keeps placeholders for blank issuer and restrictions', () => {
+    const s = election83bStatement({ ...base, issuerName: '  ', restrictions: '' })
+    expect(s.missing).toContain('property')
+    expect(s.missing).toContain('restrictions')
+    expect(s.text).toContain('of [issuer name]')
+    expect(s.text).toContain('[describe the vesting and repurchase restrictions]')
   })
 })
 
