@@ -90,6 +90,7 @@ describe('document template engine', () => {
     expect(formatTemplateValue('money', '-2500.5')).toBe('-$2,500.50')
     expect(formatTemplateValue('percent', '20')).toBe('20%')
     expect(formatTemplateValue('boolean', false)).toBe('No')
+    expect(formatTemplateValue('year', '2026')).toBe('2026')
   })
 
   it('rejects malformed templates', () => {

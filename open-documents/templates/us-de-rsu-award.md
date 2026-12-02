@@ -11,7 +11,7 @@
 {{#if vestingCommencementDate}}- Vesting commencement date: {{vestingCommencementDate}}
 {{/if}}- Number of RSUs: {{units}}
 - Service vesting schedule: {{vestingSchedule}}
-{{#if liquidityEventRequired}}- Liquidity event condition: an RSU vests only when both the service condition and the liquidity event condition are met. The liquidity event condition is met on the first to occur of a Change in Control or the effective date of the Company's first registration statement for an underwritten public offering of its Common Stock, if that occurs on or before {{liquidityDeadline}}. RSUs for which the liquidity event condition is not met by that date are forfeited.
+{{#if liquidityEventRequired}}- Liquidity event condition: an RSU vests only when both the service condition and the liquidity event condition are met. The liquidity event condition is met on the first to occur of a Corporate Transaction (as defined in the Plan) or the effective date of the Company's first registration statement for an underwritten public offering of its Common Stock, if that occurs on or before {{liquidityDeadline}}. RSUs for which the liquidity event condition is not met by that date are forfeited.
 {{/if}}{{#if boardApprovalDate}}- Board approval date: {{boardApprovalDate}}
 {{/if}}
 By signing below, the Participant confirms receipt of this Award Notice, the RSU Award Agreement, and the Plan, and agrees to their terms.

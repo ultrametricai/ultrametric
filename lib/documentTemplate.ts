@@ -21,6 +21,7 @@ export const TEMPLATE_FIELD_TYPES = [
   'decimal',
   'money',
   'percent',
+  'year',
   'boolean',
   'enum',
   'list',
@@ -220,6 +221,8 @@ function checkScalar(f: TemplateField, v: unknown, at: string): string | null {
     }
     case 'integer':
       return typeof v === 'string' && INT_RE.test(v) ? null : `${at}: non-negative integer string`
+    case 'year':
+      return typeof v === 'string' && /^\d{4}$/.test(v) ? null : `${at}: four-digit year`
     case 'decimal':
     case 'money':
     case 'percent':
@@ -233,10 +236,18 @@ function checkScalar(f: TemplateField, v: unknown, at: string): string | null {
   }
 }
 
-/** Validate supplied values against the fields. Empty array = valid. */
-export function validateTemplateValues(fields: TemplateField[], values: TemplateValues): string[] {
+function present(value: TemplateValue | undefined): boolean {
+  return Array.isArray(value) ? value.length > 0 : value !== undefined && value !== false
+}
+
+/** Validate supplied values against the fields. `requiresAny` names fields of which at least one
+ * must be present, true, or a non-empty list (a consent with no action is invalid). Empty array =
+ * valid. */
+export function validateTemplateValues(fields: TemplateField[], values: TemplateValues, requiresAny: string[] = []): string[] {
   const errors: string[] = []
   if (values === null || typeof values !== 'object' || Array.isArray(values)) return ['values must be an object']
+  if (requiresAny.length > 0 && !requiresAny.some((name) => present(Object.hasOwn(values, name) ? values[name] : undefined)))
+    errors.push(`one of ${requiresAny.join(', ')} is required`)
   const byName = new Map(fields.map((f) => [f.name, f]))
   for (const key of Object.keys(values)) if (!byName.has(key)) errors.push(`${key}: not a template field`)
   for (const f of fields) {
@@ -318,8 +329,12 @@ export function formatTemplateValue(type: TemplateFieldType, value: TemplateScal
 }
 
 /** Render a template body with validated values. Throws TemplateError listing every problem. */
-export function renderTemplate(body: string, fields: TemplateField[], values: TemplateValues): string {
-  const errors = [...validateTemplateFields(fields), ...validateTemplateBody(body, fields), ...validateTemplateValues(fields, values)]
+export function renderTemplate(body: string, fields: TemplateField[], values: TemplateValues, requiresAny: string[] = []): string {
+  const errors = [
+    ...validateTemplateFields(fields),
+    ...validateTemplateBody(body, fields),
+    ...validateTemplateValues(fields, values, requiresAny),
+  ]
   if (errors.length > 0) throw new TemplateError(errors)
   const top = new Map(fields.map((f) => [f.name, f]))
   type Scope = { alias: string; list: TemplateField; item: TemplateItem }
@@ -333,7 +348,7 @@ export function renderTemplate(body: string, fields: TemplateField[], values: Te
   }
   const test = (c: Condition, scope?: Scope): boolean => {
     const { value } = lookup(c.path, scope)
-    if (c.op === 'truthy') return Array.isArray(value) ? value.length > 0 : value !== undefined && value !== false
+    if (c.op === 'truthy') return present(value)
     return c.op === '==' ? value === c.value : value !== c.value
   }
   const emit = (list: Node[], scope?: Scope): string =>

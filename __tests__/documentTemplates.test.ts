@@ -63,6 +63,49 @@ describe('document templates', () => {
     }
   })
 
+  it('prints tax years ungrouped and requires an action in consents', () => {
+    const registry = loadTemplateRegistry()
+    for (const id of ['us-fed-83b-election', 'us-de-restricted-stock-purchase']) {
+      const t = registry.templates.find((x) => x.id === id)!
+      expect(renderTemplate(loadTemplateBody(t), t.fields, t.example, t.requires_any)).toContain('calendar year 2026')
+    }
+    for (const id of ['us-de-stockholder-consent', 'us-de-board-consent']) {
+      const t = registry.templates.find((x) => x.id === id)!
+      const actions = Object.fromEntries(Object.entries(t.example).filter(([key]) => !t.requires_any!.includes(key)))
+      expect(() => renderTemplate(loadTemplateBody(t), t.fields, actions, t.requires_any)).toThrow(/one of .* is required/)
+    }
+  })
+
+  it('values the SAFE liquidity payout in dollars', () => {
+    const safe = loadTemplateRegistry().templates.find((t) => t.id === 'us-de-safe')!
+    const out = renderTemplate(loadTemplateBody(safe), safe.fields, safe.example)
+    expect(out).toContain('measured at the per-share consideration payable to holders of Common Stock')
+  })
+
+  it('rejects unclear licences for adapted text and non-text signer fields', () => {
+    const good = loadTemplateRegistry()
+    const known = { documentIds: new Set(loadDocumentRegistry().documents.map((d) => d.id)), ruleIds: new Set<string>() }
+    const election = good.templates.find((t) => t.id === 'us-fed-83b-election')!
+    const consent = good.templates.find((t) => t.id === 'us-de-stockholder-consent')!
+    const errors = validateTemplateRegistry(
+      {
+        updated_on: good.updated_on,
+        templates: [
+          { ...election, license: 'free-download' },
+          { ...consent, signers: [{ role: 'Stockholder', name_field: 'shares' }] },
+        ],
+      },
+      (t) => loadTemplateBody(t),
+      known,
+    )
+    expect(errors).toEqual(
+      expect.arrayContaining([
+        'template us-fed-83b-election: open-licensed text needs a licence in public-domain, cc0, cc-by-4.0, ogl',
+        'template us-de-stockholder-consent: signer Stockholder name_field shares is not a text field',
+      ]),
+    )
+  })
+
   it('rejects broken registries', () => {
     const good = loadTemplateRegistry()
     const known = { documentIds: new Set(loadDocumentRegistry().documents.map((d) => d.id)), ruleIds: new Set<string>() }
@@ -74,7 +117,7 @@ describe('document templates', () => {
     const errors = validateTemplateRegistry(broken, () => 'no notice {{companyName}}', known)
     expect(errors).toEqual(
       expect.arrayContaining([
-        `template ${t.id}: a link-only licence cannot carry template text`,
+        `template ${t.id}: original text needs a licence in apache-2.0`,
         `template ${t.id}: third_party_forms cites unknown document no-such-doc`,
         `template ${t.id}: law_rule_ids cites unknown rule no.rule`,
         `template ${t.id}: needs at least one signer`,

@@ -24,6 +24,13 @@ export type TemplateSigningType = (typeof TEMPLATE_SIGNING_TYPES)[number]
 
 export const TEMPLATE_SOURCE_KINDS = ['original', 'open-licensed'] as const
 
+/** Licence classes that permit publishing modified text. Original text carries the repository
+ * licence; an adapted source must carry one of the others. */
+export const TEMPLATE_LICENSES = {
+  original: ['apache-2.0'],
+  'open-licensed': ['public-domain', 'cc0', 'cc-by-4.0', 'ogl'],
+} as const satisfies Record<(typeof TEMPLATE_SOURCE_KINDS)[number], readonly DocumentLicense[]>
+
 /** The sentence every template body carries, verbatim. */
 export const TEMPLATE_NOTICE =
   'This document was generated from an open template. It is not legal advice. Have qualified counsel review it before anyone signs it.'
@@ -59,6 +66,8 @@ export interface DocumentTemplate {
   /** Who signs: each role names the text field that holds the signer's name. */
   signers: Array<{ role: string; name_field: string }>
   fields: TemplateField[]
+  /** Fields of which at least one must be present: a consent must take an action. */
+  requires_any?: string[]
   /** Fictional example values; rendered by the gate. */
   example: TemplateValues
 }
@@ -122,9 +131,10 @@ export function validateTemplateRegistry(
     if (!DOCUMENT_USE_CASES.includes(t.use_case)) errors.push(`${where}: unknown use_case`)
     if (!TEMPLATE_SIGNING_TYPES.includes(t.signing_document_type)) errors.push(`${where}: unknown signing_document_type`)
     if (typeof t.license !== 'string' || !Object.hasOwn(DOCUMENT_LICENSES, t.license)) errors.push(`${where}: unknown license class`)
-    if (t.license === 'proprietary-link-only') errors.push(`${where}: a link-only licence cannot carry template text`)
     if (!t.source || !TEMPLATE_SOURCE_KINDS.includes(t.source.kind)) errors.push(`${where}: unknown source kind`)
     else {
+      const allowed: readonly string[] = TEMPLATE_LICENSES[t.source.kind]
+      if (!allowed.includes(t.license)) errors.push(`${where}: ${t.source.kind} text needs a licence in ${allowed.join(', ')}`)
       if (typeof t.source.note !== 'string' || t.source.note.length < 30) errors.push(`${where}: source.note must state the basis`)
       if (t.source.kind === 'open-licensed' && !t.source.url?.startsWith('https://')) errors.push(`${where}: open-licensed source needs an HTTPS url`)
       if (t.source.kind === 'original' && t.source.url !== undefined) errors.push(`${where}: original text has no source url`)
@@ -146,7 +156,7 @@ export function validateTemplateRegistry(
     if (!Array.isArray(t.signers) || t.signers.length === 0) errors.push(`${where}: needs at least one signer`)
     for (const s of t.signers ?? []) {
       const f = fields.get(s.name_field)
-      const listItem = [...fields.values()].find((x) => x.type === 'list' && x.item_fields?.some((i) => i.name === s.name_field))
+      const listItem = [...fields.values()].find((x) => x.type === 'list' && x.item_fields?.some((i) => i.name === s.name_field && i.type === 'text'))
       if (typeof s.role !== 'string' || s.role.trim() === '') errors.push(`${where}: signer needs a role`)
       if (f?.type !== 'text' && !listItem) errors.push(`${where}: signer ${s.role} name_field ${s.name_field} is not a text field`)
     }
@@ -157,10 +167,11 @@ export function validateTemplateRegistry(
     }
     if (!text.includes(TEMPLATE_NOTICE)) errors.push(`${where}: body must carry the template notice verbatim`)
     errors.push(...validateTemplateBody(text, t.fields ?? []).map((e) => `${where}: ${e}`))
-    errors.push(...validateTemplateValues(t.fields ?? [], t.example ?? {}).map((e) => `${where}: example ${e}`))
+    for (const name of t.requires_any ?? []) if (!fields.has(name)) errors.push(`${where}: requires_any names unknown field ${name}`)
+    errors.push(...validateTemplateValues(t.fields ?? [], t.example ?? {}, t.requires_any).map((e) => `${where}: example ${e}`))
     if (fieldErrors.length === 0) {
       try {
-        renderTemplate(text, t.fields, t.example)
+        renderTemplate(text, t.fields, t.example, t.requires_any)
       } catch (e) {
         errors.push(`${where}: example does not render: ${(e as Error).message}`)
       }

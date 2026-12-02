@@ -216,7 +216,8 @@ than duplicating rows:
 `templates/` holds document text published here, with merge fields, so the API and agents can
 fill it from cap-table ledger data and send it for signature. Each template is either original
 text written for this repository (licensed under the repository's Apache 2.0 `LICENSE`) or text
-whose publisher licence permits redistribution with modification. Forms whose terms do not
+whose publisher licence permits redistribution with modification (public domain, CC0, CC BY 4.0,
+or the Open Government Licence; the gate rejects other classes). Forms whose terms do not
 permit that stay link-only records above and are cited from the template's
 `third_party_forms`. The licence review behind each choice (checked 2026-12-02):
 
@@ -251,11 +252,12 @@ A template is a `registry.json` record plus a Markdown body. The record states `
 `file`, `version`, `jurisdiction`, `use_case`, `signing_document_type` (the signing flow's
 document type), `license`, `source` (`original`, or `open-licensed` with the source URL),
 `third_party_forms`, `law_rule_ids` (open-law rules), `authorities` (primary sources with
-URLs), `signers` (role and the field holding the signer's name), `fields`, and a fictional
-`example`.
+URLs), `signers` (role and the text field holding the signer's name), `fields`, optional
+`requires_any` (fields of which at least one must be set, so a consent always takes an action),
+and a fictional `example`.
 
 Field types are `text`, `date` (ISO input, printed "March 2, 2026"), `integer`, `decimal`,
-`money` (USD), `percent`, `boolean`, `enum` (with `options`), and `list` (with `item_fields`,
+`money` (USD), `percent`, `year` (printed without grouping), `boolean`, `enum` (with `options`), and `list` (with `item_fields`,
 no nesting). Values are strings for numbers so no precision is lost.
 
 The body is a Markdown subset (`#` headings, paragraphs, `- ` and `1. ` lists, `**bold**`, and
