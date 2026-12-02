@@ -246,6 +246,18 @@ describe('phantom units in the waterfall', () => {
     }
     const cents = waterfallSweep(tiny, [0.06]).points[0]!.byClass.reduce((a, c) => a + c.total, 0)
     expect(Math.round(cents * 100)).toBe(6)
+    const carved: WaterfallAnalysisInputs = {
+      common: [{ name: 'One', shares: 1 }],
+      phantomUnits: [{ name: 'P', units: 1, basePrice: 0, payout: 'before', referenceShares: 7 }],
+      deductions: { carveOut: { fixed: 0.006, recipients: [{ name: 'M', weight: 1 }] } },
+    }
+    for (const exit of [0.014, 0.02, 0.031]) {
+      const point = waterfallSweep(carved, [exit]).points[0]!
+      expect(point.byClass.every((c) => c.total >= 0)).toBe(true)
+      const r = waterfallAnalysis(carved, exit)
+      expect(r.rows.every((x) => x.total >= 0)).toBe(true)
+      expect(Math.round(r.rows.reduce((a, x) => a + x.total, 0) * 100)).toBe(Math.round(r.reconciliation.netProceeds * 100))
+    }
     const point = waterfallSweep(inputs, [50 * M]).points[0]!
     expect(point.byClass).toEqual([
       { class: 'Common', total: 49_800_000 },

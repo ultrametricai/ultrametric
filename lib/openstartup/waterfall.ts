@@ -1637,6 +1637,21 @@ function unitGrantNotes(inputs: WaterfallAnalysisInputs, bonusCents: number): st
   return out
 }
 
+/**
+ * Net proceeds in cents split into the equity value, the carve-out and before-stack phantom
+ * payouts. Without phantom payouts the equity rounds alone and the carve-out takes the rest;
+ * with them the three amounts share round2(net) by largest remainder, so none is negative.
+ */
+function closingCents(net: number, carveOut: number, equity: number, bonuses: readonly number[]): { equityCents: number; carveCents: number; bonusCents: number } {
+  const bonus = bonuses.reduce((a, b) => a + b, 0)
+  if (!(bonus > 0)) {
+    const equityCents = round2(equity)
+    return { equityCents, carveCents: round2(round2(net) - equityCents), bonusCents: 0 }
+  }
+  const [equityCents, carveCents, bonusCents] = allocateCents(round2(net), [equity, carveOut, bonus]) as [number, number, number]
+  return { equityCents, carveCents, bonusCents }
+}
+
 /** Split each security's exact dollars over its holders (by shares). */
 function holderAmounts(schedule: BreakpointSchedule, exact: Map<string, number>): { sec: SecuritySummary; holder: { name: string; shares: number }; amount: number }[] {
   const out: { sec: SecuritySummary; holder: { name: string; shares: number }; amount: number }[] = []
@@ -1675,10 +1690,7 @@ export function waterfallAnalysis(inputs: WaterfallAnalysisInputs, exitValue: nu
   if (!(exitValue >= 0) || !Number.isFinite(exitValue)) throw new RangeError('exitValue must be a finite number >= 0')
   const schedule = waterfallBreakpoints(inputs)
   const { net, carveOut, equity, bonuses } = exitToEquity(exitValue, schedule.deductions)
-  const equityCents = round2(equity)
-  const bonus = bonuses.reduce((a, b) => a + b, 0)
-  const bonusCents = bonus > 0 ? round2(round2(net) - equityCents - round2(carveOut)) : 0
-  const carveCents = round2(round2(net) - equityCents - bonusCents)
+  const { equityCents, carveCents, bonusCents } = closingCents(net, carveOut, equity, bonuses)
 
   const exact = allocateAtEquityValue(schedule, equity)
   const parts = holderAmounts(schedule, exact)
@@ -1824,14 +1836,13 @@ export function waterfallSweep(
   const schedule = waterfallBreakpoints(inputs)
   const points = exits.map((exitValue) => {
     const { net, carveOut, equity, bonuses } = exitToEquity(exitValue, schedule.deductions)
+    const { equityCents, bonusCents } = closingCents(net, carveOut, equity, bonuses)
     const exact = allocateAtEquityValue(schedule, equity)
     const classTotals = schedule.classes.map((c) => schedule.securities.filter((s) => s.class === c).reduce((a, s) => a + (exact.get(s.id) ?? 0), 0))
-    const cents = allocateCents(round2(equity), classTotals)
+    const cents = allocateCents(equityCents, classTotals)
     const byClass = schedule.classes.map((c, i) => ({ class: c, total: cents[i]! }))
     const plans = schedule.deductions.bonusPlans ?? []
-    // The same cents as waterfallAnalysis: one bonus budget shared by largest remainder.
-    const bonus = bonuses.reduce((a, b) => a + b, 0)
-    const planCents = bonus > 0 ? allocateCents(round2(round2(net) - round2(equity) - round2(carveOut)), bonuses) : bonuses.map(() => 0)
+    const planCents = allocateCents(bonusCents, bonuses)
     for (const c of [...new Set(plans.map((b) => b.class))]) {
       const total = round2(plans.reduce((a, b, i) => a + (b.class === c ? planCents[i]! : 0), 0))
       const row = byClass.find((r) => r.class === c)
@@ -1840,7 +1851,7 @@ export function waterfallSweep(
     }
     return {
       exitValue,
-      equityValue: round2(equity),
+      equityValue: equityCents,
       commonValuePerShare: roundPrice(commonValuePerShareAt(schedule, equity)),
       byClass,
     }
