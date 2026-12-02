@@ -100,8 +100,8 @@ export function modelDecimalRound(input: DecimalRoundInput): RoundResult {
     fail("SAFE ids must be unique.");
   for (const safe of input.safes) {
     if (dec(safe.amount).lte(0)) fail("SAFE amount must be positive.");
-    if (safe.cap !== undefined && dec(safe.cap).lte(safe.amount))
-      fail("SAFE cap must exceed its investment.");
+    if (safe.cap !== undefined && dec(safe.cap).lte(safe.valuationType === "pre_money" ? 0 : safe.amount))
+      fail("SAFE cap must be positive; a post-money cap must exceed its investment.");
   }
   for (const investment of input.investments)
     if (dec(investment.amount).lte(0)) fail("Investment amount must be positive.");
@@ -219,7 +219,7 @@ export type ConvertibleAssumptionInput = {
 };
 export type ConvertibleAssumptionResult = {
   conversions: { id: string; shares: string; method: "cap" | "discount" | "round"; price: string }[];
-  unconverted: { id: string; reason: "no_cap_or_price" }[];
+  unconverted: { id: string; reason: "no_cap_or_price" | "below_one_share" }[];
   convertedShares: string;
   fullyDilutedShares: string;
   rounding: string;
@@ -270,12 +270,16 @@ export function convertAtAssumption(input: ConvertibleAssumptionInput): Converti
     const total = totalShares(shares);
     const next = terms.map((t, i) => {
       const [n, d] = t.discount;
-      const byPrice = price === undefined ? BigInt(-1) : t.amount * d / (price * (d - n));
-      const byCap = t.cap === undefined ? BigInt(-1)
-        : t.post ? t.amount * (fd + total - shares[i]!) / (t.cap - t.amount)
-        : t.amount * fd / t.cap;
-      routes[i] = byCap >= byPrice ? "cap" : n > BigInt(0) ? "discount" : "round";
-      return byCap > byPrice ? byCap : byPrice;
+      // Exact share quantities as [numerator, denominator]; the larger one is the lower price.
+      const byPrice = price === undefined ? undefined : [t.amount * d, price * (d - n)] as const;
+      const byCap = t.cap === undefined ? undefined
+        : t.post ? [t.amount * (fd + total - shares[i]!), t.cap - t.amount] as const
+        : [t.amount * fd, t.cap] as const;
+      const capWins = byCap !== undefined
+        && (byPrice === undefined || byCap[0] * byPrice[1] >= byPrice[0] * byCap[1]);
+      routes[i] = capWins ? "cap" : n > BigInt(0) ? "discount" : "round";
+      const [num, den] = (capWins ? byCap : byPrice)!;
+      return num / den;
     });
     converged = next.every((value, i) => value === shares[i]);
     shares = next;
@@ -283,15 +287,16 @@ export function convertAtAssumption(input: ConvertibleAssumptionInput): Converti
   if (!converged) fail("Conversion did not converge.");
   const convertedShares = totalShares(shares);
   return {
-    conversions: converting.map((s, i) => ({
+    conversions: converting.flatMap((s, i) => shares[i]! > BigInt(0) ? [{
       id: s.id,
       shares: shares[i]!.toString(),
       method: routes[i]!,
-      price: shares[i]! > BigInt(0) ? dec(s.amount).div(shares[i]!.toString()).toFixed(18) : "0",
-    })),
-    unconverted: input.instruments
-      .filter(s => !converting.includes(s))
-      .map(s => ({ id: s.id, reason: "no_cap_or_price" as const })),
+      price: dec(s.amount).div(shares[i]!.toString()).toFixed(18),
+    }] : []),
+    unconverted: input.instruments.flatMap((s): ConvertibleAssumptionResult["unconverted"] =>
+      !converting.includes(s) ? [{ id: s.id, reason: "no_cap_or_price" as const }]
+      : shares[converting.indexOf(s)] === BigInt(0) ? [{ id: s.id, reason: "below_one_share" as const }]
+      : []),
     convertedShares: convertedShares.toString(),
     fullyDilutedShares: (fd + convertedShares).toString(),
     rounding: "Whole shares floor using exact integer ratios; prices display at 18 decimal places.",

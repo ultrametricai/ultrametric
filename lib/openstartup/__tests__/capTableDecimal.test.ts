@@ -209,6 +209,24 @@ describe('conversion at an assumed price', () => {
     })
     expect(result.conversions.map(c => c.shares)).toEqual(['588235', '1176470'])
   })
+  it('labels the route with the lowest exact price and reports sub-share amounts as unconverted', () => {
+    // Both routes floor to one share; the $0.55 round price is below the $0.60 cap price.
+    const close = convertAtAssumption({ fullyDilutedShares: '10', pricePerShare: '0.55',
+      instruments: [{ id: 'a', amount: '1', cap: '6', capBasis: 'pre_money' }] })
+    expect(close.conversions[0]).toMatchObject({ shares: '1', method: 'round' })
+    const small = convertAtAssumption({ fullyDilutedShares: '10', pricePerShare: '2',
+      instruments: [{ id: 'a', amount: '1', capBasis: 'post_money' }] })
+    expect(small.conversions).toEqual([])
+    expect(small.unconverted).toEqual([{ id: 'a', reason: 'below_one_share' }])
+  })
+  it('accepts a pre-money cap at or below the investment in a round', () => {
+    const result = modelDecimalRound({
+      fullyDilutedShares: '10000000', availablePoolShares: '0', poolTargetPct: 0,
+      safes: [{ id: 's', holderId: 's', amount: '1000000', cap: '1000000', valuationType: 'pre_money' }],
+      preMoney: '100000000', investments: [{ holderId: 'investor', amount: '1000000' }],
+    })
+    expect(result.conversions[0]).toMatchObject({ shares: '10000000', method: 'cap' })
+  })
   it('rejects caps that sell the whole company and duplicate ids', () => {
     expect(() => convertAtAssumption({ fullyDilutedShares: '100', instruments: [
       { id: 'a', amount: '6', cap: '10', capBasis: 'post_money' },
