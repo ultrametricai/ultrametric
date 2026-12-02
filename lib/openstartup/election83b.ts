@@ -368,7 +368,7 @@ export interface Election83bStatementInputs {
   issuerName?: string
   /** ISO YYYY-MM-DD: the § 1.83-3(a) transfer (the purchase or the exercise). */
   transferDate: string
-  /** e.g. 'calendar year 2026'. When absent, the calendar year of the transfer is used and flagged. */
+  /** e.g. 'calendar year 2026'. When absent, the field is a placeholder listed in `missing`. */
   taxableYear?: string
   /** The nature of the restrictions (vesting and repurchase terms). */
   restrictions?: string
@@ -380,10 +380,10 @@ export interface Election83bStatementInputs {
   transfereeIsServiceProvider?: boolean
 }
 
-/** provided: from the inputs. derived: computed from the inputs. assumed: a default the
- * caller must confirm. placeholder: personal data the taxpayer adds to the signed copy
- * (never accepted as input). missing: a required fact the inputs do not supply. */
-export type StatementFieldStatus = 'provided' | 'derived' | 'assumed' | 'placeholder' | 'missing'
+/** provided: from the inputs. derived: computed from the inputs. placeholder: personal data
+ * the taxpayer adds to the signed copy (never accepted as input). missing: a required fact
+ * the inputs do not supply. */
+export type StatementFieldStatus = 'provided' | 'derived' | 'placeholder' | 'missing'
 
 export interface Election83bStatementField {
   /** The § 1.83-2(e) paragraph, or 'sample-7' for Rev. Proc. 2012-29 § 6 item 7. */
@@ -464,7 +464,7 @@ export function election83bStatement(inputs: Election83bStatementInputs): Electi
     field('(e)(3)', 'transferDate', 'Date of transfer', inputs.transferDate, 'provided'),
     inputs.taxableYear?.trim()
       ? field('(e)(3)', 'taxableYear', 'Taxable year', inputs.taxableYear.trim(), 'provided')
-      : field('(e)(3)', 'taxableYear', 'Taxable year', `calendar year ${inputs.transferDate.slice(0, 4)}`, 'assumed'),
+      : field('(e)(3)', 'taxableYear', 'Taxable year', '[taxable year]', 'missing'),
     field('(e)(4)', 'restrictions', 'Restrictions', restrictions ?? '[describe the vesting and repurchase restrictions]', restrictions ? 'provided' : 'missing'),
     fmvTotal === null
       ? field('(e)(5)', 'fmvAtTransfer', 'Fair market value at transfer', '[FMV per share] per share x ' + shares + ' shares', 'missing')
