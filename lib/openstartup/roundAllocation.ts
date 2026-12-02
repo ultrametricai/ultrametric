@@ -306,6 +306,7 @@ export function allocateProRata(input: ProRataAllocationInput): ProRataAllocatio
     if (weightSum === ZERO) break
     let given = ZERO
     const capped: number[] = []
+    const offeredNow = unsubscribed
     active.forEach((i, k) => {
       const room = big(input.rights[i]!.oversubscribeShares!) - over[i]!
       const share = (unsubscribed * weights[k]!) / weightSum
@@ -316,13 +317,17 @@ export function allocateProRata(input: ProRataAllocationInput): ProRataAllocatio
     })
     unsubscribed -= given
     if (!capped.length) {
-      // Nobody hit a cap, so each holder has room for one more share: the shares left by
-      // flooring go one each to the largest remainders (ties to input order).
-      const extra = largestRemainder(unsubscribed, weights)
-      active.forEach((i, k) => {
-        over[i]! += extra[k]!
-      })
-      unsubscribed -= total(extra)
+      // Nobody hit a cap, so each holder has room for one more share. The shares left by
+      // flooring (fewer than the holders) go one each to the largest remainders of this
+      // division, ties to input order.
+      const order = active
+        .map((i, k) => ({ i, k, r: (offeredNow * weights[k]!) % weightSum }))
+        .sort((a, b) => (a.r === b.r ? a.k - b.k : a.r > b.r ? -1 : 1))
+      for (const { i } of order) {
+        if (unsubscribed === ZERO) break
+        over[i]! += ONE
+        unsubscribed -= ONE
+      }
       break
     }
     active = active.filter((i) => !capped.includes(i))

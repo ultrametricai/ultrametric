@@ -135,6 +135,25 @@ describe('allocateProRata', () => {
     expect(r.unsoldShares).toBe('0')
   })
 
+  it('keeps the flooring remainder within each oversubscription request', () => {
+    // 99 unsubscribed shares split 90:1×10 give the large holder 89 and the others 0 each;
+    // the 10 left go one each to the ten small holders, whose remainders are largest.
+    const small = Array.from({ length: 10 }, (_, k) =>
+      right({ holderId: `s${k}`, heldShares: '1', basisShares: '1000', oversubscribeShares: '50' }))
+    const r = allocateProRata({
+      offeredShares: '1000',
+      rights: [
+        right({ holderId: 'declines', heldShares: '99', basisShares: '1000', takeUp: 'none' }),
+        right({ holderId: 'large', heldShares: '90', basisShares: '1000', oversubscribeShares: '90' }),
+        ...small,
+      ],
+      newInvestors: [],
+    })
+    const over = Object.fromEntries(r.rights.map((x) => [x.holderId, x.oversubscriptionShares]))
+    expect(over.large).toBe('89')
+    for (let k = 0; k < 10; k++) expect(over[`s${k}`]).toBe('1')
+  })
+
   it('applies a super pro rata multiple and cuts back elections that exceed the offering', () => {
     const r = allocateProRata({
       offeredShares: '1000',
