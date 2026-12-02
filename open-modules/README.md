@@ -480,6 +480,8 @@ breakpoint schedule that the 409A prototype's option-pricing method reuses.
 | `waterfallAnalysis` | common, options/warrants with exercise prices, preferred series (multiple, participation, cap, seniority, dividends, conversion ratio), post-money, pre-money, discount-only and unelected MFN safes, notes (day count, simple or annual compounding, maturity stop), debt, expenses, carve-out, escrow, exit value | per-holder rows in cents with decisions and escrow split, per-class totals and per-share values, the reconciliation |
 | `waterfallBreakpoints` | the same inputs | the equity values where each security starts or stops sharing, and each tranche's share fractions by security and class |
 | `waterfallSweep` | the same inputs, a list or range of exit values | per-class proceeds at each exit value |
+| `waterfallScenarios` | the same inputs, a list of exit values | per-holder rows, per-class totals and the reconciliation at each exit value, with the breakpoint schedule |
+| `earnoutWaterfall` | the same inputs, the closing consideration, contingent payments (earnouts, escrow releases) with probabilities and timing | each holder's closing and per-payment proceeds, the all-paid total, and probability-weighted expected and present values |
 | `conversionEquilibrium` | the same inputs, an equity value | each convertible's best-response route solved directly (the cross-check on the breakpoint schedule) |
 | `accruedSeriesDividends` | a series' dividend terms, exit date | accrued cumulative (simple or annual) plus declared-but-unpaid dividends |
 
@@ -506,6 +508,15 @@ shares × $3.00 more). At a $45M exit the per-share level is $3.00 + $9M ÷ 8M =
 Seed takes 2M × $4.125 = $8.25M, founders $22.275M, employees $2.475M and Series A its
 $12M cap. The same file replays Equidam's four structures at five exits and the CPA
 Journal's seven breakpoints and per-range participation percentages.
+
+`earnoutWaterfall` follows the NVCA model charter's allocation of escrow and contingent
+consideration: the closing payment runs through the waterfall alone, and each later payment
+is allocated after the earlier ones as part of the same transaction, so a preference is
+measured against the whole deal. The tests replay WilmerHale's $10 million sale with a
+$3 million escrow: Investor X (20%, $5 million 1x non-participating) takes $5 million of the
+$7 million closing payment and the common take the whole release, or $3.5 million each at
+closing and $1.5 million each from escrow under the pro-rata alternative. Expected values
+enumerate every outcome of independent contingencies.
 
 **Serves:** [Raise pre-seed funding](https://ultrametric.ai/processes/raise-pre-seed-funding) (n6 `liquidityWaterfall`) · [Close a priced equity round](https://ultrametric.ai/processes/close-a-priced-equity-round)
 
@@ -549,7 +560,12 @@ linked from https://www.ycombinator.com/documents · YC "Safe: Discount, no Valu
 (2016 pre-money form) — https://web.archive.org/web/20160305022620/http://www.ycombinator.com/docs/SAFE_Discount.rtf
 · Ashurst Perkins Coie, "What is the Difference Between 'Pre-Money' and 'Post-Money'
 Valuation Cap SAFEs?" (June 15, 2021) —
-https://www.ashurstperkinscoie.com/en/insights/what-is-the-difference-between-pre-money-and-post-money-valuation-cap-safes/.
+https://www.ashurstperkinscoie.com/en/insights/what-is-the-difference-between-pre-money-and-post-money-valuation-cap-safes/
+· NVCA Model Certificate of Incorporation, Art. Fourth B §2.3.4 (allocation of escrow and
+contingent consideration); filed copy: Via Transportation, Inc., Form S-1 Exhibit 3.1 §3(h) —
+https://www.sec.gov/Archives/edgar/data/1603015/000162828025040484/exhibit31-sx1.htm
+· John Demeter, "Liquidation Preference and Why it Matters", WilmerHale Launch (2015) —
+https://launch.wilmerhale.com/research/blog/liquidation-preference-matters.
 
 ### Anti-dilution
 
