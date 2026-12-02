@@ -647,6 +647,17 @@ describe('invariants', () => {
     expect(r.optionRollForwards[0].exercised.units).toBe(100)
   })
 
+  it('expense uses the same whole vested units as the share table', () => {
+    const g2 = simple({
+      fairValuePerUnit: undefined,
+      tranches: [{ vestDate: '2026-01-01', quantity: 50, fairValuePerUnit: 100 }, { vestDate: '2026-01-01', quantity: 50, fairValuePerUnit: 1_000 }],
+      performance: [{ asOf: '2025-01-01', probable: true, quantity: 51 }],
+    })
+    const r = stockCompensationReport({ ...base, grants: [g2], report: years('2025-01-01', '2026-12-31') })
+    expect(r.totalExpense).toBe(27_600) // 26 × $100 + 25 × $1,000
+    expect(r.optionRollForwards[0].outstandingEnding.units).toBe(51)
+  })
+
   it('rejects malformed forfeiture estimates and performance quantities', () => {
     const two = { tranches: [{ vestDate: '2026-01-01', quantity: 50 }, { vestDate: '2027-01-01', quantity: 50 }] }
     const run = (g: StockCompGrant) => stockCompensationReport({ policy: { attribution: 'graded', forfeitures: 'estimate' }, grants: [g], report: years('2025-01-01', '2025-12-31') })

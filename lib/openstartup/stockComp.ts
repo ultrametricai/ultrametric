@@ -585,6 +585,7 @@ function estimatedUnits(m: GrantModel, p: Piece, factor: number, k: number): num
 function costUnits(m: GrantModel, p: Piece, k: number, estimate: boolean): number {
   const factor = outcomeFactor(m, p, k)
   const actual = Math.round(baseUnits(p, k) * factor * 1e6) / 1e6
+  if (serviceComplete(p, k) && !(p.closed && p.closed.day <= k)) return wholeOutcome(m, p, k, serviceComplete)
   if (serviceComplete(p, k) || !estimate) return actual
   const est = estimatedUnits(m, p, factor, k)
   return est === null ? actual : Math.min(est, actual)
@@ -834,11 +835,16 @@ function outcomeFactor(m: GrantModel, p: Piece, k: number): number {
  * cumulative before it, so the total equals the rounded outcome and an earlier piece's
  * allocation never changes when a later one vests. */
 function vestedUnits(m: GrantModel, p: Piece, k: number): number {
-  if (!isVested(p, k)) return 0
+  return wholeOutcome(m, p, k, isVested)
+}
+/** The whole-unit outcome of pieces that are `done` by day k (vested for the share tables,
+ * service-complete for cost), so expense and the vested counts use the same units. */
+function wholeOutcome(m: GrantModel, p: Piece, k: number, done: (x: Piece, k: number) => boolean): number {
+  if (!done(p, k)) return 0
   if (p.closed && p.closed.day <= k) return 0
   const group = m.pieces
     .map((x, i) => ({ x, i }))
-    .filter(({ x }) => x.conditionId === p.conditionId && isVested(x, k) && !(x.closed && x.closed.day <= k))
+    .filter(({ x }) => x.conditionId === p.conditionId && done(x, k) && !(x.closed && x.closed.day <= k))
     .sort((a, b) => vestDayAt(a.x, k) - vestDayAt(b.x, k) || a.i - b.i)
   let before = 0
   let cumulative = 0
