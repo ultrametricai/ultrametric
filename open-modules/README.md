@@ -628,6 +628,7 @@ dated 409A law rules, taking the 409A fair market value as an input it cannot pr
 | `PRESUMPTION_METHODS` / `checkMethodEligibility` | explicit presumption-route inputs | per-method findings; judgments flag |
 | `refreshTriggerChecklist` | FMV date, grant date, events | refresh recommendation |
 | `penaltyIllustration409a` | hypothetical includible amount, underpayment rows | the 20% line plus a simple-interest line |
+| `fmvHistoryReport` | recorded valuations, grants, material events, status date | per-grant findings against the valuation in effect, current refresh status, and a flat warning list |
 
 **Worked example.** The penalty illustration from
 `lib/openstartup/__tests__/grant409aSanity.test.ts`, replaying the percentages of IRC

@@ -17,6 +17,7 @@ import {
   appraisalPresumptionCheck,
   checkMethodEligibility,
   fmvAgeCheck,
+  fmvHistoryReport,
   grantSanityReport,
   penaltyIllustration409a,
   preferredCommonRatioIllustration,
@@ -397,5 +398,122 @@ describe('penaltyIllustration409a (rule us-fed.409a-penalty-additions, IRC § 40
         hypotheticalUnderpayments: [{ underpayment: -1, underpaymentRatePct: 7, yearsOutstanding: 1 }],
       }),
     ).toThrow(RangeError)
+  })
+})
+
+describe('fmvHistoryReport (recorded valuations against recorded grants; fictional fixtures)', () => {
+  const valuations = [
+    { effectiveDate: '2025-03-01', fmvPerShare: 0.2, method: 'independent-appraisal' },
+    { effectiveDate: '2026-01-15', fmvPerShare: 0.5 },
+  ]
+
+  it('picks the latest valuation on or before each grant date and passes a compliant grant', () => {
+    const r = fmvHistoryReport({
+      valuations,
+      grants: [{ id: 'g1', grantDate: '2026-02-01', exercisePrice: 0.5 }],
+      events: [],
+      asOf: '2026-03-01',
+    })
+    const g = r.grants[0]
+    expect(g.valuation?.effectiveDate).toBe('2026-01-15')
+    // 2026-01-15 -> 2026-02-01: 16 + 1 = 17 days.
+    expect(g.valuationAgeDays).toBe(17)
+    expect(g.staleAfter).toBe('2027-01-15')
+    expect(g.worstLevel).toBe('pass')
+    expect(r.warnings).toEqual([])
+    expect(r.current.refreshRecommended).toBe(false)
+    expect(r.producesValuation).toBe(false)
+    expect(r.needsReview).toBe(true)
+  })
+
+  it('warns when the exercise price is below the FMV in effect at the grant', () => {
+    const r = fmvHistoryReport({
+      valuations,
+      grants: [{ id: 'g2', grantDate: '2026-02-01', exercisePrice: 0.2 }],
+      events: [],
+      asOf: '2026-03-01',
+    })
+    expect(r.warnings).toHaveLength(1)
+    expect(r.warnings[0]).toMatchObject({ code: 'strike_below_fmv', grantId: 'g2', level: 'fail', ruleId: 'us-fed.409a-stock-right-exception' })
+  })
+
+  it('reports a grant with no earlier valuation', () => {
+    const r = fmvHistoryReport({
+      valuations,
+      grants: [{ id: 'g0', grantDate: '2025-02-28', exercisePrice: 0.1 }],
+      events: [],
+      asOf: '2026-03-01',
+    })
+    expect(r.grants[0].valuation).toBeNull()
+    expect(r.warnings[0]).toMatchObject({ code: 'no_valuation', grantId: 'g0', level: 'fail', ruleId: 'us-fed.reasonable-method' })
+  })
+
+  it('treats exactly 12 months as inside the window and the next day as stale', () => {
+    const one = [{ effectiveDate: '2025-03-01', fmvPerShare: 0.2 }]
+    const atBoundary = fmvHistoryReport({ valuations: one, grants: [{ id: 'a', grantDate: '2026-03-01', exercisePrice: 0.2 }], events: [], asOf: '2026-03-01' })
+    expect(atBoundary.grants[0].worstLevel).toBe('pass')
+    expect(atBoundary.current.stale).toBe(false)
+    const dayAfter = fmvHistoryReport({ valuations: one, grants: [{ id: 'b', grantDate: '2026-03-02', exercisePrice: 0.2 }], events: [], asOf: '2026-03-02' })
+    expect(dayAfter.warnings.map((w) => w.code)).toEqual(['valuation_stale', 'valuation_stale'])
+    expect(dayAfter.warnings[1].grantId).toBeUndefined()
+    expect(dayAfter.current).toMatchObject({ stale: true, refreshRecommended: true, staleAfter: '2026-03-01', ageDays: 366 })
+  })
+
+  it('fails a grant made after a priced round that the valuation predates', () => {
+    const r = fmvHistoryReport({
+      valuations,
+      grants: [
+        { id: 'before', grantDate: '2026-04-30', exercisePrice: 0.5 },
+        { id: 'after', grantDate: '2026-05-02', exercisePrice: 0.5 },
+      ],
+      events: [{ date: '2026-05-01', kind: 'priced_round', label: 'Series A' }],
+      asOf: '2026-06-01',
+    })
+    expect(r.grants[0].worstLevel).toBe('pass')
+    expect(r.grants[1].eventsSinceValuation).toEqual([{ date: '2026-05-01', kind: 'priced_round', label: 'Series A' }])
+    expect(r.warnings.filter((w) => w.grantId === 'after')).toMatchObject([{ code: 'event_after_valuation', level: 'fail' }])
+    expect(r.current.refreshRecommended).toBe(true)
+    expect(r.worstLevel).toBe('fail')
+  })
+
+  it('a round on the grant date counts; a term sheet or other material change flags', () => {
+    const onGrant = fmvHistoryReport({ valuations, grants: [{ id: 'g', grantDate: '2026-05-01', exercisePrice: 0.5 }], events: [{ date: '2026-05-01', kind: 'priced_round' }], asOf: '2026-05-01' })
+    expect(onGrant.grants[0].worstLevel).toBe('fail')
+    const ts = fmvHistoryReport({ valuations, grants: [{ id: 'g', grantDate: '2026-05-01', exercisePrice: 0.5 }], events: [{ date: '2026-04-01', kind: 'term_sheet' }], asOf: '2026-05-01' })
+    expect(ts.grants[0].worstLevel).toBe('flag')
+    expect(ts.warnings[0]).toMatchObject({ code: 'event_after_valuation', level: 'flag', ruleId: 'us-fed.staleness' })
+    const mc = fmvHistoryReport({ valuations, grants: [{ id: 'g', grantDate: '2026-05-01', exercisePrice: 0.5 }], events: [{ date: '2026-04-01', kind: 'material_change' }], asOf: '2026-05-01' })
+    expect(mc.grants[0].worstLevel).toBe('flag')
+  })
+
+  it('flags a round dated on the valuation effective date and uses the valuation for later grants', () => {
+    const r = fmvHistoryReport({
+      valuations,
+      grants: [{ id: 'g', grantDate: '2026-02-01', exercisePrice: 0.5 }],
+      events: [{ date: '2026-01-15', kind: 'priced_round' }],
+      asOf: '2026-02-01',
+    })
+    expect(r.grants[0].eventsSinceValuation).toEqual([])
+    expect(r.warnings.map((w) => [w.code, w.level])).toEqual([
+      ['event_on_valuation_date', 'flag'],
+      ['event_on_valuation_date', 'flag'],
+    ])
+  })
+
+  it('reports no current valuation and ignores valuations effective after asOf', () => {
+    const r = fmvHistoryReport({ valuations: [{ effectiveDate: '2026-07-01', fmvPerShare: 1 }], grants: [], asOf: '2026-06-01' })
+    expect(r.current).toMatchObject({ latest: null, refreshRecommended: true, worstLevel: 'fail' })
+    expect(r.warnings).toMatchObject([{ code: 'no_valuation', level: 'fail' }])
+  })
+
+  it('rejects malformed records', () => {
+    expect(() => fmvHistoryReport({ valuations: [{ effectiveDate: '2026-02-30', fmvPerShare: 1 }], grants: [], asOf: '2026-06-01' })).toThrow(RangeError)
+    expect(() => fmvHistoryReport({ valuations: [{ effectiveDate: '2026-01-01', fmvPerShare: 0 }], grants: [], asOf: '2026-06-01' })).toThrow(RangeError)
+    expect(() =>
+      fmvHistoryReport({ valuations: [{ effectiveDate: '2026-01-01', fmvPerShare: 1 }, { effectiveDate: '2026-01-01', fmvPerShare: 2 }], grants: [], asOf: '2026-06-01' }),
+    ).toThrow(/share the effective date/)
+    expect(() =>
+      fmvHistoryReport({ valuations, grants: [{ id: 'x', grantDate: '2026-02-01', exercisePrice: 1 }, { id: 'x', grantDate: '2026-02-02', exercisePrice: 1 }], asOf: '2026-06-01' }),
+    ).toThrow(/duplicate grant id/)
   })
 })

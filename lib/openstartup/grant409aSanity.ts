@@ -659,3 +659,280 @@ export function penaltyIllustration409a(inputs: PenaltyIllustrationInputs): Pena
   }
 }
 
+
+// ---------------------------------------------------------------------------
+// FMV history: recorded 409A valuations checked against recorded grants
+// ---------------------------------------------------------------------------
+
+/** A recorded 409A valuation of the common stock. The FMV is the report's figure. */
+export interface FmvRecord {
+  /** The valuation's effective ("as of") date, ISO YYYY-MM-DD. */
+  effectiveDate: string
+  fmvPerShare: number
+  classLabel?: string
+  /** The date the written report was delivered, when it differs from the effective date. */
+  reportDate?: string
+  /** The method the report states (e.g. 'independent-appraisal'); echoed, never checked. */
+  method?: string
+}
+
+export interface FmvGrantRecord {
+  id: string
+  /** ISO YYYY-MM-DD. */
+  grantDate: string
+  exercisePrice: number
+}
+
+/** priced_round: a closed priced financing. term_sheet: a signed priced-round term sheet
+ * (YC User Guide §B.6 convention). material_change: any other change the caller records as
+ * material. */
+export type FmvMaterialEventKind = 'priced_round' | 'term_sheet' | 'material_change'
+
+export interface FmvMaterialEvent {
+  date: string
+  kind: FmvMaterialEventKind
+  label?: string
+}
+
+export interface FmvHistoryInputs {
+  valuations: readonly FmvRecord[]
+  grants: readonly FmvGrantRecord[]
+  events?: readonly FmvMaterialEvent[]
+  /** The status date for the current-valuation check, ISO YYYY-MM-DD. */
+  asOf: string
+}
+
+export const FmvHistoryInputsSchema = z.object({
+  valuations: z.array(
+    z.object({
+      effectiveDate: z.string(),
+      fmvPerShare: z.number(),
+      classLabel: z.string().optional(),
+      reportDate: z.string().optional(),
+      method: z.string().optional(),
+    }),
+  ),
+  grants: z.array(z.object({ id: z.string(), grantDate: z.string(), exercisePrice: z.number() })),
+  events: z
+    .array(
+      z.object({
+        date: z.string(),
+        kind: z.enum(['priced_round', 'term_sheet', 'material_change']),
+        label: z.string().optional(),
+      }),
+    )
+    .optional(),
+  asOf: z.string(),
+})
+
+/** Registered entrypoint arguments (open-modules/registry.json). */
+export const fmvHistoryReportEntry = entrySpec('fmvHistoryReport', [
+  { name: 'inputs', schema: FmvHistoryInputsSchema },
+])
+
+export interface FmvGrantCheck {
+  grantId: string
+  grantDate: string
+  exercisePrice: number
+  /** The latest valuation effective on or before the grant date; null when none exists. */
+  valuation: FmvRecord | null
+  /** Whole days from the valuation's effective date to the grant date. */
+  valuationAgeDays: number | null
+  staleAfter: string | null
+  /** Recorded events after the valuation's effective date and on or before the grant date. */
+  eventsSinceValuation: FmvMaterialEvent[]
+  findings: SanityFinding[]
+  worstLevel: SanityLevel
+}
+
+export interface FmvCurrentStatus {
+  asOf: string
+  latest: FmvRecord | null
+  ageDays: number | null
+  staleAfter: string | null
+  stale: boolean
+  eventsSinceValuation: FmvMaterialEvent[]
+  /** True when the latest valuation is missing, stale, or followed by a recorded event. */
+  refreshRecommended: boolean
+  findings: SanityFinding[]
+  worstLevel: SanityLevel
+}
+
+export interface FmvHistoryWarning {
+  code: 'no_valuation' | 'strike_below_fmv' | 'valuation_stale' | 'event_after_valuation' | 'event_on_valuation_date'
+  /** Absent for the current-status warnings. */
+  grantId?: string
+  level: SanityLevel
+  ruleId: string
+  jurisdiction: 'US-FED'
+  needsReview: true
+  note: string
+}
+
+export interface FmvHistoryReport {
+  grants: FmvGrantCheck[]
+  current: FmvCurrentStatus
+  /** Every flag or fail across grants and the current status, in grant order then current. */
+  warnings: FmvHistoryWarning[]
+  worstLevel: SanityLevel
+  producesValuation: false
+  needsReview: true
+  disclaimer: string
+}
+
+const DAY_MS = 86_400_000
+
+function daysBetween(from: string, to: string): number {
+  return Math.round((parseIso(to, 'date').getTime() - parseIso(from, 'date').getTime()) / DAY_MS)
+}
+
+function eventFlags(events: readonly FmvMaterialEvent[]): RefreshTriggerEvents {
+  return {
+    termSheetSigned: events.some((e) => e.kind === 'term_sheet'),
+    financingClosed: events.some((e) => e.kind === 'priced_round'),
+    materialBusinessChange: events.some((e) => e.kind === 'material_change'),
+  }
+}
+
+function sameDayFindings(valuation: FmvRecord, events: readonly FmvMaterialEvent[]): SanityFinding[] {
+  return events
+    .filter((e) => e.date === valuation.effectiveDate)
+    .map((e) =>
+      finding('event-on-valuation-date', 'flag', RULE_IDS_409A.staleness,
+        `A recorded ${e.kind.replace('_', ' ')}${e.label ? ` (${e.label})` : ''} falls on the valuation's ${valuation.effectiveDate} effective date. Confirm the report reflects it.`),
+    )
+}
+
+function warningCode(f: SanityFinding): FmvHistoryWarning['code'] {
+  if (f.check === 'no-valuation') return 'no_valuation'
+  if (f.check === 'strike-floor') return 'strike_below_fmv'
+  if (f.check === 'event-on-valuation-date') return 'event_on_valuation_date'
+  if (f.check === 'fmv-age' && f.level === 'fail') return 'valuation_stale'
+  return 'event_after_valuation'
+}
+
+function latestOnOrBefore(sorted: readonly FmvRecord[], date: string): FmvRecord | null {
+  let latest: FmvRecord | null = null
+  for (const v of sorted) if (v.effectiveDate <= date) latest = v
+  return latest
+}
+
+/**
+ * Checks recorded grants against recorded 409A valuations and material events, and reports
+ * whether the latest valuation still supports grants at `asOf`. Each grant uses the latest
+ * valuation effective on or before its grant date. Findings:
+ * - no valuation on or before the grant date (rule `us-fed.reasonable-method`): fail;
+ * - exercise price below that valuation's FMV (rule `us-fed.409a-stock-right-exception`): fail;
+ * - valuation more than 12 months before the grant (rule `us-fed.staleness`,
+ *   Treas. Reg. § 1.409A-1(b)(5)(iv)(B)(1)): fail; exactly 12 months is inside the window;
+ * - a priced round closed after the valuation and on or before the grant: fail; a signed
+ *   term sheet or another recorded material change in that window: flag (rule
+ *   `us-fed.staleness`: a value that fails to reflect later material information);
+ * - an event dated on the valuation's effective date: flag, because the report may or may
+ *   not reflect it.
+ * Only the recorded events are considered: an empty event list asserts that none occurred.
+ * The FMV is always an input; nothing here values the company.
+ */
+export function fmvHistoryReport(inputs: FmvHistoryInputs): FmvHistoryReport {
+  fmvHistoryReportEntry.validate(inputs)
+  parseIso(inputs.asOf, 'asOf')
+  const events = [...(inputs.events ?? [])]
+  for (const e of events) parseIso(e.date, `event ${e.label ?? e.kind}: date`)
+  events.sort((a, b) => a.date.localeCompare(b.date))
+  const valuations = [...inputs.valuations]
+  for (const v of valuations) {
+    parseIso(v.effectiveDate, 'valuation effectiveDate')
+    if (v.reportDate !== undefined) parseIso(v.reportDate, 'valuation reportDate')
+    if (!(v.fmvPerShare > 0)) throw new RangeError(`valuation ${v.effectiveDate}: fmvPerShare must be > 0`)
+  }
+  valuations.sort((a, b) => a.effectiveDate.localeCompare(b.effectiveDate))
+  for (let i = 1; i < valuations.length; i++) {
+    if (valuations[i].effectiveDate === valuations[i - 1].effectiveDate) {
+      throw new RangeError(`two valuations share the effective date ${valuations[i].effectiveDate}; record one per date`)
+    }
+  }
+  const ids = new Set<string>()
+  for (const g of inputs.grants) {
+    if (ids.has(g.id)) throw new RangeError(`duplicate grant id ${g.id}`)
+    ids.add(g.id)
+    parseIso(g.grantDate, `grant ${g.id}: grantDate`)
+    if (!(g.exercisePrice >= 0)) throw new RangeError(`grant ${g.id}: exercisePrice must be >= 0`)
+  }
+
+  const grants: FmvGrantCheck[] = inputs.grants.map((g) => {
+    const valuation = latestOnOrBefore(valuations, g.grantDate)
+    if (valuation === null) {
+      const findings = [
+        finding('no-valuation', 'fail', RULE_IDS_409A.reasonableMethod,
+          `No 409A valuation is recorded on or before the ${g.grantDate} grant. The exercise price cannot be checked against a fair market value.`),
+      ]
+      return { grantId: g.id, grantDate: g.grantDate, exercisePrice: g.exercisePrice, valuation: null, valuationAgeDays: null, staleAfter: null, eventsSinceValuation: [], findings, worstLevel: 'fail' }
+    }
+    const since = events.filter((e) => e.date > valuation.effectiveDate && e.date <= g.grantDate)
+    const refresh = refreshTriggerChecklist(valuation.effectiveDate, g.grantDate, eventFlags(since))
+    const findings = [
+      strikeFloorCheck(g.exercisePrice, valuation.fmvPerShare),
+      ...refresh.findings,
+      ...sameDayFindings(valuation, events),
+    ]
+    return {
+      grantId: g.id,
+      grantDate: g.grantDate,
+      exercisePrice: g.exercisePrice,
+      valuation,
+      valuationAgeDays: daysBetween(valuation.effectiveDate, g.grantDate),
+      staleAfter: addUtcMonths(valuation.effectiveDate, 12),
+      eventsSinceValuation: since,
+      findings,
+      worstLevel: worstOf(findings),
+    }
+  })
+
+  const latest = latestOnOrBefore(valuations, inputs.asOf)
+  let current: FmvCurrentStatus
+  if (latest === null) {
+    const findings = [
+      finding('no-valuation', 'fail', RULE_IDS_409A.reasonableMethod,
+        `No 409A valuation is recorded on or before ${inputs.asOf}. Obtain one before granting options.`),
+    ]
+    current = { asOf: inputs.asOf, latest: null, ageDays: null, staleAfter: null, stale: false, eventsSinceValuation: [], refreshRecommended: true, findings, worstLevel: 'fail' }
+  } else {
+    const since = events.filter((e) => e.date > latest.effectiveDate && e.date <= inputs.asOf)
+    const refresh = refreshTriggerChecklist(latest.effectiveDate, inputs.asOf, eventFlags(since))
+    const findings = [...refresh.findings, ...sameDayFindings(latest, events)]
+    const staleAfter = addUtcMonths(latest.effectiveDate, 12)
+    const worstLevel = worstOf(findings)
+    current = {
+      asOf: inputs.asOf,
+      latest,
+      ageDays: daysBetween(latest.effectiveDate, inputs.asOf),
+      staleAfter,
+      stale: inputs.asOf > staleAfter,
+      eventsSinceValuation: since,
+      refreshRecommended: worstLevel !== 'pass',
+      findings,
+      worstLevel,
+    }
+  }
+
+  const warnings: FmvHistoryWarning[] = []
+  const collect = (findings: readonly SanityFinding[], grantId?: string) => {
+    for (const f of findings) {
+      if (f.level === 'pass') continue
+      warnings.push({ code: warningCode(f), ...(grantId === undefined ? {} : { grantId }), level: f.level, ruleId: f.ruleId, jurisdiction: f.jurisdiction, needsReview: true, note: f.note })
+    }
+  }
+  for (const g of grants) collect(g.findings, g.grantId)
+  collect(current.findings)
+
+  return {
+    grants,
+    current,
+    warnings,
+    worstLevel: worstOf([...grants, current].map((c) => ({ level: c.worstLevel }))),
+    producesValuation: false,
+    needsReview: true,
+    disclaimer:
+      'Checks recorded grants against recorded 409A valuations and recorded material events. Not a valuation, not legal or tax advice, and never an authorization to grant; events not recorded are not considered.',
+  }
+}
