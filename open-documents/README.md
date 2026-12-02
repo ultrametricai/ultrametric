@@ -5,7 +5,7 @@ actually use, as dated records that link to the publisher's live page rather tha
 anything here.
 
 The records live in `registry.json`, spanning formation, fundraising, governance, hiring,
-commercial, privacy, and open-source. Policy: **link, never redistribute**; each record
+commercial, privacy, and open-source. Policy for these records: **link, never redistribute**; each record
 points at the publisher's stable page, verified live on its `checked_on` date (publishers
 rotate asset URLs, so records link the stable page and the note says so).
 
@@ -47,7 +47,7 @@ hopefully, with reasons:
 - **Ungated option plan / stock option grant templates** — no openly published canonical
   exists: Cooley GO doesn't offer one, and Orrick's equity forms sit behind Tech Studio
   registration (covered by `orrick-tech-studio` with that caveat stated). Clerky's materials
-  are platform-gated. The gap is recorded; there is no public link to add.
+  are platform-gated. The fillable templates below fill the gap with original text.
 - **NVCA PIPE and university-licensing documents** — live on the same page but out of scope
   for a startup registry (public-company PIPEs, TTO licensing); deliberately not cataloged.
 
@@ -210,6 +210,69 @@ than duplicating rows:
 | `spdx-license-list` | [SPDX License List](https://spdx.org/licenses/) | Linux Foundation (SPDX) | Metadata/LICENSE consistency |
 | `contributor-covenant` | [Contributor Covenant](https://www.contributor-covenant.org/) | Organization for Ethical Source | Enforcement process you'll actually run |
 | `cc-license-chooser` | [Creative Commons licenses + chooser](https://creativecommons.org/share-your-work/cclicenses/) | Creative Commons | Content vs code licensing boundaries |
+
+## Fillable templates
+
+`templates/` holds document text published here, with merge fields, so the API and agents can
+fill it from cap-table ledger data and send it for signature. Each template is either original
+text written for this repository (licensed under the repository's Apache 2.0 `LICENSE`) or text
+whose publisher licence permits redistribution with modification. Forms whose terms do not
+permit that stay link-only records above and are cited from the template's
+`third_party_forms`. The licence review behind each choice (checked 2026-12-02):
+
+- Y Combinator SAFE: CC BY-ND 4.0, and the footer asks users not to disseminate modified
+  versions publicly. The SAFE template is original text; `yc-postmoney-safe-*` link the standard forms.
+- NVCA models, Cooley GO, Orrick Tech Studio, and Clerky: terms reserve redistribution and
+  modification, so no text is copied.
+- Series Seed (CC0), Bonterms and Common Paper (CC BY 4.0): openly licensed, but they publish
+  no option, RSU, restricted stock, board consent, plan, or certificate forms.
+- Rev. Proc. 2012-29 and IRS Form 15620: U.S. government works (17 U.S.C. § 105). The 83(b)
+  template adapts the Rev. Proc. sample election.
+
+Every body carries the same notice: it is not legal advice and counsel reviews it before
+anyone signs. Example values in `registry.json` are fictional.
+
+| Template | id | Licence | Basis |
+| --- | --- | --- | --- |
+| [Stock option grant notice and option agreement (ISO or NSO)](templates/us-de-stock-option-grant.md) | us-de-stock-option-grant | Apache 2.0, original | 26 U.S.C. § 422; Treas. Reg. §§ 1.409A-1, 1.422-4; Rule 701; 8 Del. C. § 157 |
+| [Restricted stock unit award notice and agreement](templates/us-de-rsu-award.md) | us-de-rsu-award | Apache 2.0, original | Treas. Reg. § 1.409A-1(b)(4); Rule 701 |
+| [Restricted stock purchase agreement with 83(b) election](templates/us-de-restricted-stock-purchase.md) | us-de-restricted-stock-purchase | Apache 2.0, original; exhibit adapts a public-domain sample | 8 Del. C. §§ 152, 153, 202(a); 26 U.S.C. § 83; Rev. Proc. 2012-29 § 6 |
+| [Section 83(b) election](templates/us-fed-83b-election.md) | us-fed-83b-election | Public domain source, adapted | Treas. Reg. § 1.83-2; Rev. Proc. 2012-29 § 6 |
+| [Board consent: grants, issuances, SAFE financing, plan, 409A value](templates/us-de-board-consent.md) | us-de-board-consent | Apache 2.0, original | 8 Del. C. §§ 116, 141(f), 152, 153, 157; Treas. Reg. § 1.409A-1(b)(5) |
+| [Stockholder consent: plan approval and reserve increase](templates/us-de-stockholder-consent.md) | us-de-stockholder-consent | Apache 2.0, original | 8 Del. C. § 228; 26 U.S.C. § 422(b)(1); Treas. Reg. § 1.422-3 |
+| [SAFE (post-money or pre-money; cap, discount, both, or MFN)](templates/us-de-safe.md) | us-de-safe | Apache 2.0, original | Regulation D (17 CFR §§ 230.501, 230.506) |
+| [Stock certificate](templates/us-de-stock-certificate.md) | us-de-stock-certificate | Apache 2.0, original | 8 Del. C. §§ 151(f), 158, 202(a) |
+| [Notice of issuance of uncertificated shares](templates/us-de-uncertificated-share-notice.md) | us-de-uncertificated-share-notice | Apache 2.0, original | 8 Del. C. §§ 151(f), 202(a) |
+| [Equity incentive plan](templates/us-de-equity-incentive-plan.md) | us-de-equity-incentive-plan | Apache 2.0, original | 26 U.S.C. § 422; Treas. Reg. §§ 1.409A-1, 1.422-3; Rule 701; 8 Del. C. § 157 |
+
+### Template format
+
+A template is a `registry.json` record plus a Markdown body. The record states `id`, `name`,
+`file`, `version`, `jurisdiction`, `use_case`, `signing_document_type` (the signing flow's
+document type), `license`, `source` (`original`, or `open-licensed` with the source URL),
+`third_party_forms`, `law_rule_ids` (open-law rules), `authorities` (primary sources with
+URLs), `signers` (role and the field holding the signer's name), `fields`, and a fictional
+`example`.
+
+Field types are `text`, `date` (ISO input, printed "March 2, 2026"), `integer`, `decimal`,
+`money` (USD), `percent`, `boolean`, `enum` (with `options`), and `list` (with `item_fields`,
+no nesting). Values are strings for numbers so no precision is lost.
+
+The body is a Markdown subset (`#` headings, paragraphs, `- ` and `1. ` lists, `**bold**`, and
+a `[[page-break]]` line) with these tags:
+
+- `{{field}}` inserts the formatted value, escaped so it cannot add markup.
+- `{{#if field}}…{{else}}…{{/if}}` renders when the value is present, true, or a non-empty list.
+- `{{#if field == "X"}}` and `!=` compare an enum or text value.
+- `{{#each list as item}}…{{/each}}` repeats per item; `{{item.field}}` reads it.
+
+The engine is `lib/openstartup/documentTemplate.ts`: pure and dependency-free, so a consumer
+can pin it and the templates by commit and content hash. Taxpayer identification numbers and
+home addresses are left as blanks for the signer to complete by hand.
+
+Gate: `pnpm test __tests__/documentTemplates.test.ts lib/openstartup/__tests__/documentTemplate.test.ts`
+(every tag resolves to a declared field and every field is used, examples render, licences
+and sources are recorded, cited documents and law rules exist).
 
 ## Contribute here
 
