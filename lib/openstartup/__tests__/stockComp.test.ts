@@ -462,6 +462,113 @@ describe('invariants', () => {
     expect(r.nonvestedRollForward?.nonvestedEnding.units).toBe(0)
   })
 
+  const simple = (over: Partial<StockCompGrant> = {}): StockCompGrant => ({
+    id: 's',
+    type: 'option',
+    grantDate: '2025-01-01',
+    quantity: 100,
+    exercisePrice: 1,
+    expirationDate: '2035-01-01',
+    fairValuePerUnit: 1,
+    tranches: [{ vestDate: '2027-01-01', quantity: 100 }],
+    ...over,
+  })
+
+  it('units vest on vestDate itself: the day before, they are neither exercisable nor counted as vested', () => {
+    const run = (date: string) =>
+      stockCompensationReport({
+        ...base,
+        grants: [simple()],
+        events: [{ type: 'exercise', grantId: 's', date, quantity: 100 }],
+        report: years('2025-01-01', '2027-12-31'),
+      })
+    expect(() => run('2026-12-31')).toThrow(/vested outstanding/)
+    expect(run('2027-01-01').optionRollForwards[0].exercised.units).toBe(100)
+    const r = stockCompensationReport({ ...base, grants: [simple({ type: 'rsu', exercisePrice: undefined })], report: years('2026-01-01', '2026-12-31') })
+    expect(r.nonvestedRollForward?.vested.units).toBe(0)
+    expect(r.totalExpense).toBe(50) // the second year of service is fully attributed by Dec 31
+  })
+
+  it('a later partial acceleration leaves earlier periods unchanged under estimated forfeitures', () => {
+    const grant = simple({ forfeitureEstimates: [{ asOf: '2025-01-01', expectedToVest: 80 }] })
+    const policy = { attribution: 'graded' as const, forfeitures: 'estimate' as const }
+    const report = years('2025-01-01', '2026-12-31')
+    const forfeit: StockCompEvent = { type: 'forfeit', grantId: 's', date: '2025-03-01', quantity: 20 }
+    const before = stockCompensationReport({ policy, grants: [grant], events: [forfeit], report })
+    const after = stockCompensationReport({
+      policy,
+      grants: [grant],
+      events: [forfeit, { type: 'modify', grantId: 's', date: '2026-01-01', kind: 'accelerate', quantity: 40 }],
+      report,
+    })
+    expect(after.periods[0]).toEqual(before.periods[0])
+    expect(after.periods[0].expense).toBe(40) // 80 expected × $1 × 365/730
+  })
+
+  it('a partial cancellation under straight-line recognizes the cancelled units at once', () => {
+    const r = stockCompensationReport({
+      policy: { attribution: 'straight-line', forfeitures: 'as-occur' },
+      grants: [simple()],
+      events: [{ type: 'cancel', grantId: 's', date: '2026-01-01', quantity: 50 }],
+      report: years('2025-01-01', '2026-01-01'),
+    })
+    // $50 for the cancelled half plus 366/730 of the remaining $50.
+    expect(r.totalExpense).toBe(75.07)
+  })
+
+  it('dated histories use the latest date, whatever the input order', () => {
+    const r = stockCompensationReport({
+      policy: { attribution: 'graded', forfeitures: 'as-occur' },
+      grants: [
+        simple({
+          type: 'sar',
+          settlement: 'cash',
+          tranches: [{ vestDate: '2026-01-01', quantity: 100 }],
+          remeasurements: [
+            { date: '2025-12-31', fairValuePerUnit: 10 },
+            { date: '2025-06-30', fairValuePerUnit: 6 },
+          ],
+        }),
+      ],
+      report: years('2025-01-01', '2025-12-31'),
+    })
+    expect(r.totalExpense).toBe(1_000)
+  })
+
+  it('units whose performance condition is not probable at vesting cannot be exercised and roll into forfeited', () => {
+    const grant = simple({ performance: [{ asOf: '2025-01-01', probable: false }] })
+    const reportSpec = years('2025-01-01', '2027-12-31')
+    expect(() =>
+      stockCompensationReport({ ...base, grants: [grant], events: [{ type: 'exercise', grantId: 's', date: '2027-06-01', quantity: 1 }], report: reportSpec }),
+    ).toThrow(/vested outstanding/)
+    const r = stockCompensationReport({ ...base, grants: [grant], report: reportSpec })
+    expect(r.optionRollForwards[0].forfeited.units).toBe(100)
+    expect(r.optionRollForwards[0].outstandingEnding.units).toBe(0)
+  })
+
+  it('rejects malformed forfeiture estimates and performance quantities', () => {
+    const two = { tranches: [{ vestDate: '2026-01-01', quantity: 50 }, { vestDate: '2027-01-01', quantity: 50 }] }
+    const run = (g: StockCompGrant) => stockCompensationReport({ policy: { attribution: 'graded', forfeitures: 'estimate' }, grants: [g], report: years('2025-01-01', '2025-12-31') })
+    expect(() => run(simple({ ...two, forfeitureEstimates: [{ asOf: '2025-01-01', expectedToVestByTranche: [40] }] }))).toThrow(/one entry per tranche/)
+    expect(() => run(simple({ forfeitureEstimates: [{ asOf: '2025-01-01', annualRate: 1.5 }] }))).toThrow(/annualRate/)
+    expect(() => run(simple({ forfeitureEstimates: [{ asOf: '2025-01-01', expectedToVest: -1 }] }))).toThrow(/expectedToVest/)
+    expect(() => run(simple({ performance: [{ asOf: '2025-01-01', probable: true, quantity: 101 }] }))).toThrow(/performance quantity/)
+  })
+
+  it('counts units repriced at the repricing date even when exercised later in the period', () => {
+    const r = stockCompensationReport({
+      ...base,
+      grants: [simple({ tranches: [{ vestDate: '2025-06-01', quantity: 100 }] })],
+      events: [
+        { type: 'modify', grantId: 's', date: '2025-07-01', kind: 'reprice', fairValueBefore: 0.5, fairValueAfter: 0.8, newExercisePrice: 0.5 },
+        { type: 'exercise', grantId: 's', date: '2025-09-01', quantity: 100, sharePrice: 2 },
+      ],
+      report: years('2025-01-01', '2025-12-31'),
+    })
+    expect(r.optionRollForwards[0].repricedUnits).toBe(100)
+    expect(r.optionRollForwards[0].exercised).toEqual({ units: 100, weightedAverageExercisePrice: 0.5 })
+  })
+
   it('IFRS 2 mode refuses the US GAAP-only elections', () => {
     expect(() => stockCompensationReport({ ...base, framework: 'ifrs' })).toThrow(/as-they-occur/)
     expect(() => stockCompensationReport({ ...base, framework: 'ifrs', policy: { attribution: 'straight-line', forfeitures: 'estimate' } })).toThrow(/graded/)
