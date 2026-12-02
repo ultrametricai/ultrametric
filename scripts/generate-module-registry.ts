@@ -15,6 +15,7 @@ import type { EntrySpec } from '../lib/openstartup/entryValidation'
 import * as antiDilution from '../lib/openstartup/antiDilution'
 import * as capTable from '../lib/openstartup/capTable'
 import * as capTableDecimal from '../lib/openstartup/capTableDecimal'
+import * as capTableInternational from '../lib/openstartup/capTableInternational'
 import * as capTableCodec from '../lib/openstartup/capTableCodec'
 import * as capTableSchedules from '../lib/openstartup/capTableSchedules'
 import * as convertibleNote from '../lib/openstartup/convertibleNote'
@@ -34,6 +35,7 @@ import * as roundAllocation from '../lib/openstartup/roundAllocation'
 import * as roundComposer from '../lib/openstartup/roundComposer'
 import * as rule701 from '../lib/openstartup/rule701'
 import * as runway from '../lib/openstartup/runway'
+import * as syntheticEquity from '../lib/openstartup/syntheticEquity'
 import * as secondaryLiquidity from '../lib/openstartup/secondaryLiquidity'
 import * as unitEconomics from '../lib/openstartup/unitEconomics'
 import * as valuation409a from '../lib/openstartup/valuation409a'
@@ -116,6 +118,18 @@ export const REGISTRY_ENTRIES: readonly RegistryEntryDef[] = [
         { kind: 'safe', name: 'Angel SAFE', amount: 500_000, cap: 5_000_000 },
       ],
     ],
+  },
+  {
+    id: 'capTableInternational',
+    ns: capTableInternational,
+    entry: capTableInternational.checkUkPlanLimitsEntry,
+    title: 'Multi-currency amounts and UK and EU equity plans',
+    anchor: 'multi-currency-amounts-and-uk-and-eu-equity-plans',
+    note: 'Decimal-string companion of capTableDecimal: convertAmount applies a stated, dated and sourced FX rate (no inversion, no fetching); checkUkPlanLimits applies the EMI £250,000 individual and £6m/£3m company limits and the CSOP £60,000 limit by grant date and returns EMI notification deadlines; checkBspceGrant tests the French BSPCE company, beneficiary and price conditions. Missing values or facts return needs_review.',
+    exampleArgs: [[
+      { id: 'csop-1', holderId: 'employee-a', plan: 'csop', grantDate: '2024-01-10', shares: '60000', marketValueGbp: '1' },
+      { id: 'emi-1', holderId: 'employee-a', plan: 'emi', grantDate: '2024-06-01', shares: '250000', marketValueGbp: '1' },
+    ]],
   },
   {
     id: 'capTableSchedules',
@@ -313,6 +327,26 @@ export const REGISTRY_ENTRIES: readonly RegistryEntryDef[] = [
     exampleArgs: [
       { cash: 200_000, monthlyRevenue: 10_000, monthlyExpenses: 30_000, revenueGrowthPctMoM: 10 },
       [{ monthlyCost: 15_000, startMonth: 3 }],
+    ],
+  },
+  {
+    id: 'syntheticEquity',
+    ns: syntheticEquity,
+    entry: syntheticEquity.profitsInterestSafeHarborEntry,
+    exampleArgs: [
+      {
+        structure: {
+          common: [
+            { name: 'X', shares: 500, class: 'Class A' },
+            { name: 'Y', shares: 500, class: 'Class A' },
+          ],
+          profitsInterests: [{ name: 'Z', units: 250, thresholdPerUnit: 1, class: 'Class B' }],
+        },
+        grant: 'Z',
+        equityValueAtGrant: 1000,
+        unvestedAtGrant: false,
+        facts: { predictableIncomeStream: false, disposedWithinTwoYears: false, publiclyTradedPartnership: false },
+      },
     ],
   },
   {
