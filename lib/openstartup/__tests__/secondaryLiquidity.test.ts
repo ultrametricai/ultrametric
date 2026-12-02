@@ -98,6 +98,23 @@ describe('modelSecondaryTransfer: NVCA ROFR sequence', () => {
     expect(r.investorRofrShares).toBe('100000')
   })
 
+  it('passes shares a capped undersubscription request leaves to the other requesters', () => {
+    // 100 offered; caps 33 each. fund-c declines, leaving 34: fund-a asks 1 more, fund-b 100.
+    // The first split gives 17 / 17 capped to 1 / 17; the 16 left go to fund-b.
+    const r = modelSecondaryTransfer({ ...rofrCase({
+      company: { decision: 'waived' },
+      investors: [
+        { holderId: 'fund-a', capitalStock: '1', electedShares: '33', additionalShares: '1' },
+        { holderId: 'fund-b', capitalStock: '1', electedShares: '33', additionalShares: '100' },
+        { holderId: 'fund-c', capitalStock: '1', electedShares: '0' },
+      ],
+    }), shares: '100' })
+    expect(r.legs.filter(l => l.kind === 'investor_undersubscription').map(l => [l.buyerId, l.shares])).toEqual([
+      ['fund-a', '1'], ['fund-b', '33'],
+    ])
+    expect(r.buyerShares).toBe('0')
+  })
+
   it('applies the bracketed forfeiture when the rights are undersubscribed', () => {
     const r = modelSecondaryTransfer(rofrCase({ forfeitIfUndersubscribed: true }))
     expect(r.rofrForfeited).toBe(false) // fully taken above
@@ -241,7 +258,7 @@ describe('modelTenderOffer: eligibility, caps and proration', () => {
     expect(r.taxNotes.map(t => [t.holderId, t.code, t.amount])).toEqual([
       ['emp-1', 'premium_over_fmv_company_buyer', '80000'],
       ['emp-2', 'premium_over_fmv_company_buyer', '32000'],
-      ['emp-2', 'nso_exercise_spread', '72000'],
+      ['emp-2', 'nso_exercise_spread', '40000'],
       ['emp-3', 'premium_over_fmv_company_buyer', '48000'],
       ['emp-3', 'premium_over_fmv_third_party_buyer', '112000'],
     ])
@@ -279,6 +296,27 @@ describe('modelTenderOffer: eligibility, caps and proration', () => {
     expect(r.acceptedShares).toBe('150000')
   })
 
+  it('reports a rejected option without an exercise price instead of failing the offer', () => {
+    const r = modelTenderOffer(tender({ optionsEligible: false, holders: [
+      ...tender().holders,
+      { holderId: 'emp-4', positions: [{ securityId: 'op-4', classId: 'common', kind: 'option', shares: '10' }], tenders: [{ securityId: 'op-4', shares: '10' }] },
+    ] }))
+    expect(r.sellers.at(-1)!.positions[0]!.ineligibleReason).toBe('options_not_eligible')
+    expect(r.totals.exerciseCost).toBe('0')
+  })
+
+  it('rejects an impossible untendered position before sizing holder caps', () => {
+    const holders = tender().holders
+    holders[0] = { ...holders[0]!, positions: [...holders[0]!.positions, { securityId: 'cs-x', classId: 'common', kind: 'share', shares: '100', vestedShares: '1000' }] }
+    expect(() => modelTenderOffer(tender({ holders }))).toThrow(/cs-x: vestedShares exceeds shares/)
+  })
+
+  it('measures the NSO spread at the offer price only when no FMV is supplied', () => {
+    const r = modelTenderOffer(tender({ fairMarketValue: undefined }))
+    expect(r.taxNotes.find(t => t.code === 'nso_exercise_spread')).toMatchObject({ amount: '72000' })
+    expect(r.taxNotes.find(t => t.code === 'nso_exercise_spread')!.detail).toMatch(/offer price because no FMV/)
+  })
+
   it('excludes options at or above the offer price and honors optionsEligible', () => {
     const under = tender({ holders: [{ holderId: 'emp', positions: [{ securityId: 'op', classId: 'common', kind: 'option', shares: '10', vestedShares: '10', exercisePrice: '10' }], tenders: [{ securityId: 'op', shares: '10' }] }] })
     expect(modelTenderOffer(under).sellers[0]!.positions[0]!.ineligibleReason).toBe('exercise_price_at_or_above_offer')
@@ -295,6 +333,7 @@ describe('modelTenderOffer: offer period and Rule 13e-4 scope', () => {
     expect(check({ commencement: '2026-03-02', expiration: '2026-03-30' }).status).toBe('needs_review')
     expect(check({ commencement: '2026-03-02', expiration: '2026-03-30', holidays: ['2026-03-16', '2026-03-17'] }).status).toBe('blocked')
     expect(check(undefined).status).toBe('needs_review')
+    expect(check({ commencement: '2026-03-02', expiration: '2026-03-10', holidays: [], minimumBusinessDays: 5 }).status).toBe('needs_review')
   })
 
   it('checks ten business days after a change in price', () => {

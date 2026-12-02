@@ -334,11 +334,28 @@ export function modelSecondaryTransfer(input: SecondaryTransferInput): Secondary
   let left = afterCompany - total(accepted);
   const extraRequests = investors.map((i, k) =>
     caps[k]! > ZERO && BigInt(i.electedShares) >= caps[k]! ? BigInt(i.additionalShares ?? "0") : ZERO);
-  const extraTotal = total(extraRequests);
-  const extraBase = total(accepted.filter((_, k) => extraRequests[k]! > ZERO));
-  const extra = extraRequests.map((request, k) =>
-    extraTotal <= left ? request : request === ZERO ? ZERO : min(request, left * accepted[k]! / extraBase));
-  left -= total(extra);
+  // Shares a capped request leaves behind go round again to the other requesters; whole
+  // shares the floors leave go one each in listed order.
+  const extra = investors.map(() => ZERO);
+  for (;;) {
+    const open = extraRequests.flatMap((request, k) => request > extra[k]! ? [k] : []);
+    if (left === ZERO || open.length === 0) break;
+    const base = total(open.map(k => accepted[k]!));
+    let given = ZERO;
+    for (const k of open) {
+      const take = min(extraRequests[k]! - extra[k]!, left * accepted[k]! / base);
+      extra[k] = extra[k]! + take;
+      given += take;
+    }
+    if (given === ZERO) {
+      for (const k of open) {
+        if (given === left) break;
+        extra[k] = extra[k]! + ONE;
+        given += ONE;
+      }
+    }
+    left -= given;
+  }
   let forfeited = false;
   if (rofr?.forfeitIfUndersubscribed && left > ZERO && company + total(accepted) + total(extra) > ZERO) {
     forfeited = true;
@@ -643,6 +660,9 @@ export function modelTenderOffer(input: TenderOfferInput): TenderOfferResult {
 
   // Eligibility and requests.
   type Row = TenderSellerReport["positions"][number] & { position: TenderPosition; request: bigint; accepted: bigint };
+  for (const h of input.holders) for (const p of h.positions)
+    if (p.vestedShares !== undefined && BigInt(p.vestedShares) > BigInt(p.shares))
+      fail(`${p.securityId}: vestedShares exceeds shares.`);
   const sellers = input.holders.map(h => {
     const byId = new Map(h.positions.map(p => [p.securityId, p]));
     if (byId.size !== h.positions.length) fail(`Holder ${h.holderId} repeats a securityId.`);
@@ -653,7 +673,6 @@ export function modelTenderOffer(input: TenderOfferInput): TenderOfferResult {
       const p = byId.get(t.securityId) ?? fail(`Holder ${h.holderId} tenders unknown security ${t.securityId}.`);
       const held = BigInt(p.shares);
       const vested = p.vestedShares === undefined ? undefined : BigInt(p.vestedShares);
-      if (vested !== undefined && vested > held) fail(`${p.securityId}: vestedShares exceeds shares.`);
       let eligible = vested ?? held;
       let reason: string | undefined;
       if (!classes.has(p.classId)) { eligible = ZERO; reason = "class_not_eligible"; }
@@ -797,7 +816,7 @@ export function modelTenderOffer(input: TenderOfferInput): TenderOfferResult {
   const sellerReports: TenderSellerReport[] = sellers.map(s => {
     const tendered = total(s.rows.map(r => BigInt(r.tenderedShares)));
     const accepted = total(s.rows.map(r => r.accepted));
-    const cost = total(s.rows.map(r => r.kind === "option" ? units(r.position.exercisePrice!) * r.accepted : ZERO));
+    const cost = total(s.rows.map(r => r.kind === "option" && r.accepted > ZERO ? units(r.position.exercisePrice!) * r.accepted : ZERO));
     return {
       holderId: s.holder.holderId,
       tenderedShares: tendered.toString(),
@@ -824,19 +843,24 @@ export function modelTenderOffer(input: TenderOfferInput): TenderOfferResult {
       }
     }
     for (const r of s.rows.filter(r => r.kind === "option" && r.accepted > ZERO)) {
-      const spread = money((price - units(r.position.exercisePrice!)) * r.accepted);
+      // The exercise spread is measured at FMV when supplied; the offer price only stands in.
+      const at = input.fairMarketValue === undefined ? price : units(input.fairMarketValue);
+      const strike = units(r.position.exercisePrice!);
+      const spread = money(at > strike ? (at - strike) * r.accepted : ZERO);
+      const basis = input.fairMarketValue === undefined
+        ? "measured at the offer price because no FMV was supplied" : "measured at the supplied FMV";
       const type = r.position.optionType;
       taxNotes.push(type === "NSO" ? {
         code: "nso_exercise_spread", holderId: h.holderId, amount: spread,
-        detail: `${r.securityId}: the NSO spread at exercise (measured here at the offer price) is ordinary income.`,
+        detail: `${r.securityId}: the NSO spread at exercise (${basis}) is ordinary income.`,
         sources: [SRC.nso],
       } : type === "ISO" ? {
         code: "iso_disqualifying_disposition", holderId: h.holderId, amount: spread,
-        detail: `${r.securityId}: exercising an ISO and selling the shares in the same tender fails the holding periods; the disposition is disqualifying.`,
+        detail: `${r.securityId}: exercising an ISO and selling the shares in the same tender fails the holding periods; the disposition is disqualifying (spread ${basis}).`,
         sources: [SRC.iso],
       } : {
         code: "option_type_unknown", holderId: h.holderId, amount: spread,
-        detail: `${r.securityId}: the option type was not given; the spread's treatment depends on ISO or NSO status.`,
+        detail: `${r.securityId}: the option type was not given; the spread's treatment depends on ISO or NSO status (spread ${basis}).`,
         sources: [SRC.nso, SRC.iso],
       });
     }
@@ -862,10 +886,11 @@ export function modelTenderOffer(input: TenderOfferInput): TenderOfferResult {
     const startDay = parseIso(period.commencement, "offerPeriod.commencement").getUTCDay();
     const startCounts = startDay !== 0 && startDay !== 6 && !holidays.has(period.commencement);
     const exclusive = inclusive - (startCounts ? 1 : 0);
-    const status: CheckStatus = exclusive >= minimum ? (period.holidays ? "pass" : "needs_review")
+    // A minimum below twenty relies on an exemption the inputs cannot establish.
+    const status: CheckStatus = exclusive >= minimum ? (period.holidays && minimum >= 20 ? "pass" : "needs_review")
       : inclusive >= minimum ? "needs_review" : "blocked";
     checks.push({ check: "rule_14e1_period", status,
-      detail: `${inclusive} business days counting the commencement date, ${exclusive} without it; minimum ${minimum}.${period.holidays ? "" : " Federal holidays were not supplied."}`,
+      detail: `${inclusive} business days counting the commencement date, ${exclusive} without it; minimum ${minimum}.${period.holidays ? "" : " Federal holidays were not supplied."}${minimum < 20 ? " A period under twenty business days needs exemptive relief." : ""}`,
       sources: [SRC.r14e1] });
     if (period.lastTermsChange) {
       if (period.lastTermsChange < period.commencement || period.lastTermsChange > period.expiration)
@@ -912,7 +937,7 @@ export function modelTenderOffer(input: TenderOfferInput): TenderOfferResult {
   const sumKind = (map: Map<string, bigint>, kind?: string) =>
     total([...map].filter(([k]) => !kind || k.endsWith(`\u0000${kind}`)).map(([, v]) => v));
   const gross = acceptedTotal * price;
-  const cost = total(sellers.flatMap(s => s.rows.map(r => r.kind === "option" ? units(r.position.exercisePrice!) * r.accepted : ZERO)));
+  const cost = total(sellers.flatMap(s => s.rows.map(r => r.kind === "option" && r.accepted > ZERO ? units(r.position.exercisePrice!) * r.accepted : ZERO)));
   return {
     mode: "tender_offer",
     pricePerShare: input.pricePerShare,

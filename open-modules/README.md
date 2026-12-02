@@ -633,7 +633,8 @@ The secondary transfer follows the NVCA Right of First Refusal and Co-Sale Agree
 order. The company buys all, some or none of the offered shares (§ 2.1(b)). Each Investor
 may buy up to floor(remaining × its Capital Stock ÷ all Investors' Capital Stock)
 (§ 2.1(c)), and Investors who took their full portion split any shares left over pro rata
-to those purchases (§ 2.1(d)). The bracketed forfeiture in § 2.1(e) is an input. Co-sale
+to those purchases (§ 2.1(d)); shares a capped request leaves go round again to the other
+requesters. The bracketed forfeiture in § 2.1(e) is an input. Co-sale
 participants then include floor(shares left for the buyer × their Capital Stock ÷ (all
 participants' Capital Stock + the seller's Transfer Stock)), and the seller's shares fall
 by the same amount (§ 2.2(b)). Restriction checks read the stated references: a missing
@@ -652,9 +653,11 @@ third-party purchases become `transfer` events.
 
 Tax notes flag the premium over a supplied FMV for each service-provider seller, separately
 for company and third-party purchases, and the NSO spread or ISO disqualifying disposition
-on options exercised into the tender. The offer-period check counts business days with and
+on options exercised into the tender. The spread is measured at the supplied FMV, or at the
+offer price when no FMV is given. The offer-period check counts business days with and
 without the commencement date; supplied federal holidays are excluded, and without them the
-check returns `needs_review`.
+check returns `needs_review`. A `minimumBusinessDays` below twenty returns `needs_review`,
+since a shorter period depends on exemptive relief.
 
 **Worked example.** The Cooley GO co-sale example, pinned in
 `lib/openstartup/__tests__/secondaryLiquidity.test.ts`. Two founders hold 40% each and an
