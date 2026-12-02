@@ -29,12 +29,46 @@ import * as round from '../lib/openstartup/round'
 import * as roundComposer from '../lib/openstartup/roundComposer'
 import * as rule701 from '../lib/openstartup/rule701'
 import * as runway from '../lib/openstartup/runway'
+import * as stockComp from '../lib/openstartup/stockComp'
 import * as syntheticEquity from '../lib/openstartup/syntheticEquity'
 import * as secondaryLiquidity from '../lib/openstartup/secondaryLiquidity'
 import * as unitEconomics from '../lib/openstartup/unitEconomics'
 import * as valuation409a from '../lib/openstartup/valuation409a'
 import * as vesting from '../lib/openstartup/vesting'
 import * as waterfall from '../lib/openstartup/waterfall'
+
+
+const GT_SOURCE =
+  'Grant Thornton, "Share-based payments: Navigating the guidance in ASC 718" (June 2019, ' +
+  'https://grantthornton.com/-/media/content-page-files/audit/pdfs/2019/share-based-payments-navigating-guidance-in-ASC-718.ashx), reproducing '
+
+// Example 1, Case B (ASC 718-20-55-28): 3,000 employees x 300 options, 25% / 25% / 50% graded vesting; 90, 87 and 85
+// employees leave in 20X5-20X7, each forfeiting all unvested options.
+const CASE_B = (attribution: 'graded' | 'straight-line') => ({
+  policy: { attribution, forfeitures: 'estimate' },
+  grants: [
+    {
+      id: 'case-b',
+      type: 'option',
+      grantDate: '2025-01-01',
+      quantity: 900_000,
+      exercisePrice: 30,
+      expirationDate: '2035-01-01',
+      tranches: [
+        { vestDate: '2026-01-01', quantity: 225_000, fairValuePerUnit: 13.44 },
+        { vestDate: '2027-01-01', quantity: 225_000, fairValuePerUnit: 14.17 },
+        { vestDate: '2028-01-01', quantity: 450_000, fairValuePerUnit: 14.69 },
+      ],
+      forfeitureEstimates: [{ asOf: '2025-01-01', expectedToVestByTranche: [218_250, 211_725, 410_700] }],
+    },
+  ],
+  events: [
+    { type: 'forfeit', grantId: 'case-b', date: '2025-07-01', quantity: 27_000 },
+    { type: 'forfeit', grantId: 'case-b', date: '2026-07-01', quantity: 19_575 },
+    { type: 'forfeit', grantId: 'case-b', date: '2027-07-01', quantity: 12_750 },
+  ],
+  report: { from: '2025-01-01', to: '2027-12-31', frequency: 'year' },
+})
 
 const ROOT = path.resolve(__dirname, '..')
 const COOLEY_SOURCE =
@@ -860,6 +894,219 @@ export const CONFORMANCE_MODULES: readonly ConformanceModuleDef[] = [
           becomesDefaultDead: true,
           runwayDeltaMonths: null,
         },
+      },
+    ],
+  },
+  {
+    id: 'stockComp',
+    ns: stockComp,
+    fn: 'stockCompensationReport',
+    cases: [
+      {
+        name: 'asc718-example1-case-a-cliff-estimated-forfeitures',
+        description:
+          '900,000 options at $14.69 with three-year cliff vesting (20X5 mapped to 2025). A 3% annual forfeiture estimate gives ' +
+          '821,406 options expected to vest and $4,022,151 in the first year; the estimate revised to 6% and actual forfeitures ' +
+          'leave 747,526 options vested and $10,981,157 recognized.',
+        source: GT_SOURCE + 'ASC 718-20-55-10, 55-96 and 55-123',
+        tolerance: 1,
+        inputs: [
+          {
+            policy: { attribution: 'graded', forfeitures: 'estimate' },
+            grants: [
+              {
+                id: 'case-a',
+                type: 'option',
+                grantDate: '2025-01-01',
+                quantity: 900_000,
+                exercisePrice: 30,
+                expirationDate: '2035-01-01',
+                fairValuePerUnit: 14.69,
+                tranches: [{ vestDate: '2028-01-01', quantity: 900_000 }],
+                forfeitureEstimates: [
+                  { asOf: '2025-01-01', annualRate: 0.03 },
+                  { asOf: '2026-12-31', annualRate: 0.06 },
+                ],
+              },
+            ],
+            events: [
+              { type: 'forfeit', grantId: 'case-a', date: '2025-07-01', quantity: 45_000 },
+              { type: 'forfeit', grantId: 'case-a', date: '2026-07-01', quantity: 50_526 },
+              { type: 'forfeit', grantId: 'case-a', date: '2027-07-01', quantity: 56_948 },
+            ],
+            report: { from: '2025-01-01', to: '2027-12-31', frequency: 'year' },
+          },
+        ],
+        expected: { periods: [{ label: '2025', expense: 4_022_151 }, {}, { label: '2027', cumulative: 10_981_157 }], totalExpense: 10_981_157 },
+      },
+      {
+        name: 'asc718-example1-case-b-graded-attribution',
+        description:
+          'Graded vesting of 25% / 25% / 50% with tranche values $13.44 / $14.17 / $14.69 and 218,250 / 211,725 / 410,700 options ' +
+          'expected to vest: graded attribution recognizes $6,444,412, $3,511,133 and $2,011,061, total $11,966,606.',
+        source: GT_SOURCE + 'ASC 718-20-55-28 to 55-31',
+        tolerance: 1,
+        inputs: [CASE_B('graded')],
+        expected: {
+          periods: [
+            { label: '2025', expense: 6_444_412 },
+            { label: '2026', expense: 3_511_133 },
+            { label: '2027', expense: 2_011_061 },
+          ],
+          totalExpense: 11_966_606,
+        },
+      },
+      {
+        name: 'asc718-example1-case-b-straight-line',
+        description: 'The same award under the straight-line election: $11,966,606 ÷ 3 = $3,988,868 a year.',
+        source: GT_SOURCE + 'ASC 718-20-55-32',
+        tolerance: 1,
+        inputs: [CASE_B('straight-line')],
+        expected: {
+          periods: [{ expense: 3_988_868 }, { expense: 3_988_868 }, { expense: 3_988_868 }],
+        },
+      },
+      {
+        name: 'asc718-example2-performance-condition',
+        description:
+          'Up to 300 options for each of 1,000 employees by market-share growth; 100 each probable at grant, 200 achieved. ' +
+          'Expected-to-vest 91,300, revised to 83,100, actual 166,200 at $14.69: cumulative $447,066, $813,826, $2,441,478.',
+        source: GT_SOURCE + 'ASC 718-20-55-36 to 55-40',
+        tolerance: 1,
+        inputs: [
+          {
+            policy: { attribution: 'graded', forfeitures: 'estimate' },
+            grants: [
+              {
+                id: 'example-2',
+                type: 'option',
+                grantDate: '2025-01-01',
+                quantity: 300_000,
+                exercisePrice: 30,
+                expirationDate: '2035-01-01',
+                fairValuePerUnit: 14.69,
+                tranches: [{ vestDate: '2028-01-01', quantity: 300_000 }],
+                performance: [
+                  { asOf: '2025-01-01', probable: true, quantity: 100_000 },
+                  { asOf: '2027-12-31', probable: true, quantity: 200_000 },
+                ],
+                forfeitureEstimates: [
+                  { asOf: '2025-01-01', expectedToVest: 91_300 },
+                  { asOf: '2026-12-31', expectedToVest: 83_100 },
+                  { asOf: '2027-12-31', expectedToVest: 166_200 },
+                ],
+              },
+            ],
+            events: [
+              { type: 'forfeit', grantId: 'example-2', date: '2025-07-01', quantity: 15_000 },
+              { type: 'forfeit', grantId: 'example-2', date: '2026-07-01', quantity: 18_000 },
+              { type: 'forfeit', grantId: 'example-2', date: '2027-07-01', quantity: 17_700 },
+            ],
+            report: { from: '2025-01-01', to: '2027-12-31', frequency: 'year' },
+          },
+        ],
+        expected: {
+          periods: [
+            { expense: 447_066, cumulative: 447_066 },
+            { expense: 366_760, cumulative: 813_826 },
+            { expense: 1_627_652, cumulative: 2_441_478 },
+          ],
+        },
+      },
+      {
+        name: 'asc718-example14-case-c-type-iii-modification',
+        description:
+          '10,000 options whose sales target is not probable; on Jan 1, 20X7 the target is lowered and becomes probable. ' +
+          'The modified award is measured at its $8 modification-date fair value: $80,000, all in 20X7.',
+        source: GT_SOURCE + 'ASC 718-20-55-116 to 55-117',
+        inputs: [
+          {
+            policy: { attribution: 'graded', forfeitures: 'as-occur' },
+            grants: [
+              {
+                id: 'sales',
+                type: 'option',
+                grantDate: '2025-01-01',
+                quantity: 10_000,
+                exercisePrice: 30,
+                expirationDate: '2035-01-01',
+                fairValuePerUnit: 14.69,
+                tranches: [{ vestDate: '2028-01-01', quantity: 10_000 }],
+                performance: [
+                  { asOf: '2025-01-01', probable: false },
+                  { asOf: '2027-01-01', probable: true },
+                ],
+              },
+            ],
+            events: [
+              { type: 'modify', grantId: 'sales', date: '2027-01-01', kind: 'other', probability: 'improbable-to-probable', fairValueBefore: 8, fairValueAfter: 8 },
+            ],
+            report: { from: '2025-01-01', to: '2027-12-31', frequency: 'year' },
+          },
+        ],
+        expected: {
+          periods: [{ expense: 0 }, { expense: 0 }, { expense: 80_000 }],
+          modifications: [{ incrementalCost: 80_000 }],
+        },
+      },
+      {
+        name: 'asc718-cash-settled-sar-remeasurement',
+        description:
+          'Cash-settled SARs: 821,406 expected to vest, remeasured to $10 at the end of 20X5; one third of $8,214,060 = $2,738,020.',
+        source: GT_SOURCE + 'ASC 718-20-55-135 to 55-136',
+        inputs: [
+          {
+            policy: { attribution: 'graded', forfeitures: 'estimate' },
+            grants: [
+              {
+                id: 'sars',
+                type: 'sar',
+                settlement: 'cash',
+                grantDate: '2025-01-01',
+                quantity: 900_000,
+                exercisePrice: 30,
+                expirationDate: '2035-01-01',
+                fairValuePerUnit: 14.69,
+                tranches: [{ vestDate: '2028-01-01', quantity: 900_000 }],
+                forfeitureEstimates: [{ asOf: '2025-01-01', annualRate: 0.03 }],
+                remeasurements: [{ date: '2025-12-31', fairValuePerUnit: 10 }],
+              },
+            ],
+            report: { from: '2025-01-01', to: '2025-12-31', frequency: 'year' },
+          },
+        ],
+        expected: { periods: [{ expense: 2_738_020 }], valuations: [{ classification: 'liability' }] },
+      },
+      {
+        name: 'sab110-simplified-expected-term',
+        description:
+          'Plain-vanilla options vesting 25% a year over four years with a ten-year term: simplified expected term ' +
+          '(((1 + 2 + 3 + 4) / 4) + 10) / 2 = 6.25 years.',
+        source: 'SEC Staff Accounting Bulletin No. 110, footnote 77 (https://www.sec.gov/interps/account/sab110.htm)',
+        inputs: [
+          {
+            policy: { attribution: 'graded', forfeitures: 'as-occur' },
+            grants: [
+              {
+                id: 'plain-vanilla',
+                type: 'option',
+                grantDate: '2026-01-01',
+                quantity: 4_000,
+                exercisePrice: 1,
+                expirationDate: '2036-01-01',
+                tranches: [
+                  { vestDate: '2027-01-01', quantity: 1_000 },
+                  { vestDate: '2028-01-01', quantity: 1_000 },
+                  { vestDate: '2029-01-01', quantity: 1_000 },
+                  { vestDate: '2030-01-01', quantity: 1_000 },
+                ],
+                valuation: { sharePrice: 1, volatility: 0.6, riskFreeRate: 0.04, expectedTerm: { method: 'simplified' } },
+              },
+            ],
+            report: { from: '2026-01-01', to: '2026-12-31', frequency: 'year' },
+          },
+        ],
+        expected: { valuations: [{ expectedTermYears: [6.25, 6.25, 6.25, 6.25] }] },
       },
     ],
   },

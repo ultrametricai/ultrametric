@@ -4272,6 +4272,701 @@
       }
     },
     {
+      "id": "stockComp",
+      "title": "Stock-based compensation expense",
+      "file": "lib/openstartup/stockComp.ts",
+      "readme": "open-modules/README.md#stock-based-compensation-expense",
+      "status": "verified; valuation inputs and policy elections are the preparer's",
+      "exports": [
+        "simplifiedExpectedTerm",
+        "stockCompensationReport",
+        "tranchesFromSchedule"
+      ],
+      "entrypoint": {
+        "function": "stockCompensationReport",
+        "signature": "stockCompensationReport(input)",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "array",
+          "description": "Positional arguments of stockCompensationReport",
+          "prefixItems": [
+            {
+              "title": "input",
+              "type": "object",
+              "properties": {
+                "framework": {
+                  "type": "string",
+                  "enum": [
+                    "us-gaap",
+                    "ifrs"
+                  ]
+                },
+                "policy": {
+                  "type": "object",
+                  "properties": {
+                    "attribution": {
+                      "type": "string",
+                      "enum": [
+                        "graded",
+                        "straight-line"
+                      ]
+                    },
+                    "forfeitures": {
+                      "type": "string",
+                      "enum": [
+                        "as-occur",
+                        "estimate"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "attribution",
+                    "forfeitures"
+                  ]
+                },
+                "grants": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "type": {
+                        "type": "string",
+                        "enum": [
+                          "option",
+                          "sar",
+                          "rsu",
+                          "rsa"
+                        ]
+                      },
+                      "settlement": {
+                        "type": "string",
+                        "enum": [
+                          "stock",
+                          "cash"
+                        ]
+                      },
+                      "grantDate": {
+                        "type": "string"
+                      },
+                      "serviceStart": {
+                        "type": "string"
+                      },
+                      "quantity": {
+                        "type": "number"
+                      },
+                      "exercisePrice": {
+                        "type": "number"
+                      },
+                      "purchasePrice": {
+                        "type": "number"
+                      },
+                      "expirationDate": {
+                        "type": "string"
+                      },
+                      "tranches": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "vestDate": {
+                              "type": "string"
+                            },
+                            "quantity": {
+                              "type": "number"
+                            },
+                            "fairValuePerUnit": {
+                              "type": "number"
+                            },
+                            "conditionId": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "vestDate",
+                            "quantity"
+                          ]
+                        }
+                      },
+                      "fairValuePerUnit": {
+                        "type": "number"
+                      },
+                      "valuation": {
+                        "type": "object",
+                        "properties": {
+                          "sharePrice": {
+                            "type": "number"
+                          },
+                          "volatility": {
+                            "type": "number"
+                          },
+                          "peerVolatilities": {
+                            "type": "array",
+                            "items": {
+                              "type": "number"
+                            }
+                          },
+                          "riskFreeRate": {
+                            "type": "number"
+                          },
+                          "dividendYield": {
+                            "type": "number"
+                          },
+                          "expectedTerm": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "years": {
+                                    "type": "number"
+                                  }
+                                },
+                                "required": [
+                                  "years"
+                                ]
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "method": {
+                                    "type": "string",
+                                    "enum": [
+                                      "simplified",
+                                      "practical-expedient"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "method"
+                                ]
+                              }
+                            ]
+                          },
+                          "contractualTermYears": {
+                            "type": "number"
+                          },
+                          "perTranche": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "sharePrice"
+                        ]
+                      },
+                      "performance": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "asOf": {
+                              "type": "string"
+                            },
+                            "conditionId": {
+                              "type": "string"
+                            },
+                            "probable": {
+                              "type": "boolean"
+                            },
+                            "quantity": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "asOf",
+                            "probable"
+                          ]
+                        }
+                      },
+                      "forfeitureEstimates": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "asOf": {
+                              "type": "string"
+                            },
+                            "annualRate": {
+                              "type": "number"
+                            },
+                            "expectedToVest": {
+                              "type": "number"
+                            },
+                            "expectedToVestByTranche": {
+                              "type": "array",
+                              "items": {
+                                "type": "number"
+                              }
+                            }
+                          },
+                          "required": [
+                            "asOf"
+                          ]
+                        }
+                      },
+                      "remeasurements": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "date": {
+                              "type": "string"
+                            },
+                            "fairValuePerUnit": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "date",
+                            "fairValuePerUnit"
+                          ]
+                        }
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "type",
+                      "grantDate",
+                      "quantity",
+                      "tranches"
+                    ]
+                  }
+                },
+                "events": {
+                  "type": "array",
+                  "items": {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "const": "forfeit"
+                          },
+                          "grantId": {
+                            "type": "string"
+                          },
+                          "date": {
+                            "type": "string"
+                          },
+                          "quantity": {
+                            "type": "number"
+                          },
+                          "allocation": {
+                            "type": "string",
+                            "enum": [
+                              "pro-rata",
+                              "latest-first"
+                            ]
+                          },
+                          "exerciseDeadline": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "type",
+                          "grantId",
+                          "date"
+                        ]
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "const": "exercise"
+                          },
+                          "grantId": {
+                            "type": "string"
+                          },
+                          "date": {
+                            "type": "string"
+                          },
+                          "quantity": {
+                            "type": "number"
+                          },
+                          "sharePrice": {
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "type",
+                          "grantId",
+                          "date",
+                          "quantity"
+                        ]
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "const": "expire"
+                          },
+                          "grantId": {
+                            "type": "string"
+                          },
+                          "date": {
+                            "type": "string"
+                          },
+                          "quantity": {
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "type",
+                          "grantId",
+                          "date"
+                        ]
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "const": "cancel"
+                          },
+                          "grantId": {
+                            "type": "string"
+                          },
+                          "date": {
+                            "type": "string"
+                          },
+                          "quantity": {
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "type",
+                          "grantId",
+                          "date"
+                        ]
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "const": "modify"
+                          },
+                          "grantId": {
+                            "type": "string"
+                          },
+                          "date": {
+                            "type": "string"
+                          },
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "reprice",
+                              "accelerate",
+                              "extend-term",
+                              "other"
+                            ]
+                          },
+                          "probability": {
+                            "type": "string",
+                            "enum": [
+                              "probable-to-probable",
+                              "improbable-to-probable"
+                            ]
+                          },
+                          "fairValueBefore": {
+                            "type": "number"
+                          },
+                          "fairValueAfter": {
+                            "type": "number"
+                          },
+                          "valuationBefore": {
+                            "type": "object",
+                            "properties": {
+                              "sharePrice": {
+                                "type": "number"
+                              },
+                              "exercisePrice": {
+                                "type": "number"
+                              },
+                              "volatility": {
+                                "type": "number"
+                              },
+                              "riskFreeRate": {
+                                "type": "number"
+                              },
+                              "dividendYield": {
+                                "type": "number"
+                              },
+                              "expectedTermYears": {
+                                "type": "number"
+                              }
+                            },
+                            "required": [
+                              "sharePrice",
+                              "exercisePrice",
+                              "volatility",
+                              "riskFreeRate",
+                              "expectedTermYears"
+                            ]
+                          },
+                          "valuationAfter": {
+                            "type": "object",
+                            "properties": {
+                              "sharePrice": {
+                                "type": "number"
+                              },
+                              "exercisePrice": {
+                                "type": "number"
+                              },
+                              "volatility": {
+                                "type": "number"
+                              },
+                              "riskFreeRate": {
+                                "type": "number"
+                              },
+                              "dividendYield": {
+                                "type": "number"
+                              },
+                              "expectedTermYears": {
+                                "type": "number"
+                              }
+                            },
+                            "required": [
+                              "sharePrice",
+                              "exercisePrice",
+                              "volatility",
+                              "riskFreeRate",
+                              "expectedTermYears"
+                            ]
+                          },
+                          "newExercisePrice": {
+                            "type": "number"
+                          },
+                          "newExpirationDate": {
+                            "type": "string"
+                          },
+                          "quantity": {
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "type",
+                          "grantId",
+                          "date",
+                          "kind"
+                        ]
+                      }
+                    ]
+                  }
+                },
+                "report": {
+                  "type": "object",
+                  "properties": {
+                    "from": {
+                      "type": "string"
+                    },
+                    "to": {
+                      "type": "string"
+                    },
+                    "frequency": {
+                      "type": "string",
+                      "enum": [
+                        "month",
+                        "quarter",
+                        "year"
+                      ]
+                    },
+                    "fiscalYearStartMonth": {
+                      "type": "number"
+                    },
+                    "sharePriceAtEnd": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "from",
+                    "to",
+                    "frequency"
+                  ]
+                }
+              },
+              "required": [
+                "policy",
+                "grants",
+                "report"
+              ]
+            }
+          ],
+          "items": false,
+          "minItems": 1,
+          "maxItems": 1
+        },
+        "note": "Every report carries needsReview. Share price, volatility, risk-free rate, expected term, forfeiture estimates, performance probabilities and modification fair values are inputs.",
+        "example": {
+          "args": [
+            {
+              "policy": {
+                "attribution": "graded",
+                "forfeitures": "as-occur"
+              },
+              "grants": [
+                {
+                  "id": "example-option",
+                  "type": "option",
+                  "grantDate": "2026-01-01",
+                  "quantity": 4000,
+                  "exercisePrice": 1,
+                  "expirationDate": "2036-01-01",
+                  "tranches": [
+                    {
+                      "vestDate": "2027-01-01",
+                      "quantity": 1000
+                    },
+                    {
+                      "vestDate": "2028-01-01",
+                      "quantity": 1000
+                    },
+                    {
+                      "vestDate": "2029-01-01",
+                      "quantity": 1000
+                    },
+                    {
+                      "vestDate": "2030-01-01",
+                      "quantity": 1000
+                    }
+                  ],
+                  "valuation": {
+                    "sharePrice": 1,
+                    "volatility": 0.6,
+                    "riskFreeRate": 0.04,
+                    "expectedTerm": {
+                      "method": "simplified"
+                    }
+                  }
+                }
+              ],
+              "report": {
+                "from": "2026-01-01",
+                "to": "2026-12-31",
+                "frequency": "quarter",
+                "sharePriceAtEnd": 1.5
+              }
+            }
+          ],
+          "resultShape": {
+            "framework": "string",
+            "policy": {
+              "attribution": "string",
+              "forfeitures": "string"
+            },
+            "valuations": [
+              {
+                "grantId": "string",
+                "type": "string",
+                "classification": "string",
+                "method": "string",
+                "fairValuePerUnit": [
+                  "number"
+                ],
+                "expectedTermYears": [
+                  "number"
+                ],
+                "volatility": "number",
+                "riskFreeRate": "number",
+                "dividendYield": "number",
+                "grantDateFairValue": "number"
+              }
+            ],
+            "periods": [
+              {
+                "label": "string",
+                "start": "string",
+                "end": "string",
+                "expense": "number",
+                "cumulative": "number"
+              }
+            ],
+            "grantPeriods": [
+              {
+                "grantId": "string",
+                "label": "string",
+                "expense": "number"
+              }
+            ],
+            "totalExpense": "number",
+            "modifications": [],
+            "optionRollForwards": [
+              {
+                "awardType": "string",
+                "outstandingBeginning": {
+                  "units": "number",
+                  "weightedAverageExercisePrice": "null"
+                },
+                "granted": {
+                  "units": "number",
+                  "weightedAverageExercisePrice": "number"
+                },
+                "exercised": {
+                  "units": "number",
+                  "weightedAverageExercisePrice": "null"
+                },
+                "forfeited": {
+                  "units": "number",
+                  "weightedAverageExercisePrice": "null"
+                },
+                "cancelled": {
+                  "units": "number",
+                  "weightedAverageExercisePrice": "null"
+                },
+                "expired": {
+                  "units": "number",
+                  "weightedAverageExercisePrice": "null"
+                },
+                "outstandingEnding": {
+                  "units": "number",
+                  "weightedAverageExercisePrice": "number",
+                  "weightedAverageRemainingTermYears": "number",
+                  "aggregateIntrinsicValue": "number"
+                },
+                "exercisableEnding": {
+                  "units": "number",
+                  "weightedAverageExercisePrice": "null",
+                  "weightedAverageRemainingTermYears": "null",
+                  "aggregateIntrinsicValue": "number"
+                },
+                "repricedUnits": "number"
+              }
+            ],
+            "nonvestedRollForward": "null",
+            "disclosures": [
+              {
+                "paragraph": "string",
+                "item": "string",
+                "value": "number"
+              },
+              {
+                "paragraph": "string",
+                "item": "string",
+                "value": "string"
+              }
+            ],
+            "unrecognizedCost": "number",
+            "weightedAverageRecognitionYears": "number",
+            "ifrsDifferences": [
+              {
+                "topic": "string",
+                "usGaap": "string",
+                "ifrs": "string"
+              }
+            ],
+            "needsReview": "boolean",
+            "notes": [
+              "string"
+            ]
+          }
+        }
+      }
+    },
+    {
       "id": "syntheticEquity",
       "title": "Phantom units and profits interests",
       "file": "lib/openstartup/syntheticEquity.ts",

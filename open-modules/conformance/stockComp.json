@@ -1,0 +1,571 @@
+{
+  "module": "stockComp",
+  "entrypoint": "stockCompensationReport",
+  "implementation": {
+    "file": "lib/openstartup/stockComp.ts",
+    "sha256": "c36e062bf6b189efb49b2a874bb4000f2826b02d0cdd7fe57af0afe916c71e60"
+  },
+  "readme": "open-modules/conformance/README.md",
+  "cases": [
+    {
+      "name": "asc718-example1-case-a-cliff-estimated-forfeitures",
+      "description": "900,000 options at $14.69 with three-year cliff vesting (20X5 mapped to 2025). A 3% annual forfeiture estimate gives 821,406 options expected to vest and $4,022,151 in the first year; the estimate revised to 6% and actual forfeitures leave 747,526 options vested and $10,981,157 recognized.",
+      "source": "Grant Thornton, \"Share-based payments: Navigating the guidance in ASC 718\" (June 2019, https://grantthornton.com/-/media/content-page-files/audit/pdfs/2019/share-based-payments-navigating-guidance-in-ASC-718.ashx), reproducing ASC 718-20-55-10, 55-96 and 55-123",
+      "tolerance": 1,
+      "inputs": [
+        {
+          "policy": {
+            "attribution": "graded",
+            "forfeitures": "estimate"
+          },
+          "grants": [
+            {
+              "id": "case-a",
+              "type": "option",
+              "grantDate": "2025-01-01",
+              "quantity": 900000,
+              "exercisePrice": 30,
+              "expirationDate": "2035-01-01",
+              "fairValuePerUnit": 14.69,
+              "tranches": [
+                {
+                  "vestDate": "2028-01-01",
+                  "quantity": 900000
+                }
+              ],
+              "forfeitureEstimates": [
+                {
+                  "asOf": "2025-01-01",
+                  "annualRate": 0.03
+                },
+                {
+                  "asOf": "2026-12-31",
+                  "annualRate": 0.06
+                }
+              ]
+            }
+          ],
+          "events": [
+            {
+              "type": "forfeit",
+              "grantId": "case-a",
+              "date": "2025-07-01",
+              "quantity": 45000
+            },
+            {
+              "type": "forfeit",
+              "grantId": "case-a",
+              "date": "2026-07-01",
+              "quantity": 50526
+            },
+            {
+              "type": "forfeit",
+              "grantId": "case-a",
+              "date": "2027-07-01",
+              "quantity": 56948
+            }
+          ],
+          "report": {
+            "from": "2025-01-01",
+            "to": "2027-12-31",
+            "frequency": "year"
+          }
+        }
+      ],
+      "expected": {
+        "periods": [
+          {
+            "label": "2025",
+            "expense": 4022151
+          },
+          {},
+          {
+            "label": "2027",
+            "cumulative": 10981157
+          }
+        ],
+        "totalExpense": 10981157
+      }
+    },
+    {
+      "name": "asc718-example1-case-b-graded-attribution",
+      "description": "Graded vesting of 25% / 25% / 50% with tranche values $13.44 / $14.17 / $14.69 and 218,250 / 211,725 / 410,700 options expected to vest: graded attribution recognizes $6,444,412, $3,511,133 and $2,011,061, total $11,966,606.",
+      "source": "Grant Thornton, \"Share-based payments: Navigating the guidance in ASC 718\" (June 2019, https://grantthornton.com/-/media/content-page-files/audit/pdfs/2019/share-based-payments-navigating-guidance-in-ASC-718.ashx), reproducing ASC 718-20-55-28 to 55-31",
+      "tolerance": 1,
+      "inputs": [
+        {
+          "policy": {
+            "attribution": "graded",
+            "forfeitures": "estimate"
+          },
+          "grants": [
+            {
+              "id": "case-b",
+              "type": "option",
+              "grantDate": "2025-01-01",
+              "quantity": 900000,
+              "exercisePrice": 30,
+              "expirationDate": "2035-01-01",
+              "tranches": [
+                {
+                  "vestDate": "2026-01-01",
+                  "quantity": 225000,
+                  "fairValuePerUnit": 13.44
+                },
+                {
+                  "vestDate": "2027-01-01",
+                  "quantity": 225000,
+                  "fairValuePerUnit": 14.17
+                },
+                {
+                  "vestDate": "2028-01-01",
+                  "quantity": 450000,
+                  "fairValuePerUnit": 14.69
+                }
+              ],
+              "forfeitureEstimates": [
+                {
+                  "asOf": "2025-01-01",
+                  "expectedToVestByTranche": [
+                    218250,
+                    211725,
+                    410700
+                  ]
+                }
+              ]
+            }
+          ],
+          "events": [
+            {
+              "type": "forfeit",
+              "grantId": "case-b",
+              "date": "2025-07-01",
+              "quantity": 27000
+            },
+            {
+              "type": "forfeit",
+              "grantId": "case-b",
+              "date": "2026-07-01",
+              "quantity": 19575
+            },
+            {
+              "type": "forfeit",
+              "grantId": "case-b",
+              "date": "2027-07-01",
+              "quantity": 12750
+            }
+          ],
+          "report": {
+            "from": "2025-01-01",
+            "to": "2027-12-31",
+            "frequency": "year"
+          }
+        }
+      ],
+      "expected": {
+        "periods": [
+          {
+            "label": "2025",
+            "expense": 6444412
+          },
+          {
+            "label": "2026",
+            "expense": 3511133
+          },
+          {
+            "label": "2027",
+            "expense": 2011061
+          }
+        ],
+        "totalExpense": 11966606
+      }
+    },
+    {
+      "name": "asc718-example1-case-b-straight-line",
+      "description": "The same award under the straight-line election: $11,966,606 ÷ 3 = $3,988,868 a year.",
+      "source": "Grant Thornton, \"Share-based payments: Navigating the guidance in ASC 718\" (June 2019, https://grantthornton.com/-/media/content-page-files/audit/pdfs/2019/share-based-payments-navigating-guidance-in-ASC-718.ashx), reproducing ASC 718-20-55-32",
+      "tolerance": 1,
+      "inputs": [
+        {
+          "policy": {
+            "attribution": "straight-line",
+            "forfeitures": "estimate"
+          },
+          "grants": [
+            {
+              "id": "case-b",
+              "type": "option",
+              "grantDate": "2025-01-01",
+              "quantity": 900000,
+              "exercisePrice": 30,
+              "expirationDate": "2035-01-01",
+              "tranches": [
+                {
+                  "vestDate": "2026-01-01",
+                  "quantity": 225000,
+                  "fairValuePerUnit": 13.44
+                },
+                {
+                  "vestDate": "2027-01-01",
+                  "quantity": 225000,
+                  "fairValuePerUnit": 14.17
+                },
+                {
+                  "vestDate": "2028-01-01",
+                  "quantity": 450000,
+                  "fairValuePerUnit": 14.69
+                }
+              ],
+              "forfeitureEstimates": [
+                {
+                  "asOf": "2025-01-01",
+                  "expectedToVestByTranche": [
+                    218250,
+                    211725,
+                    410700
+                  ]
+                }
+              ]
+            }
+          ],
+          "events": [
+            {
+              "type": "forfeit",
+              "grantId": "case-b",
+              "date": "2025-07-01",
+              "quantity": 27000
+            },
+            {
+              "type": "forfeit",
+              "grantId": "case-b",
+              "date": "2026-07-01",
+              "quantity": 19575
+            },
+            {
+              "type": "forfeit",
+              "grantId": "case-b",
+              "date": "2027-07-01",
+              "quantity": 12750
+            }
+          ],
+          "report": {
+            "from": "2025-01-01",
+            "to": "2027-12-31",
+            "frequency": "year"
+          }
+        }
+      ],
+      "expected": {
+        "periods": [
+          {
+            "expense": 3988868
+          },
+          {
+            "expense": 3988868
+          },
+          {
+            "expense": 3988868
+          }
+        ]
+      }
+    },
+    {
+      "name": "asc718-example2-performance-condition",
+      "description": "Up to 300 options for each of 1,000 employees by market-share growth; 100 each probable at grant, 200 achieved. Expected-to-vest 91,300, revised to 83,100, actual 166,200 at $14.69: cumulative $447,066, $813,826, $2,441,478.",
+      "source": "Grant Thornton, \"Share-based payments: Navigating the guidance in ASC 718\" (June 2019, https://grantthornton.com/-/media/content-page-files/audit/pdfs/2019/share-based-payments-navigating-guidance-in-ASC-718.ashx), reproducing ASC 718-20-55-36 to 55-40",
+      "tolerance": 1,
+      "inputs": [
+        {
+          "policy": {
+            "attribution": "graded",
+            "forfeitures": "estimate"
+          },
+          "grants": [
+            {
+              "id": "example-2",
+              "type": "option",
+              "grantDate": "2025-01-01",
+              "quantity": 300000,
+              "exercisePrice": 30,
+              "expirationDate": "2035-01-01",
+              "fairValuePerUnit": 14.69,
+              "tranches": [
+                {
+                  "vestDate": "2028-01-01",
+                  "quantity": 300000
+                }
+              ],
+              "performance": [
+                {
+                  "asOf": "2025-01-01",
+                  "probable": true,
+                  "quantity": 100000
+                },
+                {
+                  "asOf": "2027-12-31",
+                  "probable": true,
+                  "quantity": 200000
+                }
+              ],
+              "forfeitureEstimates": [
+                {
+                  "asOf": "2025-01-01",
+                  "expectedToVest": 91300
+                },
+                {
+                  "asOf": "2026-12-31",
+                  "expectedToVest": 83100
+                },
+                {
+                  "asOf": "2027-12-31",
+                  "expectedToVest": 166200
+                }
+              ]
+            }
+          ],
+          "events": [
+            {
+              "type": "forfeit",
+              "grantId": "example-2",
+              "date": "2025-07-01",
+              "quantity": 15000
+            },
+            {
+              "type": "forfeit",
+              "grantId": "example-2",
+              "date": "2026-07-01",
+              "quantity": 18000
+            },
+            {
+              "type": "forfeit",
+              "grantId": "example-2",
+              "date": "2027-07-01",
+              "quantity": 17700
+            }
+          ],
+          "report": {
+            "from": "2025-01-01",
+            "to": "2027-12-31",
+            "frequency": "year"
+          }
+        }
+      ],
+      "expected": {
+        "periods": [
+          {
+            "expense": 447066,
+            "cumulative": 447066
+          },
+          {
+            "expense": 366760,
+            "cumulative": 813826
+          },
+          {
+            "expense": 1627652,
+            "cumulative": 2441478
+          }
+        ]
+      }
+    },
+    {
+      "name": "asc718-example14-case-c-type-iii-modification",
+      "description": "10,000 options whose sales target is not probable; on Jan 1, 20X7 the target is lowered and becomes probable. The modified award is measured at its $8 modification-date fair value: $80,000, all in 20X7.",
+      "source": "Grant Thornton, \"Share-based payments: Navigating the guidance in ASC 718\" (June 2019, https://grantthornton.com/-/media/content-page-files/audit/pdfs/2019/share-based-payments-navigating-guidance-in-ASC-718.ashx), reproducing ASC 718-20-55-116 to 55-117",
+      "inputs": [
+        {
+          "policy": {
+            "attribution": "graded",
+            "forfeitures": "as-occur"
+          },
+          "grants": [
+            {
+              "id": "sales",
+              "type": "option",
+              "grantDate": "2025-01-01",
+              "quantity": 10000,
+              "exercisePrice": 30,
+              "expirationDate": "2035-01-01",
+              "fairValuePerUnit": 14.69,
+              "tranches": [
+                {
+                  "vestDate": "2028-01-01",
+                  "quantity": 10000
+                }
+              ],
+              "performance": [
+                {
+                  "asOf": "2025-01-01",
+                  "probable": false
+                },
+                {
+                  "asOf": "2027-01-01",
+                  "probable": true
+                }
+              ]
+            }
+          ],
+          "events": [
+            {
+              "type": "modify",
+              "grantId": "sales",
+              "date": "2027-01-01",
+              "kind": "other",
+              "probability": "improbable-to-probable",
+              "fairValueBefore": 8,
+              "fairValueAfter": 8
+            }
+          ],
+          "report": {
+            "from": "2025-01-01",
+            "to": "2027-12-31",
+            "frequency": "year"
+          }
+        }
+      ],
+      "expected": {
+        "periods": [
+          {
+            "expense": 0
+          },
+          {
+            "expense": 0
+          },
+          {
+            "expense": 80000
+          }
+        ],
+        "modifications": [
+          {
+            "incrementalCost": 80000
+          }
+        ]
+      }
+    },
+    {
+      "name": "asc718-cash-settled-sar-remeasurement",
+      "description": "Cash-settled SARs: 821,406 expected to vest, remeasured to $10 at the end of 20X5; one third of $8,214,060 = $2,738,020.",
+      "source": "Grant Thornton, \"Share-based payments: Navigating the guidance in ASC 718\" (June 2019, https://grantthornton.com/-/media/content-page-files/audit/pdfs/2019/share-based-payments-navigating-guidance-in-ASC-718.ashx), reproducing ASC 718-20-55-135 to 55-136",
+      "inputs": [
+        {
+          "policy": {
+            "attribution": "graded",
+            "forfeitures": "estimate"
+          },
+          "grants": [
+            {
+              "id": "sars",
+              "type": "sar",
+              "settlement": "cash",
+              "grantDate": "2025-01-01",
+              "quantity": 900000,
+              "exercisePrice": 30,
+              "expirationDate": "2035-01-01",
+              "fairValuePerUnit": 14.69,
+              "tranches": [
+                {
+                  "vestDate": "2028-01-01",
+                  "quantity": 900000
+                }
+              ],
+              "forfeitureEstimates": [
+                {
+                  "asOf": "2025-01-01",
+                  "annualRate": 0.03
+                }
+              ],
+              "remeasurements": [
+                {
+                  "date": "2025-12-31",
+                  "fairValuePerUnit": 10
+                }
+              ]
+            }
+          ],
+          "report": {
+            "from": "2025-01-01",
+            "to": "2025-12-31",
+            "frequency": "year"
+          }
+        }
+      ],
+      "expected": {
+        "periods": [
+          {
+            "expense": 2738020
+          }
+        ],
+        "valuations": [
+          {
+            "classification": "liability"
+          }
+        ]
+      }
+    },
+    {
+      "name": "sab110-simplified-expected-term",
+      "description": "Plain-vanilla options vesting 25% a year over four years with a ten-year term: simplified expected term (((1 + 2 + 3 + 4) / 4) + 10) / 2 = 6.25 years.",
+      "source": "SEC Staff Accounting Bulletin No. 110, footnote 77 (https://www.sec.gov/interps/account/sab110.htm)",
+      "inputs": [
+        {
+          "policy": {
+            "attribution": "graded",
+            "forfeitures": "as-occur"
+          },
+          "grants": [
+            {
+              "id": "plain-vanilla",
+              "type": "option",
+              "grantDate": "2026-01-01",
+              "quantity": 4000,
+              "exercisePrice": 1,
+              "expirationDate": "2036-01-01",
+              "tranches": [
+                {
+                  "vestDate": "2027-01-01",
+                  "quantity": 1000
+                },
+                {
+                  "vestDate": "2028-01-01",
+                  "quantity": 1000
+                },
+                {
+                  "vestDate": "2029-01-01",
+                  "quantity": 1000
+                },
+                {
+                  "vestDate": "2030-01-01",
+                  "quantity": 1000
+                }
+              ],
+              "valuation": {
+                "sharePrice": 1,
+                "volatility": 0.6,
+                "riskFreeRate": 0.04,
+                "expectedTerm": {
+                  "method": "simplified"
+                }
+              }
+            }
+          ],
+          "report": {
+            "from": "2026-01-01",
+            "to": "2026-12-31",
+            "frequency": "year"
+          }
+        }
+      ],
+      "expected": {
+        "valuations": [
+          {
+            "expectedTermYears": [
+              6.25,
+              6.25,
+              6.25,
+              6.25
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}
