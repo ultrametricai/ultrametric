@@ -9,12 +9,19 @@
       "readme": "open-modules/README.md#anti-dilution",
       "status": "verified + property-tested",
       "exports": [
+        "adjustForIssuances",
         "applyAntiDilution",
+        "applyPayToPlay",
         "asConvertedShares",
         "broadBase",
+        "classifyIssuances",
         "conversionRatio",
+        "deemedIssuance",
+        "downRoundIntoExistingSeries",
         "fullRatchetConversionPrice",
         "payToPlayConsequence",
+        "splitAdjustedConversionPrice",
+        "stockDividendAdjustedConversionPrice",
         "toWaterfallSeries",
         "validateIssuance",
         "weightedAverageConversionPrice"
@@ -1610,6 +1617,147 @@
       }
     },
     {
+      "id": "form3921",
+      "title": "Form 3921 data",
+      "file": "lib/openstartup/form3921.ts",
+      "readme": "open-modules/README.md#form-3921-data",
+      "status": "data only, always `needsReview`",
+      "exports": [
+        "form3921Csv",
+        "form3921DueDates",
+        "form3921Returns",
+        "form3921Row"
+      ],
+      "entrypoint": {
+        "function": "form3921Returns",
+        "signature": "form3921Returns(exercises, options?)",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "array",
+          "description": "Positional arguments of form3921Returns",
+          "prefixItems": [
+            {
+              "title": "exercises",
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "exerciseId": {
+                    "type": "string"
+                  },
+                  "employeeRef": {
+                    "type": "string"
+                  },
+                  "optionType": {
+                    "type": "string"
+                  },
+                  "grantDate": {
+                    "type": "string"
+                  },
+                  "exerciseDate": {
+                    "type": "string"
+                  },
+                  "exercisePricePerShare": {
+                    "type": "number"
+                  },
+                  "fmvPerShareOnExerciseDate": {
+                    "type": "number"
+                  },
+                  "sharesTransferred": {
+                    "type": "number"
+                  },
+                  "transferorIsIssuer": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "exerciseId",
+                  "employeeRef",
+                  "optionType",
+                  "grantDate",
+                  "exerciseDate",
+                  "exercisePricePerShare",
+                  "fmvPerShareOnExerciseDate",
+                  "sharesTransferred"
+                ]
+              }
+            },
+            {
+              "title": "options",
+              "type": "object",
+              "properties": {
+                "taxYear": {
+                  "type": "number"
+                },
+                "otherInformationReturnCount": {
+                  "type": "number"
+                }
+              }
+            }
+          ],
+          "items": false,
+          "minItems": 1,
+          "maxItems": 2
+        },
+        "note": "Data output only: Boxes 1 to 5 per ISO exercise, a Box 6 flag, due dates per exercise year, and a CSV. Names, addresses and TINs are added by the preparer; non-ISO exercises are rejected.",
+        "example": {
+          "args": [
+            [
+              {
+                "exerciseId": "ex-1",
+                "employeeRef": "holder-a",
+                "optionType": "ISO",
+                "grantDate": "2023-03-15",
+                "exerciseDate": "2025-06-02",
+                "exercisePricePerShare": 0.42,
+                "fmvPerShareOnExerciseDate": 1.85,
+                "sharesTransferred": 12000
+              }
+            ]
+          ],
+          "resultShape": {
+            "years": [
+              {
+                "taxYear": "number",
+                "rows": [
+                  {
+                    "exerciseId": "string",
+                    "employeeRef": "string",
+                    "taxYear": "number",
+                    "box1DateOptionGranted": "string",
+                    "box2DateOptionExercised": "string",
+                    "box3ExercisePricePerShare": "number",
+                    "box4FmvPerShareOnExerciseDate": "number",
+                    "box5SharesTransferred": "number",
+                    "box6Required": "boolean"
+                  }
+                ],
+                "returnCount": "number",
+                "dueDates": {
+                  "taxYear": "number",
+                  "furnishRecipientBy": "string",
+                  "filePaperBy": "string",
+                  "fileElectronicBy": "string",
+                  "ruleId": "string",
+                  "jurisdiction": "string",
+                  "needsReview": "boolean",
+                  "note": "string"
+                },
+                "eFileRequired": "string"
+              }
+            ],
+            "csv": "string",
+            "ruleIds": [
+              "string"
+            ],
+            "jurisdiction": "string",
+            "needsReview": "boolean",
+            "note": "string"
+          }
+        }
+      }
+    },
+    {
       "id": "grant409aSanity",
       "title": "409A grant sanity",
       "file": "lib/openstartup/grant409aSanity.ts",
@@ -1620,6 +1768,7 @@
         "appraisalPresumptionCheck",
         "checkMethodEligibility",
         "fmvAgeCheck",
+        "fmvHistoryReport",
         "grantSanityReport",
         "penaltyIllustration409a",
         "preferredCommonRatioIllustration",
@@ -2016,6 +2165,7 @@
         "qsbsEligibilityChecklist",
         "qsbsExclusionIllustration",
         "qsbsExclusionPercentage",
+        "qsbsHolderStatus",
         "qsbsHoldingClock",
         "qsbsPerIssuerCap"
       ],
@@ -3407,25 +3557,102 @@
                     "safes": {
                       "type": "array",
                       "items": {
-                        "type": "object",
-                        "properties": {
-                          "name": {
-                            "type": "string"
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "amount": {
+                                "type": "number"
+                              },
+                              "seniority": {
+                                "type": "number"
+                              },
+                              "postMoneyCap": {
+                                "type": "number"
+                              },
+                              "discountPct": {
+                                "type": "number"
+                              }
+                            },
+                            "required": [
+                              "name",
+                              "amount",
+                              "postMoneyCap"
+                            ]
                           },
-                          "amount": {
-                            "type": "number"
+                          {
+                            "type": "object",
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "amount": {
+                                "type": "number"
+                              },
+                              "seniority": {
+                                "type": "number"
+                              },
+                              "preMoneyCap": {
+                                "type": "number"
+                              },
+                              "discountPct": {
+                                "type": "number"
+                              }
+                            },
+                            "required": [
+                              "name",
+                              "amount",
+                              "preMoneyCap"
+                            ]
                           },
-                          "postMoneyCap": {
-                            "type": "number"
+                          {
+                            "type": "object",
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "amount": {
+                                "type": "number"
+                              },
+                              "seniority": {
+                                "type": "number"
+                              },
+                              "mfn": {
+                                "type": "boolean",
+                                "const": true
+                              }
+                            },
+                            "required": [
+                              "name",
+                              "amount",
+                              "mfn"
+                            ]
                           },
-                          "seniority": {
-                            "type": "number"
+                          {
+                            "type": "object",
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "amount": {
+                                "type": "number"
+                              },
+                              "seniority": {
+                                "type": "number"
+                              },
+                              "discountPct": {
+                                "type": "number"
+                              }
+                            },
+                            "required": [
+                              "name",
+                              "amount",
+                              "discountPct"
+                            ]
                           }
-                        },
-                        "required": [
-                          "name",
-                          "amount",
-                          "postMoneyCap"
                         ]
                       }
                     },
@@ -3457,6 +3684,27 @@
                                 "const": 365
                               }
                             ]
+                          },
+                          "dayCount": {
+                            "type": "string",
+                            "enum": [
+                              "actual_365",
+                              "actual_360",
+                              "30_360"
+                            ]
+                          },
+                          "compounding": {
+                            "type": "string",
+                            "enum": [
+                              "simple",
+                              "annual"
+                            ]
+                          },
+                          "maturityDate": {
+                            "type": "string"
+                          },
+                          "stopAtMaturity": {
+                            "type": "boolean"
                           },
                           "repaymentMultiple": {
                             "type": "number"
