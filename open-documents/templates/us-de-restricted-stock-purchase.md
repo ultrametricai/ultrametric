@@ -4,7 +4,7 @@
 
 This Restricted Stock Purchase Agreement (the "Agreement") is made on {{purchaseDate}} between {{companyName}}, a Delaware corporation (the "Company"), and {{purchaserName}} (the "Purchaser").
 
-**1. Purchase and sale.** The Purchaser buys, and the Company sells, {{shares}} shares of the Company's {{shareClass}} (the "Shares") at {{pricePerShare}} per share, for a total purchase price of {{totalPrice}}. The Board of Directors has determined that this price is not less than the par value of the Shares and is the fair market value of the Shares on the date of this Agreement (8 Del. C. §§ 152 and 153).
+**1. Purchase and sale.** The Purchaser buys, and the Company sells, {{shares}} shares of the Company's {{shareClass}} (the "Shares") at {{pricePerShare}} per share, for a total purchase price of {{totalPrice}}. The Board of Directors has determined that this price is not less than the par value of the Shares (8 Del. C. §§ 152 and 153), and that the fair market value of the Shares on the date of this Agreement is {{fmvPerShare}} per share.
 
 **2. Payment.** {{#if paymentMethod == "cash"}}The Purchaser pays the purchase price in cash, by check or wire transfer, on signing.{{else}}The Purchaser pays the purchase price by assigning to the Company the technology and related rights described in the technology assignment agreement signed with this Agreement. The Board of Directors has determined that the value of that assignment is not less than the purchase price.{{/if}}
 
