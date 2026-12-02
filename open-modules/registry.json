@@ -734,6 +734,10 @@
                       "amount"
                     ]
                   }
+                },
+                "sizingNewMoney": {
+                  "type": "string",
+                  "pattern": "^(0|[1-9]\\d{0,19})(\\.\\d{1,18})?$"
                 }
               },
               "required": [
@@ -804,6 +808,7 @@
               }
             ],
             "fullyDilutedShares": "string",
+            "pricingShares": "string",
             "poolPct": "string",
             "rounding": "string"
           }
@@ -1397,6 +1402,8 @@
       "exports": [
         "compare83bScenario",
         "earlyExercise83b",
+        "election83bFilingStatus",
+        "election83bStatement",
         "forfeitureAfterElection",
         "scenarioTax83b"
       ],
@@ -2555,6 +2562,187 @@
             ],
             "fullyDilutedBefore": "number",
             "fullyDilutedAfter": "number",
+            "needsReview": "boolean",
+            "notes": [
+              "string"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "roundAllocation",
+      "title": "Decimal pro rata allocation and multiple closings",
+      "file": "lib/openstartup/roundAllocation.ts",
+      "readme": "open-modules/README.md#decimal-pro-rata-allocation-and-multiple-closings",
+      "status": "verified + property-tested",
+      "exports": [
+        "allocateProRata",
+        "planClosings",
+        "proRataBasisShares"
+      ],
+      "entrypoint": {
+        "function": "allocateProRata",
+        "signature": "allocateProRata(input)",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "array",
+          "description": "Positional arguments of allocateProRata",
+          "prefixItems": [
+            {
+              "title": "input",
+              "type": "object",
+              "properties": {
+                "offeredShares": {
+                  "type": "string",
+                  "pattern": "^(0|[1-9]\\d{0,29})$"
+                },
+                "rights": {
+                  "maxItems": 1000,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "holderId": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 256
+                      },
+                      "source": {
+                        "type": "string",
+                        "enum": [
+                          "safe_side_letter",
+                          "investors_rights",
+                          "other"
+                        ]
+                      },
+                      "heldShares": {
+                        "type": "string",
+                        "pattern": "^(0|[1-9]\\d{0,29})$"
+                      },
+                      "basisShares": {
+                        "type": "string",
+                        "pattern": "^(0|[1-9]\\d{0,29})$"
+                      },
+                      "multiple": {
+                        "type": "string",
+                        "pattern": "^[1-9]\\d{0,2}(\\.\\d{1,6})?$"
+                      },
+                      "takeUp": {
+                        "type": "string",
+                        "enum": [
+                          "full",
+                          "partial",
+                          "none"
+                        ]
+                      },
+                      "partialShares": {
+                        "type": "string",
+                        "pattern": "^(0|[1-9]\\d{0,29})$"
+                      },
+                      "oversubscribeShares": {
+                        "type": "string",
+                        "pattern": "^(0|[1-9]\\d{0,29})$"
+                      }
+                    },
+                    "required": [
+                      "holderId",
+                      "source",
+                      "heldShares",
+                      "basisShares",
+                      "takeUp"
+                    ]
+                  }
+                },
+                "newInvestors": {
+                  "maxItems": 1000,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "holderId": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 256
+                      },
+                      "shares": {
+                        "type": "string",
+                        "pattern": "^(0|[1-9]\\d{0,29})$"
+                      },
+                      "lead": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "holderId",
+                      "shares"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "offeredShares",
+                "rights",
+                "newInvestors"
+              ]
+            }
+          ],
+          "items": false,
+          "minItems": 1,
+          "maxItems": 1
+        },
+        "note": "Decimal-string companion of round.ts: pro rata entitlements on the NVCA IRA, outstanding or YC side letter basis, super pro rata multiples, partial take-up, oversubscription and cutbacks (allocateProRata; proRataBasisShares builds the basis), and per-closing pro formas for initial and additional closings at one price (planClosings).",
+        "example": {
+          "args": [
+            {
+              "offeredShares": "4486719",
+              "rights": [
+                {
+                  "holderId": "investor-b",
+                  "source": "safe_side_letter",
+                  "heldShares": "1176470",
+                  "basisShares": "11764705",
+                  "takeUp": "full"
+                }
+              ],
+              "newInvestors": [
+                {
+                  "holderId": "lead",
+                  "shares": "3589375",
+                  "lead": true
+                },
+                {
+                  "holderId": "other-new-investors",
+                  "shares": "897344"
+                }
+              ]
+            }
+          ],
+          "resultShape": {
+            "rights": [
+              {
+                "holderId": "string",
+                "source": "string",
+                "entitlementShares": "string",
+                "electedShares": "string",
+                "cutbackShares": "string",
+                "oversubscriptionShares": "string",
+                "allocatedShares": "string",
+                "proRataPct": "string"
+              }
+            ],
+            "newInvestors": [
+              {
+                "holderId": "string",
+                "requestedShares": "string",
+                "allocatedShares": "string",
+                "cutbackShares": "string"
+              }
+            ],
+            "offeredShares": "string",
+            "proRataShares": "string",
+            "newInvestorShares": "string",
+            "unsoldShares": "string",
             "needsReview": "boolean",
             "notes": [
               "string"
@@ -5252,11 +5440,13 @@
         "commonValuePerShareAt",
         "conversionEquilibrium",
         "conversionIndifferencePrice",
+        "earnoutWaterfall",
         "liquidityWaterfall",
         "optionExerciseNote",
         "safeLiquidityShares",
         "waterfallAnalysis",
         "waterfallBreakpoints",
+        "waterfallScenarios",
         "waterfallSweep"
       ],
       "entrypoint": {
