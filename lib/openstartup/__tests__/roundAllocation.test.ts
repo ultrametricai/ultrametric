@@ -61,6 +61,8 @@ describe('proRataBasisShares', () => {
   })
   it('rejects a holder larger than its basis', () => {
     expect(() => proRataBasisShares('outstanding', { ...holder, outstanding: '9000' }, company)).toThrow(RangeError)
+    expect(() => proRataBasisShares('fully_diluted', holder, { ...company, derivatives: '-100' })).toThrow(RangeError)
+    expect(() => proRataBasisShares('fully_diluted', { ...holder, converting: '1.5' }, company)).toThrow(RangeError)
   })
 })
 
@@ -238,6 +240,6 @@ describe('modelDecimalRound sizingNewMoney', () => {
     expect(initial.pricingShares).toBe(whole.pricingShares)
     expect(initial.postMoney).toBe(whole.postMoney)
     expect(initial.allocations[0]).toEqual(whole.allocations[0])
-    expect(() => modelDecimalRound({ ...round, investments: [{ holderId: 'lead', amount: '4000000' }], sizingNewMoney: '1' })).toThrow(/at least/)
+    expect(() => modelDecimalRound({ ...round, investments: [{ holderId: 'lead', amount: '4000000' }], sizingNewMoney: '0' })).toThrow(/positive/)
   })
 })

@@ -129,6 +129,13 @@ export interface CapitalizationCounts {
 
 export type ProRataBasis = 'fully_diluted' | 'fully_diluted_with_pool' | 'outstanding' | 'safe_company_capitalization'
 
+const counts = z.object({ outstanding: quantity, derivatives: quantity, converting: quantity })
+export const proRataBasisSharesEntry = entrySpec('proRataBasisShares', [
+  { name: 'basis', schema: z.enum(['fully_diluted', 'fully_diluted_with_pool', 'outstanding', 'safe_company_capitalization']) },
+  { name: 'holder', schema: counts },
+  { name: 'company', schema: counts.extend({ unissuedPool: quantity }) },
+])
+
 /**
  * Numerator and denominator of a holder's pro rata share:
  * - fully_diluted: NVCA IRA §4.1(b), common held plus common issuable on conversion or
@@ -146,6 +153,7 @@ export function proRataBasisShares(
   holder: Omit<CapitalizationCounts, 'unissuedPool'>,
   company: CapitalizationCounts,
 ): { heldShares: string; basisShares: string } {
+  proRataBasisSharesEntry.validate(basis, holder, company)
   const h = { o: big(holder.outstanding), d: big(holder.derivatives), c: big(holder.converting) }
   const c = { o: big(company.outstanding), d: big(company.derivatives), c: big(company.converting), p: big(company.unissuedPool) }
   const [held, base] =

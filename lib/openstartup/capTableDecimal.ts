@@ -69,8 +69,8 @@ export type DecimalRoundInput = {
   investments: { holderId: string; amount: string }[];
   /** New money that sizes the post-money pool target, when it differs from the sum of
    * investments: the whole round when this call issues only the initial closing, or the
-   * term-sheet amount when pro rata carve-outs change individual purchases. At least the sum
-   * of investments. */
+   * term-sheet amount when pro rata carve-outs change individual purchases (re-cut purchases
+   * round up to whole cents, so their sum can exceed it by cents). */
   sizingNewMoney?: string;
 };
 // Bounded decimal strings prevent Number precision loss and unbounded parse work.
@@ -130,7 +130,7 @@ export function modelDecimalRound(input: DecimalRoundInput): RoundResult {
   const preUnits = moneyUnits(terms.preMoney);
   const investedUnits = totalShares(terms.investments.map(x => moneyUnits(x.amount)));
   const cashUnits = terms.sizingNewMoney === undefined ? investedUnits : moneyUnits(terms.sizingNewMoney);
-  if (cashUnits < investedUnits) fail("sizingNewMoney must be at least the sum of investments.");
+  if (cashUnits <= BigInt(0)) fail("sizingNewMoney must be positive.");
   const fdShares = BigInt(input.fullyDilutedShares);
   const available = BigInt(input.availablePoolShares);
   const [targetNumerator, targetDenominator] = percentage(terms.poolTargetPct);
