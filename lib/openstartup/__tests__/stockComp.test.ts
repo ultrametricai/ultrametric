@@ -658,6 +658,15 @@ describe('invariants', () => {
     expect(r.optionRollForwards[0].outstandingEnding.units).toBe(51)
   })
 
+  it('a cash-settled SAR vested at grant costs nothing before its grant date', () => {
+    const r = stockCompensationReport({
+      policy: { attribution: 'straight-line', forfeitures: 'as-occur' },
+      grants: [simple({ type: 'sar', settlement: 'cash', tranches: [{ vestDate: '2025-01-01', quantity: 100 }] })],
+      report: { from: '2025-01-01', to: '2025-01-31', frequency: 'month' },
+    })
+    expect(r.totalExpense).toBe(100)
+  })
+
   it('rejects malformed forfeiture estimates and performance quantities', () => {
     const two = { tranches: [{ vestDate: '2026-01-01', quantity: 50 }, { vestDate: '2027-01-01', quantity: 50 }] }
     const run = (g: StockCompGrant) => stockCompensationReport({ policy: { attribution: 'graded', forfeitures: 'estimate' }, grants: [g], report: years('2025-01-01', '2025-12-31') })

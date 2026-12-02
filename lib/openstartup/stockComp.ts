@@ -611,6 +611,7 @@ function grantCost(m: GrantModel, t: number, k: number, policy: StockCompPolicy)
       const out = Math.max(0, q - settled.reduce((s, x) => s + x.units, 0) - sumUnits(p.expiries, k))
       const paid = settled.reduce((s, x) => s + x.units * x.payout, 0)
       const l = p.layers[0]!
+      if (l.start > k || l.start > t) continue
       const f = fracAt(straight ? l.award : l.tranche, t, k)
       attributed += paid + out * liabilityFv(m, k) * f
       if (vested) vestedFloor += paid + out * liabilityFv(m, k)
