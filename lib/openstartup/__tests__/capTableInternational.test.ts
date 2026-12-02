@@ -143,6 +143,13 @@ describe('checkUkPlanLimits', () => {
     expect(result.grants[1]).toMatchObject({ status: 'over_limit', qualifyingShares: '20000' })
     expect(result.grants[1]?.findings[0]).toMatchObject({ code: 'CSOP_INDIVIDUAL_LIMIT', limitGbp: '60000', excessGbp: '10000' })
   })
+  it('keeps qualifying shares counted when nonqualifying shares are cancelled', () => {
+    const result = checkUkPlanLimits([
+      { id: 'a', holderId: 'h1', plan: 'emi', grantDate: '2025-01-01', shares: '300000', marketValueGbp: '1', reductions: [{ date: '2025-02-01', shares: '50000' }] },
+      { id: 'b', holderId: 'h1', plan: 'emi', grantDate: '2025-03-01', shares: '1000', marketValueGbp: '1' },
+    ])
+    expect(result.grants[1]).toMatchObject({ status: 'over_limit', qualifyingShares: '0' })
+  })
   it('floors qualifying shares at full precision', () => {
     // £250,000 / £250.000000000000000001 leaves room for 999 whole shares, not 1,000.
     const result = checkUkPlanLimits([
@@ -210,6 +217,8 @@ describe('checkBspceGrant', () => {
     expect(checkBspceGrant(noHistory).findings.map((f) => f.code)).toEqual(['ISSUES_UNKNOWN'])
     expect(() => checkBspceGrant({ ...eligible, naturalPersonHoldingPct: Number.NaN })).toThrow(RangeError)
     expect(() => checkBspceGrant({ ...eligible, naturalPersonHoldingPct: 101 })).toThrow(RangeError)
+    expect(() => checkBspceGrant({ ...eligible, listed: true, marketCapEur: '-1' })).toThrow(RangeError)
+    expect(() => checkBspceGrant({ ...eligible, registeredOn: '2026-07-01' })).toThrow(RangeError)
     expect(checkBspceGrant({ ...eligible, companyForm: 'sarl' }).status).toBe('conditions_not_met')
     expect(checkBspceGrant({ ...eligible, beneficiary: 'other' }).status).toBe('conditions_not_met')
   })

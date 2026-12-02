@@ -316,10 +316,13 @@ export function checkUkPlanLimits(
     const counted = (filter: (p: UkPlanGrant) => boolean) => {
       let total = dec(0);
       for (const p of prior.filter(filter)) {
-        if (outstandingAt(p, g.grantDate, dec(p.shares)).eq(0)) continue;
+        const outstanding = outstandingAt(p, g.grantDate, dec(p.shares));
+        if (outstanding.eq(0)) continue;
         const base = p.plan === "emi" ? qualifying.get(p.id) : dec(p.shares);
         if (base === null || base === undefined || p.marketValueGbp === undefined) return null;
-        total = total.plus(outstandingAt(p, g.grantDate, base).times(p.marketValueGbp));
+        // Reductions do not say which shares they remove, so qualifying shares stay counted
+        // until the outstanding total falls below them.
+        total = total.plus(D.min(base, outstanding).times(p.marketValueGbp));
       }
       return total;
     };
@@ -516,12 +519,15 @@ export function checkBspceGrant(facts: BspceFacts): {
   if (facts.registeredOn === undefined) review("REGISTRATION_DATE_UNKNOWN", company, "Record the issuer's registration date.");
   else {
     parseIso(facts.registeredOn, "registeredOn");
+    if (facts.registeredOn > facts.grantDate) fail("registeredOn cannot follow grantDate");
     if (addMonthsClamped(facts.registeredOn, 180) <= facts.grantDate)
       failed("REGISTERED_15_YEARS", company, "The issuer must have been registered for less than fifteen years at grant.");
   }
 
   if (facts.listed === undefined) review("LISTING_UNKNOWN", company, "Record whether the issuer's shares are admitted to trading.");
   else if (facts.listed) {
+    if (facts.marketCapEur !== undefined && !decimal.safeParse(facts.marketCapEur).success)
+      fail("marketCapEur: expected a nonnegative decimal string");
     if (facts.marketCapEur === undefined) review("MARKET_CAP_UNKNOWN", company, "Record the market capitalisation under CGI Annex II art. 91 ter A.");
     else if (dec(facts.marketCapEur).gte(150_000_000))
       review("MARKET_CAP", company, "Market capitalisation is at least €150 million. Grants remain possible for three years after the threshold was crossed; confirm the crossing date.");

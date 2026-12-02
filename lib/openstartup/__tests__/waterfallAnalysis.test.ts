@@ -278,13 +278,14 @@ describe('CRV "Liquidation Preference": $5M for 20%, 1x', () => {
 // ---------------------------------------------------------------------------
 
 describe('YC Post-Money Safe User Guide Appendix II Ex. 1 through waterfallAnalysis', () => {
+  const safes = [
+    { name: 'Investor A', amount: 200_000, postMoneyCap: 4_000_000 },
+    { name: 'Investor B', amount: 800_000, postMoneyCap: 8_000_000 },
+  ]
   const inputs: WaterfallAnalysisInputs = {
     common: [{ name: 'Founders', shares: 9_250_000 }],
     options: [{ name: 'Options outstanding', shares: 300_000, exercisePrice: 0 }],
-    safes: [
-      { name: 'Investor A', amount: 200_000, postMoneyCap: 4_000_000 },
-      { name: 'Investor B', amount: 800_000, postMoneyCap: 8_000_000 },
-    ],
+    safes,
     unissuedPoolShares: 450_000,
   }
   const legacy = {
@@ -292,7 +293,7 @@ describe('YC Post-Money Safe User Guide Appendix II Ex. 1 through waterfallAnaly
       { name: 'Founders', shares: 9_250_000, group: 'common' as const },
       { name: 'Options outstanding', shares: 300_000, group: 'options' as const },
     ],
-    safes: inputs.safes,
+    safes,
     unissuedPoolShares: 450_000,
   }
   it.each([10 * M, 3 * M])('matches the legacy engine to the cent at %d', (price) => {
@@ -303,6 +304,172 @@ describe('YC Post-Money Safe User Guide Appendix II Ex. 1 through waterfallAnaly
   it('Q3 decisions convert at $10M; Q4 cash out at $3M', () => {
     expect(waterfallAnalysis(inputs, 10 * M).rows.filter((r) => r.kind === 'safe').map((r) => r.decision)).toEqual(['convert', 'convert'])
     expect(waterfallAnalysis(inputs, 3 * M).rows.filter((r) => r.kind === 'safe').map((r) => r.decision)).toEqual(['cash-out', 'cash-out'])
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Pre-money and unelected MFN safes at a liquidity event
+// ---------------------------------------------------------------------------
+//
+// Formula source: YC "Safe: Valuation Cap" (2016 pre-money form, archived at
+// https://web.archive.org/web/20160414103913/http://www.ycombinator.com/docs/SAFE_Cap.rtf),
+// §1(b) and §2: shares = Purchase Amount ÷ Liquidity Price; Liquidity Price = Valuation Cap ÷
+// Liquidity Capitalization; the capitalization excludes the unissued pool, this safe, other
+// safes and convertible notes. Published share counts: Ashurst Perkins Coie, "What is the
+// Difference Between 'Pre-Money' and 'Post-Money' Valuation Cap SAFEs?" (June 15, 2021,
+// https://www.ashurstperkinscoie.com/en/insights/what-is-the-difference-between-pre-money-and-post-money-valuation-cap-safes/),
+// Company A: 8,000,000 founder shares, a 2,000,000-share option pool, SAFEs at a $10MM cap.
+// Ashurst counts the pool in its capitalization; a liquidity event excludes unissued pool
+// shares, so the replay treats all 2,000,000 as granted options to keep the same 10,000,000
+// base. Exit payouts are hand-derived from the form's text and labeled so.
+
+describe('pre-money and unelected MFN safes at a liquidity event', () => {
+  const companyA = (safe: { amount: number; preMoneyCap?: number; postMoneyCap?: number }): WaterfallAnalysisInputs => ({
+    common: [{ name: 'Founders', shares: 8_000_000 }],
+    options: [{ name: 'Options', shares: 2_000_000, exercisePrice: 0 }],
+    safes: [{ name: 'Safes', ...safe }],
+  })
+  const safeShares = (inputs: WaterfallAnalysisInputs, name = 'Safes') =>
+    waterfallBreakpoints(inputs).securities.find((x) => x.name === name)?.shares
+
+  it.each([
+    [2_500_000, 2_500_000, 3_333_333],
+    [4_000_000, 4_000_000, 6_666_666],
+    [5_000_000, 5_000_000, 10_000_000],
+  ])('Ashurst Company A: $%d at a $10MM cap converts into %d shares pre-money ($1.00) and %d post-money', (amount, pre, post) => {
+    expect(safeShares(companyA({ amount, preMoneyCap: 10 * M }))).toBe(pre)
+    expect(safeShares(companyA({ amount, postMoneyCap: 10 * M }))).toBe(post)
+  })
+
+  it('hand-derived: a $2.5M pre-money safe cashes out at $10M and converts at $30M; it joins at $12.5M (v = $1.00)', () => {
+    const inputs = companyA({ amount: 2_500_000, preMoneyCap: 10 * M })
+    // $10M: converting pays 2.5/12.5 × 10M = $2M < $2.5M, so the safe cashes out and the
+    // remaining $7.5M goes to 10,000,000 common-equivalent shares at $0.75.
+    const low = waterfallAnalysis(inputs, 10 * M)
+    expect(low.rows.find((r) => r.kind === 'safe')).toMatchObject({ decision: 'cash-out', total: 2_500_000 })
+    expect(low.commonValuePerShare).toBe(0.75)
+    // $30M: 12,500,000 shares at $2.40; the safe takes 2,500,000 × $2.40 = $6,000,000.
+    const high = waterfallAnalysis(inputs, 30 * M)
+    expect(high.rows.find((r) => r.kind === 'safe')).toMatchObject({ decision: 'convert', total: 6_000_000 })
+    expect(high.commonValuePerShare).toBe(2.4)
+    const join = waterfallBreakpoints(inputs).securities.find((x) => x.kind === 'safe')?.joinsAtEquityValue
+    expect(join).toBeCloseTo(12.5 * M, 6)
+  })
+
+  it('pre-money safes convert on one fixed base that excludes every other safe', () => {
+    const inputs: WaterfallAnalysisInputs = {
+      common: [{ name: 'Founders', shares: 10 * M }],
+      safes: [
+        { name: 'Pre A', amount: 1 * M, preMoneyCap: 10 * M },
+        { name: 'Pre B', amount: 1 * M, preMoneyCap: 10 * M },
+      ],
+    }
+    expect(safeShares(inputs, 'Pre A')).toBe(1_000_000)
+    expect(safeShares(inputs, 'Pre B')).toBe(1_000_000)
+  })
+
+  it("pre-money conversion shares are Converting Securities in a post-money safe's capitalization: (10M + 1M) ÷ 90% × 10% → 1,222,222", () => {
+    const inputs: WaterfallAnalysisInputs = {
+      common: [{ name: 'Founders', shares: 10 * M }],
+      safes: [
+        { name: 'Pre', amount: 1 * M, preMoneyCap: 10 * M },
+        { name: 'Post', amount: 1 * M, postMoneyCap: 10 * M },
+      ],
+    }
+    expect(safeShares(inputs, 'Pre')).toBe(1_000_000)
+    expect(safeShares(inputs, 'Post')).toBe(1_222_222)
+  })
+
+  it('convertible notes are excluded from the pre-money base and included in the post-money one', () => {
+    const inputs: WaterfallAnalysisInputs = {
+      exitDate: '2026-01-01',
+      common: [{ name: 'Founders', shares: 10 * M }],
+      notes: [{ name: 'Note', principal: 100_000, annualRatePct: 0, issuedOn: '2026-01-01', conversionShares: 1 * M }],
+      safes: [
+        { name: 'Pre', amount: 1 * M, preMoneyCap: 10 * M },
+        { name: 'Post', amount: 1 * M, postMoneyCap: 10 * M },
+      ],
+    }
+    expect(safeShares(inputs, 'Pre')).toBe(1_000_000)
+    // (10M + 1M note + 1M pre-money) ÷ 90% × 10% = 1,333,333.3 → 1,333,333
+    expect(safeShares(inputs, 'Post')).toBe(1_333_333)
+  })
+
+  it('an unelected MFN safe is a Purchase Amount cash-out claim with no conversion shares', () => {
+    const inputs: WaterfallAnalysisInputs = {
+      common: [{ name: 'Founders', shares: 9 * M }],
+      safes: [
+        { name: 'MFN', amount: 500_000, mfn: true },
+        { name: 'Post', amount: 1 * M, postMoneyCap: 10 * M },
+      ],
+    }
+    // The MFN safe is not a Converting Security: 9M ÷ 90% × 10% = 1,000,000 post-money shares.
+    expect(safeShares(inputs, 'Post')).toBe(1_000_000)
+    expect(safeShares(inputs, 'MFN')).toBe(0)
+    const r = waterfallAnalysis(inputs, 100 * M)
+    expect(r.rows.find((x) => x.security === 'MFN')).toMatchObject({ decision: 'cash-out', total: 500_000 })
+    expect(r.schedule.notes.some((n) => n.includes('MFN'))).toBe(true)
+  })
+
+  // Discount-only: YC Post-Money Safe Discount Only §1(b) and "Liquidity Price" (FMV of the
+  // common in the deal × the Discount Rate). Hand-derived from the text.
+  it('hand-derived: a $1M discount-only safe at 20% off cashes out at $1M, takes $1.1M at $1.1M, and $1.25M once the common shares', () => {
+    const inputs: WaterfallAnalysisInputs = {
+      common: [{ name: 'Founders', shares: 10 * M }],
+      safes: [{ name: 'Discount', amount: 1 * M, discountPct: 20 }],
+    }
+    const at = (exit: number) => waterfallAnalysis(inputs, exit)
+    expect(at(1 * M).rows.find((r) => r.kind === 'safe')).toMatchObject({ decision: 'cash-out', total: 1 * M })
+    expect(at(1.1 * M).rows.find((r) => r.kind === 'safe')).toMatchObject({ decision: 'convert', total: 1.1 * M })
+    // $11.25M: v = $1.00, so the safe holds $1M ÷ (80% × $1.00) = 1,250,000 shares of 11,250,000,
+    // and 1,250,000 × $1.00 = $1,250,000, which is the Conversion Amount the schedule pays.
+    const r = at(11.25 * M)
+    expect(r.commonValuePerShare).toBe(1)
+    expect(r.rows.find((x) => x.kind === 'safe')?.total).toBe(1_250_000)
+    expect(r.rows.find((x) => x.holder === 'Founders')?.total).toBe(10 * M)
+  })
+
+  it('discount-only safes join in Discount Rate order: 1M at 20% off and 1M at 10% off; the second converts at $2M + 0.9 × 1.25M − 1M', () => {
+    const inputs: WaterfallAnalysisInputs = {
+      common: [{ name: 'Founders', shares: 10 * M }],
+      safes: [
+        { name: 'D20', amount: 1 * M, discountPct: 20 },
+        { name: 'D10', amount: 1 * M, discountPct: 10 },
+      ],
+    }
+    const s = waterfallBreakpoints(inputs)
+    expect(s.securities.find((x) => x.name === 'D20')?.joinsAtEquityValue).toBeCloseTo(2 * M, 6)
+    expect(s.securities.find((x) => x.name === 'D10')?.joinsAtEquityValue).toBeCloseTo(2.125 * M, 6)
+    for (const equity of [2.05 * M, 2.2 * M, 2.4 * M, 5 * M]) {
+      const eq = conversionEquilibrium(inputs, equity)
+      const bp = allocateAtEquityValue(s, equity)
+      for (const sec of s.securities) expect(bp.get(sec.id) as number, `${sec.name} at ${equity}`).toBeCloseTo(eq.payouts[sec.id]!, 2)
+    }
+    // Above 1.25M + 1.1111M both hold their Conversion Amounts and the common shares the rest.
+    expect(allocateAtEquityValue(s, 5 * M).get('D10')).toBeCloseTo(1 * M / 0.9, 4)
+  })
+
+  it("a capped safe's discount does not apply at a liquidity event; discount-only safes stay out of the post-money capitalization", () => {
+    const withDiscount = waterfallBreakpoints({ common: [{ name: 'F', shares: 10 * M }], safes: [{ name: 'S', amount: 1 * M, preMoneyCap: 10 * M, discountPct: 20 }] })
+    expect(withDiscount.securities.find((x) => x.name === 'S')?.shares).toBe(1 * M)
+    const mixed = waterfallBreakpoints({
+      common: [{ name: 'F', shares: 9 * M }],
+      safes: [
+        { name: 'Discount', amount: 1 * M, discountPct: 20 },
+        { name: 'Post', amount: 1 * M, postMoneyCap: 10 * M },
+      ],
+    })
+    expect(mixed.securities.find((x) => x.name === 'Post')?.shares).toBe(1 * M)
+    expect(() => waterfallBreakpoints({ common: [{ name: 'F', shares: M }], safes: [{ name: 'S', amount: 1, discountPct: 100 }] })).toThrow(/discountPct/)
+    expect(() => waterfallBreakpoints({ common: [{ name: 'F', shares: M }], safes: [{ name: 'S', amount: 1, mfn: true, discountPct: 20 }] })).toThrow(/not both/)
+  })
+
+  it('a safe needs exactly one of postMoneyCap, preMoneyCap or mfn', () => {
+    const base = { common: [{ name: 'F', shares: M }] }
+    // The entry schema rejects a safe with no form; the function rejects one with two.
+    expect(() => waterfallBreakpoints({ ...base, safes: [{ name: 'S', amount: 1 } as never] })).toThrow(/safes\[0\]/)
+    expect(() => waterfallBreakpoints({ ...base, safes: [{ name: 'S', amount: 1, preMoneyCap: 10, postMoneyCap: 10 }] })).toThrow(/exactly one/)
+    expect(() => waterfallBreakpoints({ ...base, safes: [{ name: 'S', amount: 1, preMoneyCap: 0 }] })).toThrow(/preMoneyCap/)
   })
 })
 
@@ -546,7 +713,17 @@ function randomStructure(seed: number): WaterfallAnalysisInputs {
       { name: 'O2', shares: Math.round(100_000 + r() * 900_000), exercisePrice: Math.round(r() * 800) / 100 },
     ],
     series,
-    safes: r() < 0.5 ? [{ name: 'Safe', amount: 500_000, postMoneyCap: 10_000_000 }] : undefined,
+    safes:
+      r() < 0.5
+        ? [
+            pick([
+              { name: 'Safe', amount: 500_000, postMoneyCap: 10_000_000 },
+              { name: 'Safe', amount: 500_000, preMoneyCap: 8_000_000 },
+              { name: 'Safe', amount: 500_000, mfn: true },
+              { name: 'Safe', amount: 500_000, discountPct: 20 },
+            ]),
+          ]
+        : undefined,
   }
 }
 
