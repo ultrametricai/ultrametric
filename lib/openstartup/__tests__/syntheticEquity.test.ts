@@ -251,6 +251,13 @@ describe('phantom units in the waterfall', () => {
       phantomUnits: [{ name: 'P', units: 1, basePrice: 0, payout: 'before', referenceShares: 7 }],
       deductions: { carveOut: { fixed: 0.006, recipients: [{ name: 'M', weight: 1 }] } },
     }
+    const escrowed: WaterfallAnalysisInputs = {
+      common: [{ name: 'One', shares: 1 }],
+      phantomUnits: [{ name: 'P', units: 3, basePrice: 0, payout: 'before', referenceShares: 8 }],
+      deductions: { carveOut: { fixed: 0.007, recipients: [{ name: 'M', weight: 1 }] }, escrow: { amount: 0.02 } },
+    }
+    const held = waterfallAnalysis(escrowed, 0.02)
+    expect(held.reconciliation.escrowHeld).toBeLessThanOrEqual(held.reconciliation.equityValue)
     for (const exit of [0.014, 0.02, 0.031]) {
       const point = waterfallSweep(carved, [exit]).points[0]!
       expect(point.byClass.every((c) => c.total >= 0)).toBe(true)

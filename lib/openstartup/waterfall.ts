@@ -1705,7 +1705,7 @@ export function waterfallAnalysis(inputs: WaterfallAnalysisInputs, exitValue: nu
     equity,
     nonNeg(esc?.amount, 'deductions.escrow.amount') + (nonNeg(esc?.pctOfExit, 'deductions.escrow.pctOfExit') / 100) * exitValue,
   )
-  const escrowCents = round2(escrowAmount)
+  const escrowCents = Math.min(round2(escrowAmount), equityCents)
   let closing: number[]
   if (escrowCents === 0) closing = totals
   else {
