@@ -25,9 +25,11 @@ import {
   accruedSeriesDividends,
   allocateAtEquityValue,
   conversionEquilibrium,
+  earnoutWaterfall,
   liquidityWaterfall,
   waterfallAnalysis,
   waterfallBreakpoints,
+  waterfallScenarios,
   waterfallSweep,
   type AnalysisNote,
   type AnalysisSeries,
@@ -470,6 +472,97 @@ describe('pre-money and unelected MFN safes at a liquidity event', () => {
     expect(() => waterfallBreakpoints({ ...base, safes: [{ name: 'S', amount: 1 } as never] })).toThrow(/safes\[0\]/)
     expect(() => waterfallBreakpoints({ ...base, safes: [{ name: 'S', amount: 1, preMoneyCap: 10, postMoneyCap: 10 }] })).toThrow(/exactly one/)
     expect(() => waterfallBreakpoints({ ...base, safes: [{ name: 'S', amount: 1, preMoneyCap: 0 }] })).toThrow(/preMoneyCap/)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Earnouts and escrow as contingent consideration; several exit values in one call
+// ---------------------------------------------------------------------------
+//
+// John Demeter, WilmerHale Launch, "Liquidation Preference and Why it Matters" (2015-08-24,
+// https://launch.wilmerhale.com/research/blog/liquidation-preference-matters): a $10 million
+// sale, Investor X holds 20% through $5 million of 1x non-participating preferred, and 30%
+// ($3 million) is held in escrow. Investor-friendly (the allocation "made with respect to the
+// non-contingent consideration"): X takes its $5 million from the $7 million paid at closing
+// and the common receive $2 million and bear the escrow. Founder-friendly (contingent
+// consideration allocated "pro rata"): $3.5 million each at closing and $1.5 million each in
+// escrow. Shares here: 8,000,000 common and 2,000,000 preferred at $2.50, giving 20%.
+
+describe('contingent consideration (NVCA Model COI §2.3.4; WilmerHale escrow example)', () => {
+  const inputs: WaterfallAnalysisInputs = {
+    common: [{ name: 'Common', shares: 8 * M }],
+    series: [{ name: 'Investor X', shares: 2 * M, originalIssuePrice: 2.5 }],
+  }
+  const escrow = { name: 'Escrow release', amount: 3 * M }
+  const row = (r: ReturnType<typeof earnoutWaterfall>, holder: string) => r.rows.find((x) => x.holder === holder)!
+
+  it('sequential: X takes $5M at closing and the common take $2M at closing plus the whole $3M release', () => {
+    const r = earnoutWaterfall(inputs, { upfront: 7 * M, contingent: [escrow] })
+    expect(row(r, 'Investor X')).toMatchObject({ atClosing: 5 * M, fromPayments: [0], allPaid: 5 * M })
+    expect(row(r, 'Common')).toMatchObject({ atClosing: 2 * M, fromPayments: [3 * M], allPaid: 5 * M })
+  })
+
+  it('pro-rata: $3.5M each at closing and $1.5M each from the escrow', () => {
+    const r = earnoutWaterfall(inputs, { upfront: 7 * M, contingent: [escrow], allocation: 'pro-rata' })
+    expect(row(r, 'Investor X')).toMatchObject({ atClosing: 3.5 * M, fromPayments: [1.5 * M] })
+    expect(row(r, 'Common')).toMatchObject({ atClosing: 3.5 * M, fromPayments: [1.5 * M] })
+  })
+
+  it('hand-derived: an earnout that lifts the deal to $30M converts X against the whole transaction (20% × $30M = $6M)', () => {
+    const r = earnoutWaterfall(inputs, { upfront: 7 * M, contingent: [{ name: 'Earnout', amount: 23 * M }] })
+    expect(row(r, 'Investor X')).toMatchObject({ atClosing: 5 * M, fromPayments: [1 * M], allPaid: 6 * M })
+    expect(row(r, 'Common')).toMatchObject({ atClosing: 2 * M, fromPayments: [22 * M], allPaid: 24 * M })
+    expect(row(r, 'Investor X').allPaid).toBe(waterfallAnalysis(inputs, 30 * M).rows.find((x) => x.holder === 'Investor X')?.total)
+  })
+
+  it('hand-derived expected values: a 50% release adds $1.5M to the common, or $1.5M / 1.1 discounted one year at 10%', () => {
+    const r = earnoutWaterfall(inputs, { upfront: 7 * M, contingent: [{ ...escrow, probability: 0.5, yearsFromClose: 1 }], discountRatePct: 10 })
+    expect(row(r, 'Investor X')).toMatchObject({ expected: 5 * M, expectedPresentValue: 5 * M })
+    expect(row(r, 'Common').expected).toBe(3.5 * M)
+    expect(row(r, 'Common').expectedPresentValue).toBe(Math.round((2 * M + (0.5 * 3 * M) / 1.1) * 100) / 100)
+  })
+
+  it('a missed milestone skips its payment and later ones still run in order', () => {
+    // Two $5M milestones at 50% each on a $7M closing: outcomes total 7, 12, 12, 17 ($M).
+    const r = earnoutWaterfall(inputs, { upfront: 7 * M, contingent: [
+      { name: 'M1', amount: 5 * M, probability: 0.5 },
+      { name: 'M2', amount: 5 * M, probability: 0.5 },
+    ] })
+    const x = (exit: number) => waterfallAnalysis(inputs, exit).rows.find((y) => y.holder === 'Investor X')!.total
+    expect(row(r, 'Investor X').expected).toBeCloseTo(0.25 * (x(7 * M) + 2 * x(12 * M) + x(17 * M)), 2)
+    for (const c of r.classes) expect(c.allPaid).toBe(waterfallAnalysis(inputs, 17 * M).classes.find((k) => k.class === c.class)?.total)
+  })
+
+  it('review regressions: duplicate holder names keep their rows, cents never go negative, and totals match waterfallAnalysis', () => {
+    const dup: WaterfallAnalysisInputs = {
+      common: [{ name: 'Founder', shares: 100 }],
+      series: [{ name: 'Seed', shares: 100, originalIssuePrice: 1, holders: [{ name: 'Angel', shares: 25 }, { name: 'Angel', shares: 75 }] }],
+    }
+    expect(earnoutWaterfall(dup, { upfront: 100, contingent: [] }).rows.filter((r) => r.holder === 'Angel').map((r) => r.allPaid)).toEqual([25, 75])
+    const odd: WaterfallAnalysisInputs = { common: [1500, 1500, 900, 500, 500, 200].map((shares, i) => ({ name: `C${i}`, shares })) }
+    for (const allocation of ['sequential', 'pro-rata'] as const) {
+      const r = earnoutWaterfall(odd, { upfront: 0.25, contingent: [{ name: 'E', amount: 0.01 }], allocation })
+      for (const row of r.rows) for (const c of [row.atClosing, ...row.fromPayments]) expect(c).toBeGreaterThanOrEqual(0)
+      expect(r.rows.map((x) => x.allPaid)).toEqual(waterfallAnalysis(odd, 0.26).rows.map((x) => x.total))
+    }
+    const pair: WaterfallAnalysisInputs = { common: [{ name: 'A', shares: 1 }, { name: 'B', shares: 1 }] }
+    const pr = earnoutWaterfall(pair, { upfront: 0.01, contingent: [{ name: 'E', amount: 0.01 }], allocation: 'pro-rata' })
+    expect(pr.rows.map((x) => x.allPaid)).toEqual([0.01, 0.01])
+  })
+
+  it('rejects an escrow deduction (enter the release as a contingent payment) and bad probabilities', () => {
+    expect(() => earnoutWaterfall({ ...inputs, deductions: { escrow: { amount: 1 } } }, { upfront: 1, contingent: [] })).toThrow(/contingent payments/)
+    expect(() => earnoutWaterfall(inputs, { upfront: 1, contingent: [{ name: 'E', amount: 1, probability: 2 }] })).toThrow(/probability/)
+  })
+})
+
+describe('waterfallScenarios', () => {
+  it('returns per-holder rows at every exit value, each equal to waterfallAnalysis, and the schedule once', () => {
+    const exits = [0, 8 * M, 16 * M, 45 * M, 100 * M]
+    const r = waterfallScenarios(HUSTLE, exits)
+    expect(r.schedule.breakpoints.map((b) => b.equityValue)).toEqual(waterfallBreakpoints(HUSTLE).breakpoints.map((b) => b.equityValue))
+    r.scenarios.forEach((sc, i) => expect(sc.rows).toEqual(waterfallAnalysis(HUSTLE, exits[i]!).rows))
+    expect(() => waterfallScenarios(HUSTLE, [])).toThrow(/1 to 1000/)
   })
 })
 
