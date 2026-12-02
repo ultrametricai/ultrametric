@@ -17,6 +17,7 @@ import {
   qsbsExclusionIllustration,
   qsbsExclusionPercentage,
   qsbsHoldingClock,
+  qsbsHolderStatus,
   qsbsPerIssuerCap,
 } from '../qsbs'
 
@@ -296,5 +297,122 @@ describe('SECTION_1045_ROLLOVER (rule us-fed.qsbs-1045-rollover)', () => {
     expect(SECTION_1045_ROLLOVER.ruleId).toBe('us-fed.qsbs-1045-rollover')
     expect(SECTION_1045_ROLLOVER.summary).toContain('60 days')
     expect(SECTION_1045_ROLLOVER.summary).toContain('more than 6 months')
+  })
+})
+
+describe('qsbsHolderStatus (per-holder lots; fictional holders)', () => {
+  const issuer = { isCCorporation: true as const, inExcludedField: false as const }
+  const founder = {
+    lotId: 'lot-f1',
+    holderId: 'holder-a',
+    acquisitionDate: '2021-03-15',
+    acquiredAtOriginalIssuance: true as const,
+    aggregateGrossAssetsAtIssuance: 1_000_000,
+    basis: 1_000,
+    shares: 1_000_000,
+    substantiallyNonvestedAtAcquisition: true,
+    election83bFiled: true as const,
+  }
+
+  it('pre-applicable-date lot with an 83(b): clock at transfer, 100% only after MORE than 5 years', () => {
+    const atFive = qsbsHolderStatus(issuer, [founder], '2026-03-15')
+    const lot = atFive.lots[0]!
+    expect(lot.regime).toBe('pre-applicable-date')
+    expect(lot.holdingPeriodStart).toBe('2021-03-15')
+    expect(lot.milestones).toEqual([{ label: 'more-than-5-years requirement', date: '2026-03-15' }])
+    expect(lot.firstQualifyingDate).toBe('2026-03-16')
+    expect(lot.exclusionPercentageAtAsOf).toBe(0)
+    expect(lot.holdingPeriod).toBe('not-met')
+    expect(lot.grossAssets).toBe('met')
+    expect(lot.status).toBe('needs_review')
+    const after = qsbsHolderStatus(issuer, [founder], '2026-03-16').lots[0]!
+    expect(after.exclusionPercentageAtAsOf).toBe(100)
+    expect(after.holdingPeriod).toBe('met')
+  })
+
+  it('no 83(b) election: the clock starts at vesting; missing vesting facts leave it unplaced', () => {
+    const noElection = { ...founder, lotId: 'lot-f2', election83bFiled: false as const, vestingDate: '2022-03-15' }
+    const lot = qsbsHolderStatus(issuer, [noElection], '2027-03-15').lots[0]!
+    expect(lot.holdingPeriodStart).toBe('2022-03-15')
+    expect(lot.firstQualifyingDate).toBe('2027-03-16')
+    expect(lot.exclusionPercentageAtAsOf).toBe(0)
+    expect(qsbsHolderStatus(issuer, [noElection], '2027-03-16').lots[0]!.exclusionPercentageAtAsOf).toBe(100)
+    const unplaced = qsbsHolderStatus(issuer, [{ ...founder, election83bFiled: 'unknown' as const }], '2027-01-01').lots[0]!
+    expect(unplaced.holdingPeriodStart).toBeNull()
+    expect(unplaced.exclusionPercentageAtAsOf).toBeNull()
+    expect(unplaced.firstQualifyingDate).toBeNull()
+    expect(unplaced.holdingPeriod).toBe('needs_review')
+  })
+
+  it('post-applicable-date option-exercise lot: 3/4/5-year tiers from the exercise date', () => {
+    const exercised = {
+      lotId: 'lot-e1',
+      holderId: 'holder-b',
+      acquisitionDate: '2025-09-01',
+      acquiredAtOriginalIssuance: true as const,
+      aggregateGrossAssetsAtIssuance: 60_000_000,
+      basis: 50_000,
+      shares: 100_000,
+      fromOptionExercise: true,
+    }
+    const r = qsbsHolderStatus(issuer, [exercised], '2028-09-01')
+    const lot = r.lots[0]!
+    expect(lot.acquiredBy).toBe('option-exercise')
+    expect(lot.regime).toBe('post-applicable-date')
+    expect(lot.milestones.map((m) => m.date)).toEqual(['2028-09-01', '2029-09-01', '2030-09-01'])
+    expect(lot.firstQualifyingDate).toBe('2028-09-01')
+    expect(lot.exclusionPercentageAtAsOf).toBe(50)
+    expect(lot.grossAssets).toBe('met')
+    expect(qsbsHolderStatus(issuer, [exercised], '2028-08-31').lots[0]!.exclusionPercentageAtAsOf).toBe(0)
+    expect(qsbsHolderStatus(issuer, [exercised], '2030-09-01').lots[0]!.exclusionPercentageAtAsOf).toBe(100)
+    expect(r.holders[0]!.capIfAllDisposed.postApplicableDate?.cap).toBe(15_000_000)
+    expect(r.holders[0]!.capIfAllDisposed.preApplicableDate).toBeUndefined()
+  })
+
+  it('applicable-date boundary: a lot issued ON 2025-07-04 uses the classic $50M ceiling and 5-year rule', () => {
+    const lot = qsbsHolderStatus(
+      issuer,
+      [{ ...founder, lotId: 'lot-b', acquisitionDate: '2025-07-04', aggregateGrossAssetsAtIssuance: 60_000_000 }],
+      '2026-01-01',
+    ).lots[0]!
+    expect(lot.regime).toBe('pre-applicable-date')
+    expect(lot.grossAssets).toBe('not-met')
+    expect(lot.status).toBe('not-met')
+  })
+
+  it('a gross-assets failure excludes the lot from the holder cap and earliest date', () => {
+    const failed = { ...founder, lotId: 'lot-x', acquisitionDate: '2020-01-10', aggregateGrossAssetsAtIssuance: 51_000_000, basis: 9_000_000 }
+    const r = qsbsHolderStatus(issuer, [founder, failed], '2026-12-01')
+    const holder = r.holders[0]!
+    expect(holder.lotIds).toEqual(['lot-f1', 'lot-x'])
+    expect(holder.basis).toBe(9_001_000)
+    expect(holder.candidateBasis).toBe(1_000)
+    expect(holder.capIfAllDisposed.preApplicableDate?.cap).toBe(10_000_000)
+    expect(holder.earliestQualifyingDate).toBe('2026-03-16')
+    expect(holder.status).toBe('needs_review')
+    expect(qsbsHolderStatus(issuer, [failed], '2026-12-01').holders[0]!.status).toBe('not-met')
+  })
+
+  it('ten-times-basis governs a large-basis holder (§ 1202(b)(1)(B))', () => {
+    const big = { ...founder, basis: 2_000_000 }
+    const cap = qsbsHolderStatus(issuer, [big], '2026-12-01').holders[0]!.capIfAllDisposed.preApplicableDate!
+    expect(cap.cap).toBe(20_000_000)
+    expect(cap.governingLimb).toBe('ten-times-basis')
+  })
+
+  it('unknown issuer facts stay needs_review and every result carries needsReview', () => {
+    const r = qsbsHolderStatus({}, [{ lotId: 'l', holderId: 'h', acquisitionDate: '2024-01-02', basis: 10, shares: 10 }], '2024-06-01')
+    expect(r.lots[0]!.status).toBe('needs_review')
+    expect(r.lots[0]!.grossAssets).toBe('needs_review')
+    expect(r.needsReview).toBe(true)
+    expect(r.holders[0]!.needsReview).toBe(true)
+  })
+
+  it('rejects lots after asOf, duplicate ids, and vesting before acquisition', () => {
+    expect(() => qsbsHolderStatus(issuer, [founder], '2021-03-14')).toThrow(/after asOf/)
+    expect(() => qsbsHolderStatus(issuer, [founder, founder], '2026-01-01')).toThrow(/duplicate/)
+    expect(() =>
+      qsbsHolderStatus(issuer, [{ ...founder, election83bFiled: false as const, vestingDate: '2021-01-01' }], '2026-01-01'),
+    ).toThrow(/vestingDate/)
   })
 })
