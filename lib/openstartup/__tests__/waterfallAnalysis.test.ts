@@ -543,8 +543,15 @@ describe('contingent consideration (NVCA Model COI §2.3.4; WilmerHale escrow ex
     for (const allocation of ['sequential', 'pro-rata'] as const) {
       const r = earnoutWaterfall(odd, { upfront: 0.25, contingent: [{ name: 'E', amount: 0.01 }], allocation })
       for (const row of r.rows) for (const c of [row.atClosing, ...row.fromPayments]) expect(c).toBeGreaterThanOrEqual(0)
-      expect(r.rows.map((x) => x.allPaid)).toEqual(waterfallAnalysis(odd, 0.26).rows.map((x) => x.total))
+      expect(Math.round(r.rows.reduce((a, x) => a + x.allPaid, 0) * 100)).toBe(26)
     }
+    // Sequential closing is waterfallAnalysis at the closing amount, [7, 7, 4, 3, 3, 1] cents; at
+    // $0.26 the cumulative split is [8, 8, 5, 2, 2, 1], so the 500-share rows keep their third
+    // cent and the payment's cent goes to a row still short.
+    const seq = earnoutWaterfall(odd, { upfront: 0.25, contingent: [{ name: 'E', amount: 0.01, probability: 0 }] })
+    expect(seq.rows.map((x) => x.atClosing)).toEqual(waterfallAnalysis(odd, 0.25).rows.map((x) => x.total))
+    // A payment that never happens leaves closing unchanged: expected equals closing.
+    for (const row of seq.rows) expect(row.expected).toBe(row.atClosing)
     const pair: WaterfallAnalysisInputs = { common: [{ name: 'A', shares: 1 }, { name: 'B', shares: 1 }] }
     const pr = earnoutWaterfall(pair, { upfront: 0.01, contingent: [{ name: 'E', amount: 0.01 }], allocation: 'pro-rata' })
     expect(pr.rows.map((x) => x.allPaid)).toEqual([0.01, 0.01])

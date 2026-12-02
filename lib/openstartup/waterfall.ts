@@ -1857,7 +1857,8 @@ export interface EarnoutHolderRow {
    * `payments`). */
   atClosing: number
   fromPayments: number[]
-  /** atClosing + Σ fromPayments: equals waterfallAnalysis at upfront + every payment. */
+  /** atClosing + Σ fromPayments: waterfallAnalysis at upfront + every payment, except that a
+   * closing cent is never taken back (see earnoutWaterfall). */
   allPaid: number
   /** Probability-weighted payout (independent contingencies), undiscounted and discounted. */
   expected: number
@@ -1909,10 +1910,14 @@ function payoutRowsAt(inputs: WaterfallAnalysisInputs, schedule: BreakpointSched
  * closing payment runs through the waterfall alone; each later payment is allocated as the
  * waterfall at the cumulative consideration minus the waterfall at the consideration before
  * it, so every preference is measured against the whole transaction. Pro-rata: each payment
- * is split in the all-paid proportions. Cents: each payment's whole cents go to the rows in
- * proportion to their exact increments, capped at what each row still has to receive, so no
- * payment is negative and every row ends at waterfallAnalysis's cents for the consideration
- * actually paid (sequential) or the all-paid split of it (pro-rata).
+ * is split in the all-paid proportions. Cents: the closing payment is waterfallAnalysis's cents
+ * at the closing amount in every outcome. Each later payment's whole cents go to the rows in
+ * proportion to their exact increments, capped at what each row still has to receive at the
+ * cumulative amount (sequential) or under the all-paid split (pro-rata). A cent paid at
+ * closing is never taken back, so when closing rounding gave a row a cent more than its
+ * cumulative share, that row receives nothing from the payment and its total can stay one cent
+ * above waterfallAnalysis at the cumulative amount (another row one cent below); totals always
+ * sum to the cumulative equity value.
  * Expected values treat the contingencies as independent and enumerate every outcome; a
  * payment that is not made is skipped and later ones still run in order. Present values
  * discount each outcome's payments at (1 + rate)^−years. The escrow deduction is rejected
@@ -1952,11 +1957,6 @@ export function earnoutWaterfall(inputs: WaterfallAnalysisInputs, terms: Earnout
   const outcome = (paid: readonly boolean[]): number[][] => {
     const levels = [terms.upfront]
     payments.forEach((p, i) => levels.push(paid[i] ? levels[levels.length - 1]! + p.amount : levels[levels.length - 1]!))
-    const last = at(levels[levels.length - 1]!)
-    const finalCents = round2(sum(last.cents))
-    // Pro-rata targets split the paid cents in proportion to the all-paid cents, which returns
-    // waterfallAnalysis's own cents (equity and carve-out rounded separately) when all is paid.
-    const target = allocation === 'sequential' ? last.cents : allocateCents(finalCents, full.cents)
     const out = rowsMeta.map(() => new Array<number>(payments.length + 1).fill(0))
     const received = rowsMeta.map(() => 0)
     let prevExact = rowsMeta.map(() => 0)
@@ -1966,7 +1966,11 @@ export function earnoutWaterfall(inputs: WaterfallAnalysisInputs, terms: Earnout
       const now = at(level)
       const stageCents = round2(sum(now.cents) - prevCents)
       const weights = allocation === 'sequential' ? now.exact.map((x, i) => Math.max(0, x - prevExact[i]!)) : full.cents
-      const caps = target.map((t, i) => round2(t - received[i]!))
+      // Caps depend only on what has been paid so far, so closing cents are the same in every
+      // outcome. Sequential: waterfallAnalysis's cents at the cumulative amount paid. Pro-rata:
+      // the all-paid cents (equity and carve-out rounded separately).
+      const target = allocation === 'sequential' ? now.cents : full.cents
+      const caps = target.map((t, i) => Math.max(0, round2(t - received[i]!)))
       const split = stageCents > 0 ? allocateCentsCapped(stageCents, weights, caps) : rowsMeta.map(() => 0)
       split.forEach((c, i) => {
         out[i]![stage] = c
