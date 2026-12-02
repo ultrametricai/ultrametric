@@ -3136,6 +3136,202 @@
       }
     },
     {
+      "id": "rule701",
+      "title": "Rule 701 sales limit",
+      "file": "lib/openstartup/rule701.ts",
+      "readme": "open-modules/README.md#rule-701-sales-limit",
+      "status": "verified, always `needsReview`",
+      "exports": [
+        "rule701Report"
+      ],
+      "entrypoint": {
+        "function": "rule701Report",
+        "signature": "rule701Report(inputs)",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "array",
+          "description": "Positional arguments of rule701Report",
+          "prefixItems": [
+            {
+              "title": "inputs",
+              "type": "object",
+              "properties": {
+                "sales": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "option",
+                          "rsu",
+                          "restricted_stock",
+                          "stock",
+                          "other"
+                        ]
+                      },
+                      "date": {
+                        "type": "string"
+                      },
+                      "shares": {
+                        "type": "number"
+                      },
+                      "aggregateSalesPrice": {
+                        "type": "number"
+                      },
+                      "removals": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "date": {
+                              "type": "string"
+                            },
+                            "shares": {
+                              "type": "number"
+                            },
+                            "reason": {
+                              "type": "string",
+                              "enum": [
+                                "cancelled",
+                                "forfeited",
+                                "repriced"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "date",
+                            "shares",
+                            "reason"
+                          ]
+                        }
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "kind",
+                      "date",
+                      "shares",
+                      "aggregateSalesPrice"
+                    ]
+                  }
+                },
+                "balanceSheets": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "date": {
+                        "type": "string"
+                      },
+                      "totalAssets": {
+                        "type": "number"
+                      },
+                      "outstandingClassShares": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "date",
+                      "totalAssets",
+                      "outstandingClassShares"
+                    ]
+                  }
+                },
+                "asOf": {
+                  "type": "string"
+                },
+                "fiscalYearEnd": {
+                  "type": "string"
+                },
+                "fixedPeriodStart": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "sales",
+                "balanceSheets",
+                "asOf"
+              ]
+            }
+          ],
+          "items": false,
+          "minItems": 1,
+          "maxItems": 1
+        },
+        "note": "Sales are Rule 701 sales only: options dated at grant and priced at exercise price x shares. Omit fixedPeriodStart for rolling 12-month periods.",
+        "example": {
+          "args": [
+            {
+              "sales": [
+                {
+                  "id": "grant-1",
+                  "kind": "option",
+                  "date": "2026-02-01",
+                  "shares": 700000,
+                  "aggregateSalesPrice": 1400000
+                },
+                {
+                  "id": "founder-stock",
+                  "kind": "restricted_stock",
+                  "date": "2026-03-01",
+                  "shares": 50000,
+                  "aggregateSalesPrice": 5000
+                }
+              ],
+              "balanceSheets": [
+                {
+                  "date": "2025-12-31",
+                  "totalAssets": 2000000,
+                  "outstandingClassShares": 5000000
+                }
+              ],
+              "asOf": "2026-04-01",
+              "fiscalYearEnd": "12-31"
+            }
+          ],
+          "resultShape": {
+            "method": "string",
+            "current": {
+              "evaluatedOn": "string",
+              "periodStart": "string",
+              "periodEnd": "string",
+              "saleIds": [
+                "string"
+              ],
+              "aggregateSalesPrice": "number",
+              "sharesSold": "number",
+              "balanceSheetDate": "string",
+              "balanceSheetCurrent": "boolean",
+              "dollarLimit": "number",
+              "shareLimit": "number",
+              "dollarHeadroom": "number",
+              "shareHeadroom": "number",
+              "withinLimit": "boolean",
+              "disclosureRequired": "boolean",
+              "disclosureHeadroom": "number"
+            },
+            "exceptions": [],
+            "firstLimitExceededOn": "null",
+            "firstDisclosureRequiredOn": "null",
+            "salesOverLimit": [],
+            "salesRequiringDisclosure": [],
+            "warnings": [],
+            "ruleIds": [
+              "string"
+            ],
+            "jurisdiction": "string",
+            "needsReview": "boolean",
+            "note": "string"
+          }
+        }
+      }
+    },
+    {
       "id": "runway",
       "title": "Runway & burn",
       "file": "lib/openstartup/runway.ts",

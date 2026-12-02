@@ -87,6 +87,7 @@ lines; edit the map, rerun the script.
 | Module | What it computes | Serves | Worked-example source | Status |
 | --- | --- | --- | --- | --- |
 | [Deadline calendar](#deadline-calendar) | Law-rule-backed due dates and recurring clocks | Incorporate the company · Sign the founder agreement & split equity · Change the company legal form · File DE franchise tax · File the company income tax return · Cure a Delaware franchise tax delinquency | Dated law rules in `open-law/` | verified, always `needsReview` where dates can move |
+| [Rule 701 sales limit](#rule-701-sales-limit) | 12-month Rule 701 sales against the greatest of $1M, 15% of assets, 15% of the class; the $10M disclosure trigger | Issue employee equity awards | SEC Securities Act Rules C&DIs 271.26 and 271.27 ($9.9M / $10.1M / $9.6M) | verified, always `needsReview` |
 | [Employer payroll tax](#employer-payroll-tax) | FICA/FUTA employer load, per-employee cost | Set up payroll · Hire first employee · Run payroll | IRS Pub 15 / instructions (pinned maxima) | verified, FEDERAL ONLY |
 | [Delaware franchise tax](#delaware-franchise-tax) | Both published methods, exactly; the March comparison | File DE franchise tax · Cure a Delaware franchise tax delinquency | 8 Del. C. § 503 + Division worked examples | verified |
 | [R&D tax mechanics](#rd-tax-mechanics) | § 174 amortization patterns, § 41(h) offset caps, Form 8974 application | Claim research-and-development tax incentives | IRC § 174/41; Form 8974 instructions | explanation + arithmetic — never a credit computation |
@@ -386,6 +387,41 @@ always flagged.
 `us-fed.83b-filing-period` · IRS Instructions for Form 1120, "When To File"
 (https://www.irs.gov/instructions/i1120) · Pub. L. 114-41 § 2006(a)(3) (the June 30
 sunset; https://www.congress.gov/114/plaws/publ41/PLAW-114publ41.htm).
+
+### Rule 701 sales limit
+
+`lib/openstartup/rule701.ts` computes Rule 701 sales over 12-month periods against the
+17 CFR § 230.701(d)(2) limit and the § 230.701(e) $10 million disclosure trigger, from
+caller-supplied sales and balance sheets.
+
+| Function | Inputs | Returns |
+| --- | --- | --- |
+| `rule701Report` | Rule 701 sales (options and RSUs at grant, options at exercise price x shares, option cancellations and repricings), balance sheets, as-of date, fiscal year end, optional fixed-period anchor | the current period's usage, dollar and share limits, headroom and disclosure trigger; every earlier sale-date period over the limit or the threshold; the affected sale ids; warnings |
+
+**Worked example.** SEC Securities Act Rules C&DIs 271.26 and 271.27, replayed in
+`lib/openstartup/__tests__/rule701.test.ts`. Options with an aggregate exercise price of
+$9.9 million, $10.1 million and $9.6 million are granted in three consecutive fixed
+12-month periods. Only the second period exceeds $10 million, so only its grant requires
+the § 230.701(e) disclosure, and only that period's offering loses the exemption if the
+disclosure is not delivered. With $80,000,000 of total assets (fictional) each period's
+limit is $12,000,000, so the third period has $2,400,000 of limit headroom and $400,000
+below the disclosure threshold. The tests also replay C&DI 271.08 (the $1,000,000 amount
+applies even when 15% of assets is $300,000), 271.10 (a repriced option replaces the
+original grant as a new sale) and 271.11 (cancelled options stop counting).
+
+**Serves:** [Issue employee equity awards](https://ultrametric.ai/processes/issue-employee-equity-awards) (n2 `rule701Report`)
+
+**Honesty boundaries.** The caller decides which sales rely on Rule 701 and values non-cash
+consideration. The dollar limits apply to the aggregate sales price and the class limit to
+the number of securities; a period passes when either does, which counsel confirms. State
+compensatory exemptions are out of scope, and nothing here authorizes a grant.
+
+**Sources.** 17 CFR § 230.701(d)-(e) via law rules `us-fed.rule-701-compensatory-exemption`,
+`us-fed.rule-701-sale-measurement` and `us-fed.rule-701-disclosure-trigger` · SEC
+Securities Act Rules C&DIs 271.06-271.12, 271.24, 271.26-271.27 via
+`us-fed.rule-701-calculation-period`, `us-fed.rule-701-cancelled-repriced-options` and
+`us-fed.rule-701-disclosure-trigger`
+(https://www.sec.gov/rules-regulations/staff-guidance/compliance-disclosure-interpretations/securities-act-rules).
 
 ### Convertible notes
 
