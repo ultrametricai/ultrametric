@@ -31,6 +31,15 @@ retain the four-place prices used in the published worked examples. Differences
 in new-investor share allocations from those examples are intentional precision
 behavior, tested separately. The shared calendar helper is in `calendar.ts`.
 
+`modelDecimalRound` converts post-money SAFEs against the post-SAFE, pre-financing capitalization,
+excluding the financing's new shares and pool increase. Pre-money SAFEs convert against the
+capitalization before the SAFEs plus the pool top-up.
+`convertAtAssumption` converts outstanding SAFEs and notes for a fully diluted view, at the
+cap only or at an assumed financing price, and lists the instruments that do not convert.
+The caller states each cap basis and adds converting note interest to the amount. Tests
+replay the Ashurst Perkins Coie Company A pre-money and post-money SAFE tables and the
+Cooley GO discount example.
+
 The [decimal vesting schedules and note interest](#decimal-vesting-schedules-and-note-interest)
 module uses the same decimal-string contract.
 

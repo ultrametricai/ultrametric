@@ -59,7 +59,7 @@
 // ---------------------------------------------------------------------------
 
 import { z } from 'zod'
-import { floorShares, roundPrice } from './capTable'
+import { floorShares, roundPrice } from './rounding'
 import { entrySpec } from './entryValidation'
 import type { PreferredSeries } from './waterfall'
 
@@ -365,7 +365,7 @@ export function toWaterfallSeries(
     name: series.name,
     shares: adjustment.asConvertedAfter,
     invested: series.preferredShares * series.originalIssuePrice,
-    preferenceMultiple: options?.preferenceMultiple,
-    participating: options?.participating,
+    ...(options?.preferenceMultiple === undefined ? {} : { preferenceMultiple: options.preferenceMultiple }),
+    ...(options?.participating === undefined ? {} : { participating: options.participating }),
   }
 }

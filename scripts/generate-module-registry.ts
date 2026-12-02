@@ -88,7 +88,7 @@ export const REGISTRY_ENTRIES: readonly RegistryEntryDef[] = [
     entry: capTableDecimal.modelDecimalRoundEntry,
     title: 'Decimal cap-table financing model',
     anchor: 'cap-table',
-    note: 'Versioned precision contract: decimal strings, whole-share floor, pool top-up ceil, 18-place output prices. Legacy capTable examples retain four-place pricing. MFN elections and note conversions must be resolved before calling.',
+    note: 'Versioned precision contract: decimal strings, whole-share floor, pool top-up ceil, 18-place output prices. Legacy capTable examples retain four-place pricing. MFN elections and note conversions must be resolved before calling. modelDecimalRound accepts post-money and pre-money SAFEs; convertAtAssumption converts SAFEs and notes at the cap only or at an assumed price.',
     exampleArgs: [{
       fullyDilutedShares: '10000000', availablePoolShares: '750000',
       safes: [
