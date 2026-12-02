@@ -555,6 +555,21 @@ describe('invariants', () => {
     expect(r.optionRollForwards[0].outstandingEnding.units).toBe(0)
   })
 
+  it('fixes the performance outcome at vesting and allocates it in whole units', () => {
+    const two = { tranches: [{ vestDate: '2026-01-01', quantity: 50 }, { vestDate: '2026-01-01', quantity: 50 }] }
+    const late = simple({ ...two, performance: [{ asOf: '2025-01-01', probable: false }, { asOf: '2026-06-01', probable: true }] })
+    const r = stockCompensationReport({ ...base, grants: [late], report: years('2025-01-01', '2026-12-31') })
+    expect(r.totalExpense).toBe(0)
+    expect(r.optionRollForwards[0].outstandingEnding.units).toBe(0)
+    const partial = simple({ ...two, performance: [{ asOf: '2025-01-01', probable: true, quantity: 51 }] })
+    const p = stockCompensationReport({ ...base, grants: [partial], report: years('2025-01-01', '2026-12-31') })
+    expect(p.optionRollForwards[0].outstandingEnding.units).toBe(51)
+    expect(p.totalExpense).toBe(51)
+    expect(() =>
+      stockCompensationReport({ ...base, grants: [partial], events: [{ type: 'exercise', grantId: 's', date: '2026-02-01', quantity: 52 }], report: years('2025-01-01', '2026-12-31') }),
+    ).toThrow(/vested outstanding/)
+  })
+
   it('rejects malformed forfeiture estimates and performance quantities', () => {
     const two = { tranches: [{ vestDate: '2026-01-01', quantity: 50 }, { vestDate: '2027-01-01', quantity: 50 }] }
     const run = (g: StockCompGrant) => stockCompensationReport({ policy: { attribution: 'graded', forfeitures: 'estimate' }, grants: [g], report: years('2025-01-01', '2025-12-31') })

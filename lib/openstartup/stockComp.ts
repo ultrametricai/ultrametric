@@ -572,7 +572,7 @@ function estimatedUnits(m: GrantModel, p: Piece, factor: number, k: number): num
 
 /** Units carrying cost for a piece, known as of day k. */
 function costUnits(m: GrantModel, p: Piece, k: number, estimate: boolean): number {
-  const factor = performanceFactor(m, p, k)
+  const factor = outcomeFactor(m, p, k)
   const actual = Math.round(baseUnits(p, k) * factor * 1e6) / 1e6
   if (serviceComplete(p, k) || !estimate) return actual
   const est = estimatedUnits(m, p, factor, k)
@@ -810,11 +810,20 @@ function rebaseAll(l: Layer, at: number): void {
   l.award.push({ from: at, fromFrac: fracAt(l.award, at - 1, at - 1), end: at })
 }
 
-/** Units that vested: the probable performance outcome applied at the vest date. */
+/** The performance outcome is fixed when service completes: later assessments do not
+ * change units that have already vested or been forfeited. */
+function outcomeFactor(m: GrantModel, p: Piece, k: number): number {
+  return performanceFactor(m, p, Math.min(k, vestDayAt(p, k) - 1))
+}
+/** Units that vested: the outcome at the vest date, allocated in whole units across the
+ * pieces of one condition so their total equals the rounded outcome (largest remainder). */
 function vestedUnits(m: GrantModel, p: Piece, k: number): number {
   if (!isVested(p, k)) return 0
   if (p.closed && p.closed.day <= k) return 0
-  return Math.round(baseUnits(p, k) * performanceFactor(m, p, k))
+  const group = m.pieces.filter((x) => x.conditionId === p.conditionId && isVested(x, k) && !(x.closed && x.closed.day <= k))
+  const raw = group.map((x) => baseUnits(x, k) * outcomeFactor(m, x, k))
+  const total = Math.round(raw.reduce((a, b) => a + b, 0) + 1e-9)
+  return splitInteger(total, raw)[group.indexOf(p)] ?? 0
 }
 function outstandingVested(m: GrantModel, p: Piece, k: number): number {
   const v = vestedUnits(m, p, k)
@@ -828,7 +837,7 @@ function outstandingUnvested(_m: GrantModel, p: Piece, k: number): number {
 /** Units a performance condition left unearned at the vest date. */
 function performanceShortfall(m: GrantModel, p: Piece, k: number): number {
   if (!isVested(p, k) || (p.closed && p.closed.day <= k)) return 0
-  return baseUnits(p, k) - Math.round(baseUnits(p, k) * performanceFactor(m, p, k))
+  return baseUnits(p, k) - vestedUnits(m, p, k)
 }
 
 /** Largest-remainder integer split of `total` across weights. */
