@@ -211,7 +211,15 @@ export interface ModificationValuation {
 export type StockCompEvent =
   /** Unvested units forfeited because service was not rendered. Default: all unvested units
    * (a termination). */
-  | { type: 'forfeit'; grantId: string; date: string; quantity?: number }
+  | {
+      type: 'forfeit'
+      grantId: string
+      date: string
+      quantity?: number
+      /** A termination's post-termination exercise deadline for the vested units (options and
+       * SARs); it replaces the contractual expiration in the roll-forward from this date. */
+      exerciseDeadline?: string
+    }
   /** Vested units exercised (options, SARs) or settled (RSUs). sharePrice gives the intrinsic
    * value disclosed and, for cash SARs, the payout. */
   | { type: 'exercise'; grantId: string; date: string; quantity: number; sharePrice?: number }
@@ -329,7 +337,7 @@ export const StockCompGrantSchema = z.object({
 })
 const base = { grantId: z.string(), date: z.string() }
 export const StockCompEventSchema = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('forfeit'), ...base, quantity: z.number().optional() }),
+  z.object({ type: z.literal('forfeit'), ...base, quantity: z.number().optional(), exerciseDeadline: z.string().optional() }),
   z.object({ type: z.literal('exercise'), ...base, quantity: z.number(), sharePrice: z.number().optional() }),
   z.object({ type: z.literal('expire'), ...base, quantity: z.number().optional() }),
   z.object({ type: z.literal('cancel'), ...base, quantity: z.number().optional() }),
@@ -865,6 +873,11 @@ function applyEvent(m: GrantModel, e: StockCompEvent, framework: Framework): voi
       throw new RangeError(`${label}: forfeit quantity must be an integer up to the ${available} unvested units`)
     const parts = splitInteger(qty, unvested.map((p) => outstandingUnvested(m, p, d)))
     unvested.forEach((p, i) => parts[i]! > 0 && p.forfeits.push({ day: d, units: parts[i]! }))
+    if (e.exerciseDeadline !== undefined) {
+      const deadline = day(e.exerciseDeadline, `${label}.exerciseDeadline`)
+      if (deadline < d) throw new RangeError(`${label}: exerciseDeadline precedes the termination`)
+      m.expiryHistory.push({ from: d, day: deadline })
+    }
     return
   }
   if (e.type === 'exercise') {

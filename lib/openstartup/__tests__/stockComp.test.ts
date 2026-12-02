@@ -423,6 +423,15 @@ describe('invariants', () => {
     expect(r.optionRollForwards[0].forfeited.units).toBe(3_000)
   })
 
+  it('a termination deadline shortens the remaining term of the vested units', () => {
+    const r = stockCompensationReport({
+      ...base,
+      events: [{ type: 'forfeit', grantId: 'g', date: '2027-09-20', exerciseDeadline: '2027-12-19' }],
+      report: { from: '2027-01-01', to: '2027-09-30', frequency: 'year' },
+    })
+    expect(r.optionRollForwards[0].outstandingEnding.weightedAverageRemainingTermYears).toBe(0.22)
+  })
+
   it('cancellation without replacement recognizes the unrecognized cost at once (ASC 718-20-35-9)', () => {
     const r = stockCompensationReport({ ...base, events: [{ type: 'cancel', grantId: 'g', date: '2027-06-30' }] })
     const june = r.periods.find((p) => p.label === '2027-06')!
