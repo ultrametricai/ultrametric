@@ -301,9 +301,13 @@ function formatDecimal(value: string, minFraction: number): string {
   return `${negative ? '-' : ''}${group(whole)}${padded ? `.${padded}` : ''}`
 }
 
-/** Escape a value so it renders as literal text in the Markdown subset. */
+/** Escape a value so it renders as literal text in the Markdown subset and in general Markdown:
+ * inline markup, HTML angle brackets, table pipes, and line-start heading or list markers. */
 export function escapeTemplateText(text: string): string {
-  return text.replace(/[\\*_[\]]/g, (c) => `\\${c}`).replace(/^([#-])/, '\\$1')
+  return text
+    .replace(/[\\`*_[\]<>|]/g, (c) => `\\${c}`)
+    .replace(/^([#+-])/, '\\$1')
+    .replace(/^(\d+)\./, '$1\\.')
 }
 
 /** Format one validated scalar the way the templates print it. */

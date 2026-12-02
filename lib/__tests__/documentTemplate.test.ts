@@ -84,6 +84,8 @@ describe('document template engine', () => {
   it('escapes values so they cannot add markup', () => {
     expect(escapeTemplateText('# *bold* [link]')).toBe('\\# \\*bold\\* \\[link\\]')
     expect(formatTemplateValue('text', '- item')).toBe('\\- item')
+    expect(formatTemplateValue('text', '1. item')).toBe('1\\. item')
+    expect(formatTemplateValue('text', '> `code` <b>|')).toBe('\\> \\`code\\` \\<b\\>\\|')
   })
 
   it('formats each scalar type', () => {
