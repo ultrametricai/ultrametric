@@ -266,6 +266,8 @@ describe('phantom units in the waterfall', () => {
     expect(() => waterfallBreakpoints({ ...stack, phantomUnits: [{ name: 'P', units: 1, basePrice: 0, payout: 'before', settlement: 'stock', referenceShares: 1 }] })).toThrow(/stock-settled/)
     expect(() => waterfallBreakpoints({ ...stack, phantomUnits: [{ name: 'P', units: 1, basePrice: 0, payout: 'before' }] })).toThrow(/referenceShares/)
     expect(() => waterfallBreakpoints({ ...stack, phantomUnits: [{ name: 'P', units: 6 * M, basePrice: 0, payout: 'before', referenceShares: 5 * M }] })).toThrow(/below 1/)
+    const before = waterfallBreakpoints({ ...stack, phantomUnits: [{ name: 'P', units: 1, basePrice: 0, payout: 'before', referenceShares: 10 }] })
+    expect(() => opmAllocate(before, 30 * M, { volatility: 0.5, termYears: 2, riskFreeRate: 0.03 })).toThrow(/before/)
   })
 })
 
