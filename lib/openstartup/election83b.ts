@@ -446,7 +446,7 @@ export function election83bStatement(inputs: Election83bStatementInputs): Electi
   const paid = inputs.pricePaidPerShare
   const fmvTotal = fmv === undefined ? null : round2(inputs.shares * fmv)
   const paidTotal = paid === undefined ? null : round2(inputs.shares * paid)
-  const amountIncluded = fmvTotal === null || paidTotal === null ? null : round2(Math.max(0, fmvTotal - paidTotal))
+  const amountIncluded = fmv === undefined || paid === undefined ? null : round2(Math.max(0, inputs.shares * (fmv - paid)))
   const restrictions = inputs.restrictions?.trim() || undefined
   const transferee = inputs.transfereeIsServiceProvider ?? true
 

@@ -356,3 +356,20 @@ describe('election83bFilingStatus: timely, late, pending, missing', () => {
     expect(() => election83bFilingStatus({ transferDate, asOf: '2026-03-05', record: { filedOn: '2026-03-06' } })).toThrow(RangeError)
   })
 })
+
+describe('election83bStatement amount included', () => {
+  it('rounds the spread once, matching compare83bScenario', () => {
+    const statement = election83bStatement({
+      propertyKind: 'restricted-stock',
+      shares: 3,
+      classDescription: 'Common Stock',
+      transferDate: '2026-01-05',
+      fmvAtTransferPerShare: 0.332,
+      pricePaidPerShare: 0.111,
+    })
+    const scenario = compare83bScenario({ shares: 3, pricePaidPerShare: 0.111, fmvAtTransferPerShare: 0.332 }, [])
+    expect(statement.amountIncluded).toBe(0.66)
+    expect(statement.amountIncluded).toBe(scenario.withElection.incomeAtTransfer)
+  })
+})
+
