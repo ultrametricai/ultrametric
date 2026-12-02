@@ -1598,7 +1598,11 @@ export function optionExerciseNote(): string {
 export function waterfallAnalysis(inputs: WaterfallAnalysisInputs, exitValue: number): WaterfallAnalysisReport {
   waterfallAnalysisEntry.validate(inputs, exitValue)
   if (!(exitValue >= 0) || !Number.isFinite(exitValue)) throw new RangeError('exitValue must be a finite number >= 0')
-  const schedule = waterfallBreakpoints(inputs)
+  return analyzeAt(inputs, waterfallBreakpoints(inputs), exitValue)
+}
+
+/** waterfallAnalysis over a schedule already built from the same inputs. */
+function analyzeAt(inputs: WaterfallAnalysisInputs, schedule: BreakpointSchedule, exitValue: number): WaterfallAnalysisReport {
   const { net, carveOut, equity } = exitToEquity(exitValue, schedule.deductions)
   const equityCents = round2(equity)
   const carveCents = round2(round2(net) - equityCents)
@@ -1746,6 +1750,284 @@ export function waterfallSweep(
     }
   })
   return { points, schedule, needsReview: true }
+}
+
+// ---------------------------------------------------------------------------
+// Several exit values in one call
+// ---------------------------------------------------------------------------
+
+export const waterfallScenariosEntry = entrySpec('waterfallScenarios', [
+  { name: 'inputs', schema: WaterfallAnalysisInputsSchema },
+  { name: 'exitValues', schema: z.array(z.number()) },
+])
+
+export interface WaterfallScenario {
+  exitValue: number
+  reconciliation: WaterfallAnalysisReport['reconciliation']
+  commonValuePerShare: number
+  rows: AnalysisRow[]
+  classes: AnalysisClassRow[]
+}
+
+/**
+ * Per-holder and per-class proceeds at each of several exit values (at most 1,000), with the
+ * breakpoint schedule built once and returned alongside. Each scenario equals
+ * waterfallAnalysis at that exit value.
+ */
+export function waterfallScenarios(
+  inputs: WaterfallAnalysisInputs,
+  exitValues: readonly number[],
+): { schedule: BreakpointSchedule; scenarios: WaterfallScenario[]; needsReview: true; notes: string[] } {
+  waterfallScenariosEntry.validate(inputs, [...exitValues])
+  if (exitValues.length === 0 || exitValues.length > 1000) throw new RangeError('exitValues needs 1 to 1000 values')
+  if (exitValues.some((x) => !(x >= 0) || !Number.isFinite(x))) throw new RangeError('exit values must be finite and >= 0')
+  const schedule = waterfallBreakpoints(inputs)
+  let notes: string[] = []
+  const scenarios = exitValues.map((exitValue) => {
+    const r = analyzeAt(inputs, schedule, exitValue)
+    notes = r.notes
+    return { exitValue, reconciliation: r.reconciliation, commonValuePerShare: r.commonValuePerShare, rows: r.rows, classes: r.classes }
+  })
+  return { schedule, scenarios, needsReview: true, notes }
+}
+
+// ---------------------------------------------------------------------------
+// Earnouts and other contingent consideration
+// ---------------------------------------------------------------------------
+//
+// Source: NVCA Model Certificate of Incorporation (https://nvca.org/model-legal-documents/),
+// Art. Fourth B §2.3.4 "Allocation of Escrow and Contingent Consideration": the Initial
+// Consideration is allocated "as if the Initial Consideration were the only consideration
+// payable", and any Additional Consideration that becomes payable is allocated under the
+// preference sections "after taking into account the previous payment of the Initial
+// Consideration as part of the same transaction"; escrow and indemnification holdbacks are
+// "deemed to be Additional Consideration". A filed copy of the clause: Via Transportation,
+// Inc., Form S-1 Exhibit 3.1, §3(h)
+// (https://www.sec.gov/Archives/edgar/data/1603015/000162828025040484/exhibit31-sx1.htm).
+// The 'pro-rata' alternative (each payment split in the proportions of the all-paid
+// allocation) and the replayed example: John Demeter, WilmerHale Launch, "Liquidation
+// Preference and Why it Matters" (2015-08-24,
+// https://launch.wilmerhale.com/research/blog/liquidation-preference-matters).
+
+export interface ContingentPayment {
+  name: string
+  /** Headline amount paid if the contingency is met (an earnout milestone, an escrow release). */
+  amount: number
+  /** Probability the payment is made, in [0, 1] (default 1). Used only for expected values. */
+  probability?: number
+  /** Years from closing to the payment (default 0). Used only to discount expected values. */
+  yearsFromClose?: number
+}
+
+export interface EarnoutTerms {
+  /** Headline consideration paid at closing (the Initial Consideration). */
+  upfront: number
+  /** Contingent payments in the order they would be paid (at most 12). */
+  contingent: ContingentPayment[]
+  /** 'sequential' (default, NVCA §2.3.4): each payment runs through the stack after the earlier
+   * ones. 'pro-rata': every payment is split in the proportions of the all-paid allocation. */
+  allocation?: 'sequential' | 'pro-rata'
+  /** Annual discount rate, percent, for present values of the expected payouts (default 0). */
+  discountRatePct?: number
+}
+
+const ContingentPaymentSchema = z.object({
+  name: z.string(),
+  amount: z.number(),
+  probability: z.number().optional(),
+  yearsFromClose: z.number().optional(),
+})
+export const EarnoutTermsSchema = z.object({
+  upfront: z.number(),
+  contingent: z.array(ContingentPaymentSchema),
+  allocation: z.enum(['sequential', 'pro-rata']).optional(),
+  discountRatePct: z.number().optional(),
+})
+
+export const earnoutWaterfallEntry = entrySpec('earnoutWaterfall', [
+  { name: 'inputs', schema: WaterfallAnalysisInputsSchema },
+  { name: 'terms', schema: EarnoutTermsSchema },
+])
+
+export interface EarnoutHolderRow {
+  holder: string
+  security: string
+  class: string
+  /** Cents paid at closing and from each contingent payment, all paid (index-aligned with
+   * `payments`). */
+  atClosing: number
+  fromPayments: number[]
+  /** atClosing + Σ fromPayments: waterfallAnalysis at upfront + every payment, except that a
+   * closing cent is never taken back (see earnoutWaterfall). */
+  allPaid: number
+  /** Probability-weighted payout (independent contingencies), undiscounted and discounted. */
+  expected: number
+  expectedPresentValue: number
+}
+
+export interface EarnoutReport {
+  allocation: 'sequential' | 'pro-rata'
+  payments: { name: string; amount: number; probability: number; yearsFromClose: number; equityValue: number }[]
+  rows: EarnoutHolderRow[]
+  classes: { class: string; atClosing: number; allPaid: number; expected: number; expectedPresentValue: number }[]
+  schedule: BreakpointSchedule
+  needsReview: true
+  notes: string[]
+}
+
+interface PayoutRow {
+  holder: string
+  security: string
+  class: string
+}
+
+/** Every payout row at a headline exit value, in waterfallAnalysis order (security holders,
+ * then carve-out recipients), with exact dollars and waterfallAnalysis's cents. The row list
+ * is the same at every exit value, so rows are matched by index. */
+function payoutRowsAt(inputs: WaterfallAnalysisInputs, schedule: BreakpointSchedule, exitValue: number): { rows: PayoutRow[]; exact: number[]; cents: number[] } {
+  const { net, carveOut, equity } = exitToEquity(exitValue, schedule.deductions)
+  const parts = holderAmounts(schedule, allocateAtEquityValue(schedule, equity))
+  const equityCents = round2(equity)
+  const rows: PayoutRow[] = parts.map((p) => ({ holder: p.holder.name, security: p.sec.name, class: p.sec.class }))
+  const exact = parts.map((p) => p.amount)
+  const cents = allocateCents(equityCents, exact)
+  const recipients = inputs.deductions?.carveOut?.recipients ?? []
+  if (recipients.length > 0) {
+    const weightTotal = recipients.reduce((a, r) => a + r.weight, 0)
+    const carveCents = round2(round2(net) - equityCents)
+    const carveParts = allocateCents(carveCents, recipients.map((r) => r.weight))
+    recipients.forEach((r, i) => {
+      rows.push({ holder: r.name, security: 'Management carve-out', class: 'Carve-out' })
+      exact.push((carveOut * r.weight) / weightTotal)
+      cents.push(carveParts[i]!)
+    })
+  }
+  return { rows, exact, cents }
+}
+
+/**
+ * Proceeds when part of the consideration is contingent. Sequential (NVCA §2.3.4): the
+ * closing payment runs through the waterfall alone; each later payment is allocated as the
+ * waterfall at the cumulative consideration minus the waterfall at the consideration before
+ * it, so every preference is measured against the whole transaction. Pro-rata: each payment
+ * is split in the all-paid proportions. Cents: the closing payment is waterfallAnalysis's cents
+ * at the closing amount in every outcome. Each later payment's whole cents go to the rows in
+ * proportion to their exact increments, capped at what each row still has to receive at the
+ * cumulative amount (sequential) or under the all-paid split (pro-rata). A cent paid at
+ * closing is never taken back, so when closing rounding gave a row a cent more than its
+ * cumulative share, that row receives nothing from the payment and its total can stay one cent
+ * above waterfallAnalysis at the cumulative amount (another row one cent below); totals always
+ * sum to the cumulative equity value.
+ * Expected values treat the contingencies as independent and enumerate every outcome; a
+ * payment that is not made is skipped and later ones still run in order. Present values
+ * discount each outcome's payments at (1 + rate)^−years. The escrow deduction is rejected
+ * here: enter escrow releases as contingent payments (the clause deems escrow Additional
+ * Consideration).
+ */
+export function earnoutWaterfall(inputs: WaterfallAnalysisInputs, terms: EarnoutTerms): EarnoutReport {
+  earnoutWaterfallEntry.validate(inputs, terms)
+  if (inputs.deductions?.escrow) throw new RangeError('earnoutWaterfall: enter escrow releases as contingent payments, not deductions.escrow')
+  if (!(terms.upfront >= 0) || !Number.isFinite(terms.upfront)) throw new RangeError('upfront must be a finite number >= 0')
+  if (terms.contingent.length > 12) throw new RangeError('at most 12 contingent payments')
+  const rate = nonNeg(terms.discountRatePct, 'discountRatePct') / 100
+  const payments = terms.contingent.map((c) => {
+    if (!(c.amount > 0) || !Number.isFinite(c.amount)) throw new RangeError(`contingent ${c.name}: amount must be > 0`)
+    const probability = c.probability ?? 1
+    if (!(probability >= 0 && probability <= 1)) throw new RangeError(`contingent ${c.name}: probability must be in [0, 1]`)
+    const yearsFromClose = nonNeg(c.yearsFromClose, `contingent ${c.name}: yearsFromClose`)
+    return { name: c.name, amount: c.amount, probability, yearsFromClose }
+  })
+  const allocation = terms.allocation ?? 'sequential'
+  const schedule = waterfallBreakpoints(inputs)
+  const cache = new Map<number, ReturnType<typeof payoutRowsAt>>()
+  const at = (headline: number) => {
+    let r = cache.get(headline)
+    if (!r) {
+      r = payoutRowsAt(inputs, schedule, headline)
+      cache.set(headline, r)
+    }
+    return r
+  }
+  const total = terms.upfront + payments.reduce((a, p) => a + p.amount, 0)
+  const full = at(total)
+  const rowsMeta = full.rows
+  const sum = (xs: readonly number[]) => xs.reduce((a, b) => a + b, 0)
+
+  /** Cents per row and stage ([closing, ...payments], unpaid payments as zeros). */
+  const outcome = (paid: readonly boolean[]): number[][] => {
+    const levels = [terms.upfront]
+    payments.forEach((p, i) => levels.push(paid[i] ? levels[levels.length - 1]! + p.amount : levels[levels.length - 1]!))
+    const out = rowsMeta.map(() => new Array<number>(payments.length + 1).fill(0))
+    const received = rowsMeta.map(() => 0)
+    let prevExact = rowsMeta.map(() => 0)
+    let prevCents = 0
+    levels.forEach((level, stage) => {
+      if (stage > 0 && !paid[stage - 1]) return
+      const now = at(level)
+      const stageCents = round2(sum(now.cents) - prevCents)
+      const weights = allocation === 'sequential' ? now.exact.map((x, i) => Math.max(0, x - prevExact[i]!)) : full.cents
+      // Caps depend only on what has been paid so far, so closing cents are the same in every
+      // outcome. Sequential: waterfallAnalysis's cents at the cumulative amount paid. Pro-rata:
+      // the all-paid cents (equity and carve-out rounded separately).
+      const target = allocation === 'sequential' ? now.cents : full.cents
+      const caps = target.map((t, i) => Math.max(0, round2(t - received[i]!)))
+      const split = stageCents > 0 ? allocateCentsCapped(stageCents, weights, caps) : rowsMeta.map(() => 0)
+      split.forEach((c, i) => {
+        out[i]![stage] = c
+        received[i] = round2(received[i]! + c)
+      })
+      prevExact = now.exact
+      prevCents = round2(sum(now.cents))
+    })
+    return out
+  }
+
+  const allPaid = outcome(payments.map(() => true))
+  const n = payments.length
+  const expected = rowsMeta.map(() => 0)
+  const expectedPv = rowsMeta.map(() => 0)
+  for (let mask = 0; mask < 1 << n; mask++) {
+    const paid = payments.map((_, i) => (mask & (1 << i)) !== 0)
+    const prob = payments.reduce((a, p, i) => a * (paid[i] ? p.probability : 1 - p.probability), 1)
+    if (prob === 0) continue
+    outcome(paid).forEach((v, i) => {
+      expected[i] = expected[i]! + prob * sum(v)
+      expectedPv[i] = expectedPv[i]! + prob * v.reduce((a, c, k) => a + c / Math.pow(1 + rate, k === 0 ? 0 : payments[k - 1]!.yearsFromClose), 0)
+    })
+  }
+
+  const rows: EarnoutHolderRow[] = rowsMeta.map((m, i) => ({
+    ...m,
+    atClosing: allPaid[i]![0]!,
+    fromPayments: allPaid[i]!.slice(1),
+    allPaid: round2(sum(allPaid[i]!)),
+    expected: round2(expected[i]!),
+    expectedPresentValue: round2(expectedPv[i]!),
+  }))
+  const classNames = [...new Set(rows.map((r) => r.class))]
+  let cumulative = terms.upfront
+  return {
+    allocation,
+    payments: payments.map((p) => {
+      cumulative += p.amount
+      return { ...p, equityValue: round2(exitToEquity(cumulative, schedule.deductions).equity) }
+    }),
+    rows,
+    classes: classNames.map((c) => {
+      const rs = rows.filter((r) => r.class === c)
+      const total = (f: (r: EarnoutHolderRow) => number) => round2(rs.reduce((a, r) => a + f(r), 0))
+      return { class: c, atClosing: total((r) => r.atClosing), allPaid: total((r) => r.allPaid), expected: total((r) => r.expected), expectedPresentValue: total((r) => r.expectedPresentValue) }
+    }),
+    schedule,
+    needsReview: true,
+    notes: [
+      ...analyzeAt(inputs, schedule, total).notes,
+      allocation === 'sequential'
+        ? 'Contingent payments are allocated after the earlier consideration as part of the same transaction (NVCA Model COI Art. Fourth B §2.3.4); the charter and merger agreement control.'
+        : 'Each payment is split in the all-paid proportions (the pro-rata alternative); the charter and merger agreement control.',
+      'Expected values treat each contingency as independent with the stated probability.',
+    ],
+  }
 }
 
 // ---------------------------------------------------------------------------
