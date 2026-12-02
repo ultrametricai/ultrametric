@@ -104,6 +104,18 @@ describe('document templates', () => {
     expect(conversionAmount).toBe(1_250_000)
   })
 
+  it('prices a capped SAFE in a sale from the cap alone, as waterfallAnalysis does', () => {
+    const safe = loadTemplateRegistry().templates.find((t) => t.id === 'us-de-safe')!
+    const out = renderTemplate(loadTemplateBody(safe), safe.fields, { ...safe.example, variant: 'cap-and-discount' })
+    expect(out).toContain('"Liquidity Price" means the Valuation Cap divided by the Liquidity Capitalization (the Discount Rate does not apply to a Liquidity Event).')
+    // $1M pre-money SAFE, $10M cap, 20% discount, 10M common, $11M sale: the cap-only terms pay $1M.
+    const result = waterfallAnalysis(
+      { common: [{ name: 'Founders', shares: 10_000_000 }], safes: [{ name: 'Capped', amount: 1_000_000, preMoneyCap: 10_000_000, discountPct: 20 }] },
+      11_000_000,
+    )
+    expect(result.rows.find((r) => r.kind === 'safe')?.total).toBe(1_000_000)
+  })
+
   it('values the SAFE liquidity payout in dollars', () => {
     const safe = loadTemplateRegistry().templates.find((t) => t.id === 'us-de-safe')!
     const out = renderTemplate(loadTemplateBody(safe), safe.fields, safe.example)
