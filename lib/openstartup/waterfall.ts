@@ -1954,7 +1954,9 @@ export function earnoutWaterfall(inputs: WaterfallAnalysisInputs, terms: Earnout
     payments.forEach((p, i) => levels.push(paid[i] ? levels[levels.length - 1]! + p.amount : levels[levels.length - 1]!))
     const last = at(levels[levels.length - 1]!)
     const finalCents = round2(sum(last.cents))
-    const target = allocation === 'sequential' ? last.cents : allocateCents(finalCents, full.exact)
+    // Pro-rata targets split the paid cents in proportion to the all-paid cents, which returns
+    // waterfallAnalysis's own cents (equity and carve-out rounded separately) when all is paid.
+    const target = allocation === 'sequential' ? last.cents : allocateCents(finalCents, full.cents)
     const out = rowsMeta.map(() => new Array<number>(payments.length + 1).fill(0))
     const received = rowsMeta.map(() => 0)
     let prevExact = rowsMeta.map(() => 0)
@@ -1963,7 +1965,7 @@ export function earnoutWaterfall(inputs: WaterfallAnalysisInputs, terms: Earnout
       if (stage > 0 && !paid[stage - 1]) return
       const now = at(level)
       const stageCents = round2(sum(now.cents) - prevCents)
-      const weights = allocation === 'sequential' ? now.exact.map((x, i) => Math.max(0, x - prevExact[i]!)) : full.exact
+      const weights = allocation === 'sequential' ? now.exact.map((x, i) => Math.max(0, x - prevExact[i]!)) : full.cents
       const caps = target.map((t, i) => round2(t - received[i]!))
       const split = stageCents > 0 ? allocateCentsCapped(stageCents, weights, caps) : rowsMeta.map(() => 0)
       split.forEach((c, i) => {

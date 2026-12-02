@@ -548,6 +548,15 @@ describe('contingent consideration (NVCA Model COI §2.3.4; WilmerHale escrow ex
     const pair: WaterfallAnalysisInputs = { common: [{ name: 'A', shares: 1 }, { name: 'B', shares: 1 }] }
     const pr = earnoutWaterfall(pair, { upfront: 0.01, contingent: [{ name: 'E', amount: 0.01 }], allocation: 'pro-rata' })
     expect(pr.rows.map((x) => x.allPaid)).toEqual([0.01, 0.01])
+    // Carve-out cents round separately from equity cents, as in waterfallAnalysis.
+    const carved: WaterfallAnalysisInputs = {
+      common: [{ name: 'A', shares: 1 }, { name: 'B', shares: 1 }, { name: 'C', shares: 1 }],
+      deductions: { carveOut: { pctOfNet: 40, recipients: [{ name: 'M1', weight: 1 }, { name: 'M2', weight: 1 }] } },
+    }
+    for (const allocation of ['sequential', 'pro-rata'] as const) {
+      const r = earnoutWaterfall(carved, { upfront: 0.02, contingent: [], allocation })
+      expect(r.rows.map((x) => x.allPaid)).toEqual(waterfallAnalysis(carved, 0.02).rows.map((x) => x.total))
+    }
   })
 
   it('rejects an escrow deduction (enter the release as a contingent payment) and bad probabilities', () => {
