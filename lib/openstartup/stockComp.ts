@@ -216,6 +216,10 @@ export type StockCompEvent =
       grantId: string
       date: string
       quantity?: number
+      /** How a partial forfeiture is spread over unvested tranches: 'pro-rata' (default; the
+       * ASC 718-20-55-28 employee departures) or 'latest-first' (a cap-table cancellation that
+       * keeps scheduled vesting up to the remaining balance). */
+      allocation?: 'pro-rata' | 'latest-first'
       /** A termination's post-termination exercise deadline for the vested units (options and
        * SARs); it replaces the contractual expiration in the roll-forward from this date. */
       exerciseDeadline?: string
@@ -337,7 +341,13 @@ export const StockCompGrantSchema = z.object({
 })
 const base = { grantId: z.string(), date: z.string() }
 export const StockCompEventSchema = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('forfeit'), ...base, quantity: z.number().optional(), exerciseDeadline: z.string().optional() }),
+  z.object({
+    type: z.literal('forfeit'),
+    ...base,
+    quantity: z.number().optional(),
+    allocation: z.enum(['pro-rata', 'latest-first']).optional(),
+    exerciseDeadline: z.string().optional(),
+  }),
   z.object({ type: z.literal('exercise'), ...base, quantity: z.number(), sharePrice: z.number().optional() }),
   z.object({ type: z.literal('expire'), ...base, quantity: z.number().optional() }),
   z.object({ type: z.literal('cancel'), ...base, quantity: z.number().optional() }),
@@ -636,8 +646,8 @@ interface GrantValuation {
 function valueGrant(g: StockCompGrant, framework: Framework): { fv: number[]; term: (number | null)[]; vol: number | null; method: GrantValuation['method'] } {
   const n = g.tranches.length
   const stated = g.tranches.map((t) => t.fairValuePerUnit ?? g.fairValuePerUnit)
+  for (const v of stated) if (v !== undefined && !(v >= 0)) throw new RangeError(`${g.id}: fairValuePerUnit must be >= 0`)
   if (stated.every((v) => v !== undefined)) {
-    for (const v of stated) if (!(v! >= 0)) throw new RangeError(`${g.id}: fairValuePerUnit must be >= 0`)
     return { fv: stated as number[], term: Array(n).fill(null), vol: null, method: 'stated' }
   }
   const v = g.valuation
@@ -817,15 +827,25 @@ function outcomeFactor(m: GrantModel, p: Piece, k: number): number {
   const fixedOn = p.closed && p.closed.day <= k ? p.closed.day : vestDayAt(p, k)
   return performanceFactor(m, p, Math.min(k, fixedOn))
 }
-/** Units that vested: the outcome at the vest date, allocated in whole units across the
- * pieces of one condition so their total equals the rounded outcome (largest remainder). */
+/** Units that vested: the outcome at the vest date in whole units. Pieces of one condition
+ * are taken in vesting order and each gets the rounded cumulative outcome less the rounded
+ * cumulative before it, so the total equals the rounded outcome and an earlier piece's
+ * allocation never changes when a later one vests. */
 function vestedUnits(m: GrantModel, p: Piece, k: number): number {
   if (!isVested(p, k)) return 0
   if (p.closed && p.closed.day <= k) return 0
-  const group = m.pieces.filter((x) => x.conditionId === p.conditionId && isVested(x, k) && !(x.closed && x.closed.day <= k))
-  const raw = group.map((x) => baseUnits(x, k) * outcomeFactor(m, x, k))
-  const total = Math.round(raw.reduce((a, b) => a + b, 0) + 1e-9)
-  return splitInteger(total, raw)[group.indexOf(p)] ?? 0
+  const group = m.pieces
+    .map((x, i) => ({ x, i }))
+    .filter(({ x }) => x.conditionId === p.conditionId && isVested(x, k) && !(x.closed && x.closed.day <= k))
+    .sort((a, b) => vestDayAt(a.x, k) - vestDayAt(b.x, k) || a.i - b.i)
+  let before = 0
+  let cumulative = 0
+  for (const { x } of group) {
+    before = Math.round(cumulative + 1e-9)
+    cumulative += baseUnits(x, k) * outcomeFactor(m, x, k)
+    if (x === p) return Math.round(cumulative + 1e-9) - before
+  }
+  return 0
 }
 function outstandingVested(m: GrantModel, p: Piece, k: number): number {
   const v = vestedUnits(m, p, k)
@@ -882,8 +902,17 @@ function applyEvent(m: GrantModel, e: StockCompEvent, framework: Framework): voi
     const qty = e.quantity ?? available
     if (!Number.isInteger(qty) || qty < 0 || qty > available)
       throw new RangeError(`${label}: forfeit quantity must be an integer up to the ${available} unvested units`)
-    const parts = splitInteger(qty, unvested.map((p) => outstandingUnvested(m, p, d)))
-    unvested.forEach((p, i) => parts[i]! > 0 && p.forfeits.push({ day: d, units: parts[i]! }))
+    if (e.allocation === 'latest-first') {
+      let left = qty
+      for (const p of [...unvested].sort((a, b) => vestDayAt(b, d) - vestDayAt(a, d))) {
+        const take = Math.min(left, outstandingUnvested(m, p, d))
+        if (take > 0) p.forfeits.push({ day: d, units: take })
+        left -= take
+      }
+    } else {
+      const parts = splitInteger(qty, unvested.map((p) => outstandingUnvested(m, p, d)))
+      unvested.forEach((p, i) => parts[i]! > 0 && p.forfeits.push({ day: d, units: parts[i]! }))
+    }
     if (e.exerciseDeadline !== undefined) {
       const deadline = day(e.exerciseDeadline, `${label}.exerciseDeadline`)
       if (deadline < d) throw new RangeError(`${label}: exerciseDeadline precedes the termination`)

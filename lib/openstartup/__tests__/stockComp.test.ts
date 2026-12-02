@@ -588,6 +588,43 @@ describe('invariants', () => {
     expect(future.unrecognizedCost).toBe(alone.unrecognizedCost)
   })
 
+  it('keeps earlier vested allocations fixed as later tranches vest', () => {
+    const g3 = simple({
+      quantity: 20,
+      tranches: [{ vestDate: '2026-01-01', quantity: 6 }, { vestDate: '2027-01-01', quantity: 7 }, { vestDate: '2028-01-01', quantity: 7 }],
+      performance: [{ asOf: '2025-01-01', probable: true, quantity: 2 }],
+    })
+    const ex = (date: string): StockCompEvent => ({ type: 'exercise', grantId: 's', date, quantity: 1 })
+    const run = (events: StockCompEvent[]) => stockCompensationReport({ ...base, grants: [g3], events, report: years('2025-01-01', '2028-12-31') })
+    expect(run([ex('2026-01-02'), ex('2028-01-02')]).optionRollForwards[0].outstandingEnding.units).toBe(0)
+    expect(() => run([ex('2026-01-02'), ex('2027-01-02'), ex('2028-01-02')])).toThrow(/vested outstanding/)
+  })
+
+  it('rejects a negative fair-value override even when other tranches use the model', () => {
+    const g2 = simple({
+      type: 'rsu',
+      exercisePrice: undefined,
+      fairValuePerUnit: undefined,
+      valuation: { sharePrice: 1 },
+      tranches: [{ vestDate: '2026-01-01', quantity: 50, fairValuePerUnit: -2 }, { vestDate: '2027-01-01', quantity: 50 }],
+    })
+    expect(() => stockCompensationReport({ ...base, grants: [g2], report: years('2025-01-01', '2025-12-31') })).toThrow(/fairValuePerUnit/)
+  })
+
+  it('a latest-first forfeiture keeps the earlier tranches vesting in full', () => {
+    const g2 = simple({ tranches: [{ vestDate: '2026-01-01', quantity: 50 }, { vestDate: '2027-01-01', quantity: 50 }] })
+    const r = stockCompensationReport({
+      ...base,
+      grants: [g2],
+      events: [
+        { type: 'forfeit', grantId: 's', date: '2025-06-01', quantity: 40, allocation: 'latest-first' },
+        { type: 'exercise', grantId: 's', date: '2026-02-01', quantity: 50 },
+      ],
+      report: years('2025-01-01', '2026-12-31'),
+    })
+    expect(r.optionRollForwards[0].exercised.units).toBe(50)
+  })
+
   it('rejects malformed forfeiture estimates and performance quantities', () => {
     const two = { tranches: [{ vestDate: '2026-01-01', quantity: 50 }, { vestDate: '2027-01-01', quantity: 50 }] }
     const run = (g: StockCompGrant) => stockCompensationReport({ policy: { attribution: 'graded', forfeitures: 'estimate' }, grants: [g], report: years('2025-01-01', '2025-12-31') })
