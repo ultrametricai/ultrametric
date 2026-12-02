@@ -78,6 +78,13 @@ describe('The Tax Adviser (Jan 2025): profits interest hurdle and catch-ups', ()
     expect(s.tranches.map((t) => t.phase)).toEqual(['residual', 'catch-up', 'residual'])
   })
 
+  it('a catch-up that cannot reach parity takes its percent of every dollar above the threshold', () => {
+    // 20% equals Z's pro rata share, so Z's value per unit never reaches a Class A unit's.
+    expect(payout(partnershipP(20), 900)).toEqual({ X: 450, Y: 450, Z: 0 })
+    expect(payout(partnershipP(20), 2000)).toEqual({ X: 900, Y: 900, Z: 200 })
+    expect(waterfallBreakpoints(partnershipP(20)).tranches.at(-1)).toMatchObject({ phase: 'catch-up', toEquityValue: null })
+  })
+
   it('the second example: a 10% interest above $100, granted when the value was $500, is worth $40', () => {
     const structure: WaterfallAnalysisInputs = {
       common: [{ name: 'Members', shares: 900 }],
@@ -226,6 +233,15 @@ describe('phantom units in the waterfall', () => {
     // 'before': 1M × $10M / 10M = $1M from proceeds; Series A takes the remaining $9M.
     expect(before.rows.find((r) => r.holder === 'VSOP')?.total).toBe(1 * M)
     expect(before.rows.find((r) => r.holder === 'Series A')?.total).toBe(9 * M)
+  })
+
+  it('sweeps report before-stack payouts with the classes', () => {
+    const inputs: WaterfallAnalysisInputs = { common: [{ name: 'Shareholders', shares: 10 * M }], phantomUnits: [{ name: 'Employee', units: 50_000, basePrice: 1, payout: 'before', referenceShares: 10 * M }] }
+    const point = waterfallSweep(inputs, [50 * M]).points[0]!
+    expect(point.byClass).toEqual([
+      { class: 'Common', total: 49_800_000 },
+      { class: 'Phantom units', total: 200_000 },
+    ])
   })
 
   it("'before' breakpoints map back to exit values that reproduce their equity values", () => {

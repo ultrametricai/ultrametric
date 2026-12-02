@@ -1440,12 +1440,17 @@ export function waterfallBreakpoints(inputs: WaterfallAnalysisInputs): Breakpoin
       const g = cu
       const c = shares > 0 ? g.c : 1
       const rate = c / g.units - (1 - c) / (shares > 0 ? shares : 1)
-      if (!(rate > 0)) throw new RangeError(`${g.grants.map((x) => x.name).join(', ')}: catchUpPct too low for the catch-up to end`)
-      const toEnd = (v - g.perUnit) / rate
+      // rate <= 0: the grant's value per unit never reaches a common unit's, so the catch-up
+      // split applies to every later dollar (an open-ended catch-up).
+      const toEnd = rate > 0 ? (v - g.perUnit) / rate : Infinity
       const toNext = c >= 1 || k >= pending.length ? Infinity : ((pending[k]!.v - v) * shares) / (1 - c)
       const x = Math.min(toEnd, toNext)
       const weights = new Map<string, number>(g.grants.map((s) => [s.id, (c * s.residualShares) / g.units]))
       if (c < 1) for (const [id, n] of active) weights.set(id, ((1 - c) * n) / shares)
+      if (x === Infinity) {
+        pushTranche('catch-up', cum, null, weights, shares / (1 - c), v)
+        break
+      }
       if (x > 0) pushTranche('catch-up', cum, cum + x, weights, c < 1 ? shares / (1 - c) : null, v)
       cum += x
       g.perUnit += (c * x) / g.units
@@ -1792,7 +1797,8 @@ export interface SweepPoint {
   exitValue: number
   equityValue: number
   commonValuePerShare: number
-  /** Per-class totals in cents, summing to the equity value. */
+  /** Per-class totals in cents, summing to the equity value plus any phantom payouts made
+   * 'before' the stack (their classes follow the security classes). */
   byClass: { class: string; total: number }[]
 }
 
@@ -1817,15 +1823,23 @@ export function waterfallSweep(
   if (exits.some((x) => !(x >= 0) || !Number.isFinite(x))) throw new RangeError('exit values must be finite and >= 0')
   const schedule = waterfallBreakpoints(inputs)
   const points = exits.map((exitValue) => {
-    const { equity } = exitToEquity(exitValue, schedule.deductions)
+    const { equity, bonuses } = exitToEquity(exitValue, schedule.deductions)
     const exact = allocateAtEquityValue(schedule, equity)
     const classTotals = schedule.classes.map((c) => schedule.securities.filter((s) => s.class === c).reduce((a, s) => a + (exact.get(s.id) ?? 0), 0))
     const cents = allocateCents(round2(equity), classTotals)
+    const byClass = schedule.classes.map((c, i) => ({ class: c, total: cents[i]! }))
+    const plans = schedule.deductions.bonusPlans ?? []
+    for (const c of [...new Set(plans.map((b) => b.class))]) {
+      const total = round2(plans.reduce((a, b, i) => a + (b.class === c ? bonuses[i]! : 0), 0))
+      const row = byClass.find((r) => r.class === c)
+      if (row) row.total = round2(row.total + total)
+      else byClass.push({ class: c, total })
+    }
     return {
       exitValue,
       equityValue: round2(equity),
       commonValuePerShare: roundPrice(commonValuePerShareAt(schedule, equity)),
-      byClass: schedule.classes.map((c, i) => ({ class: c, total: cents[i]! })),
+      byClass,
     }
   })
   return { points, schedule, needsReview: true }
