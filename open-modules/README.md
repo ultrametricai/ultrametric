@@ -78,6 +78,7 @@ lines; edit the map, rerun the script.
 | [Convertible notes](#convertible-notes) | Interest, cap/discount conversion, maturity paths, pricing with notes | Raise pre-seed funding · Convert fundraising instruments at the priced round | Cooley GO convertible-debt primers | verified |
 | [Priced-round mechanics](#priced-round-mechanics) | Pro rata, pool-from-hiring-plan, down-round model, secondaries | Close a priced equity round · Convert fundraising instruments at the priced round | YC User Guide §E; Rewarding Talent; Springmeyer; Cooley GO | verified |
 | [Priced-round composer](#priced-round-composer) | The round end-to-end: term sheet → wires/issuance → post-close | Close a priced equity round · Convert fundraising instruments at the priced round | YC Appendix II Ex. 1, replayed end-to-end | verified by composition-equality |
+| [Secondary transfers and tender offers](#secondary-transfers-and-tender-offers) | ROFR and co-sale legs of a secondary; tender eligibility, proration, buyer allocation, seller proceeds, ledger events | Update cap table | Cooley GO co-sale example; NVCA ROFR and Co-Sale Agreement; Rule 13e-4(f)(3) | verified + property-tested |
 | [Anti-dilution](#anti-dilution) | NVCA weighted-average / full-ratchet conversion-price adjustments | Close a priced equity round · Take a down round or recap | NVCA model COD; Springmeyer worked example | verified + property-tested |
 | [Liquidity-event waterfall](#liquidity-event-waterfall) | Per-holder and per-class proceeds at an exit value, breakpoints, exit-value sweeps | Raise pre-seed funding · Close a priced equity round | YC User Guide Appendix II Ex. 1 Q3/Q4; Equidam; Hustle Fund; CPA Journal (Sept 2020) | verified + property-tested |
 
@@ -612,6 +613,76 @@ stage reports `needsReview`.
 Example 1 (https://www.ycombinator.com/documents) · NVCA model Certificate of
 Incorporation via the anti-dilution module (https://nvca.org/model-legal-documents/) ·
 Cooley GO definitions via the round and waterfall modules (https://www.cooleygo.com/).
+
+### Secondary transfers and tender offers
+
+**Serves:** [Update cap table](https://ultrametric.ai/processes/update-cap-table) (n2 `modelSecondaryLiquidity`)
+
+`lib/openstartup/secondaryLiquidity.ts` models a holder's sale of shares to a buyer and a
+company-led tender offer, in the decimal-string contract of `capTableDecimal.ts`. Shares
+are integer strings and cash is exact to 18 decimal places. `modelSecondaryLiquidity`
+takes `mode: "secondary_transfer"` or `mode: "tender_offer"` and calls
+`modelSecondaryTransfer` or `modelTenderOffer`.
+
+| Function | Inputs | Returns |
+| --- | --- | --- |
+| `modelSecondaryTransfer` | seller, buyer, class, shares, price, the seller's holding; ROFR decisions, Secondary Refusal and co-sale elections, each with its document reference; bylaw reference and consents; optional FMV, surplus and class rows | the legs (company ROFR, investor ROFR, undersubscription, co-sale, seller sale), restriction checks, premium notes, proposed `repurchase` and `transfer` events, holding changes and a class pro forma |
+| `modelTenderOffer` | price, `maxShares` and/or `maxAmount`, eligible classes and holders, per-holder cap, buyers (company or third party) with caps, buyer allocation, holder positions and tenders; optional FMV, surplus, reporting status and offer dates | capacity, proration factor, per-seller report (tendered, eligible, accepted, returned, gross, exercise cost, net), buyer shares and cash, Rule 13e-4, Rule 14e-1 and § 160 checks, tax notes, proposed `exercise`, `repurchase` and `transfer` events, pro forma outstanding and fully diluted |
+
+The secondary transfer follows the NVCA Right of First Refusal and Co-Sale Agreement in
+order. The company buys all, some or none of the offered shares (§ 2.1(b)). Each Investor
+may buy up to floor(remaining × its Capital Stock ÷ all Investors' Capital Stock)
+(§ 2.1(c)), and Investors who took their full portion split any shares left over pro rata
+to those purchases (§ 2.1(d)). The bracketed forfeiture in § 2.1(e) is an input. Co-sale
+participants then include floor(shares left for the buyer × their Capital Stock ÷ (all
+participants' Capital Stock + the seller's Transfer Stock)), and the seller's shares fall
+by the same amount (§ 2.2(b)). Restriction checks read the stated references: a missing
+bylaw reference, ROFR decision or vesting figure returns `needs_review`; an unvested sale or
+an outstanding consent returns `blocked`.
+
+In the tender offer, stock is eligible to its vested amount and options to their vested,
+in-the-money amount. Options tender through a cashless exercise, so the exercise cost is
+deducted from proceeds and an `exercise` event precedes the sale. Each holder's request is
+capped at its eligible shares and the per-holder cap. When requests exceed capacity, each
+holder takes floor(capacity × its request ÷ all requests), the Rule 13e-4(f)(3) method,
+and the shares lost to rounding are reported as `unallocatedShares`. Buyers fill in listed
+order (`priority`) or by capacity with largest remainders (`pro_rata`). Company purchases
+become `repurchase` events and are tested against a stated surplus under 8 Del. C. § 160;
+third-party purchases become `transfer` events.
+
+Tax notes flag the premium over a supplied FMV for each service-provider seller, separately
+for company and third-party purchases, and the NSO spread or ISO disqualifying disposition
+on options exercised into the tender. The offer-period check counts business days with and
+without the commencement date; supplied federal holidays are excluded, and without them the
+check returns `needs_review`.
+
+**Worked example.** The Cooley GO co-sale example, pinned in
+`lib/openstartup/__tests__/secondaryLiquidity.test.ts`. Two founders hold 40% each and an
+investor 20%; one founder finds a buyer for 10,000 shares. With everyone party to the
+co-sale right, the other founder sells 10,000 × 40 ÷ (40 + 20 + 40) = 4,000, the investor
+2,000 and the selling founder 4,000. With the right in favor of the investor only, the
+investor sells floor(10,000 × 20 ÷ 60) = 3,333 and the founder 6,667. The tender tests use
+a fictional offer: requests of 85,000 shares after a 50% per-holder cap against 68,000 of
+capacity prorate at 0.8.
+
+**Honesty boundaries.** The bylaws, the ROFR and co-sale agreement, the offer documents and
+the stock plan control; the module reads their terms from inputs and does not read the
+documents. Whether a purchase program is a tender offer, whether a premium is compensation,
+and the company's surplus are legal and accounting determinations. Odd-lot priority,
+conditional tenders and repurchased options returning to the pool are not modeled. Every
+result carries `needsReview`, and the ledger events are proposals for review.
+
+**Sources.** NVCA Model Right of First Refusal and Co-Sale Agreement, April 2026
+(https://nvca.org/wp-content/uploads/2026/04/NVCA-Model-ROFRA.docx) · Cooley GO, Founder
+Basics: Founder's Stock, Vesting and Founder Departures
+(https://www.cooleygo.com/founder-basics-founders-stock/) · 17 CFR § 240.13e-4, § 240.14e-1
+and § 240.14d-1(g)(3) (https://www.law.cornell.edu/cfr/text/17/240.13e-4) · 8 Del. C. §§ 154
+and 160 (https://delcode.delaware.gov/title8/c001/sc05/index.html) · 26 U.S.C. § 61(a)(1)
+(https://www.law.cornell.edu/uscode/text/26/61) · The Tax Adviser, "Premium or paycheck?
+Tax treatment of secondary sales above FMV", October 31, 2025
+(https://www.thetaxadviser.com/issues/2025/oct/premium-or-paycheck-tax-treatment-of-secondary-sales-above-fmv/).
+Rule cards: `us-fed.tender-offer-minimum-period`, `us-fed.issuer-tender-offer-proration`,
+`us-de.stock-repurchase-capital-impairment`.
 
 ### 409A grant sanity
 
