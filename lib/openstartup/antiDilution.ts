@@ -41,8 +41,8 @@
 //   verified 2026-10-01: pay-to-play requires existing preferred holders to buy their pro
 //   rata of a later round; a non-participating holder's preferred converts to common (the
 //   "strongman" form, losing preference AND anti-dilution) or to a stripped "shadow"
-//   series of preferred. Explained here as a flag — the conversion consequence is
-//   contract text, never computed as a payout.
+//   series of preferred. payToPlayConsequence explains the consequence; applyPayToPlay
+//   computes the NVCA §5A conversion and its effect on preferences.
 //
 // Rounding conventions (explicit): adjusted conversion prices are rounded to
 // PRICE_DECIMALS = 4 (the capTable convention; it reproduces the Springmeyer figures
@@ -52,10 +52,26 @@
 // Charters often carry prices to more decimals; the plan/charter text controls —
 // needsReview on every adjustment.
 //
-// Scope: price-based adjustments only. Carve-outs ("Exempt Issuances": pool grants,
-// conversions, etc. — NVCA model COD) are the charter's list and must be applied by the
-// caller BEFORE calling this module; pay-to-play is explained, not computed. Educational
-// model, not legal advice.
+// - NVCA Model Amended and Restated Certificate of Incorporation, the document itself
+//   (downloaded 2026-12-02 from https://nvca.org/recommends/certificate-of-incorporation/;
+//   the model-legal-documents index page is bot-walled to scripted fetches, the .docx link
+//   is reachable). Section numbers below are its Article Fourth, Part B numbering:
+//   §4.1.1 conversion ratio (Original Issue Price ÷ Conversion Price, per series);
+//   §4.4.1(d) "Additional Shares of Common Stock" and its "Exempted Securities" list;
+//   §4.4.2 the requisite-holder waiver ("No Adjustment of Preferred Stock Conversion
+//   Price"); §4.4.3 deemed issuance on issuing Options and Convertible Securities;
+//   §4.4.4 the adjustment formula, "calculated to the nearest [one-hundredth of a cent]",
+//   which is this module's 4-decimal price convention, and the full-ratchet alternative
+//   with its [$.001] deemed consideration for an issue without consideration; §4.4.5
+//   determination of consideration; §4.4.6 multiple closing dates; §4.5 stock splits and
+//   combinations; §4.6 common stock dividends; §5A special mandatory conversion
+//   (pay-to-play), with its "Pro Rata Amount", "Offered Securities", "Applicable Portion"
+//   and affiliate-aggregation definitions.
+//
+// Scope: price-based conversion-price adjustments (§4.4), the carve-outs and waiver around
+// them, split and stock-dividend adjustments (§4.5, §4.6), and the §5A pay-to-play
+// conversion. Educational model, not legal advice: the charter's own bracketed choices
+// control, so every result carries needsReview.
 // ---------------------------------------------------------------------------
 
 import { z } from 'zod'
@@ -340,6 +356,826 @@ export function payToPlayConsequence(participated: boolean, mechanism: PayToPlay
       'Holloway Guide to Raising Venture Capital, "Pay-to-Play Provisions" (holloway.com)',
     ],
   }
+}
+
+// ---------------------------------------------------------------------------
+// Exempted Securities, waivers and multi-issuance adjustments (NVCA COI §4.4)
+// ---------------------------------------------------------------------------
+
+/**
+ * What an issuance is, in the terms of the NVCA model charter's "Exempted Securities" list
+ * (Article Fourth, Part B §4.4.1(d), clauses (i)–(ix), in the model's order). 'financing'
+ * (a sale of stock for money, the ordinary dilutive case) and 'other' sit outside the list:
+ * every share of either is an Additional Share of Common Stock.
+ */
+export const ISSUANCE_CATEGORIES = [
+  /** (i) Common, Options or Convertible Securities issued as a dividend or distribution on a series of Preferred. */
+  'preferred-dividend',
+  /** (ii) issued by reason of a dividend, stock split, split-up or other distribution on Common covered by §4.5–§4.8. */
+  'common-split-or-dividend',
+  /** (iii) [bracketed] to banks, equipment lessors, other financial institutions or real property lessors in a debt financing or lease. */
+  'debt-or-lease-financing',
+  /** (iv) Common or Options to employees, directors, consultants or advisors under a plan, agreement or arrangement. */
+  'service-provider-plan',
+  /** (v) actually issued on exercise of Options or conversion of Convertible Securities, per their terms. */
+  'option-exercise-or-conversion',
+  /** (vi) [bracketed] to suppliers or third-party service providers for goods or services. */
+  'supplier-or-service-provider',
+  /** (vii) [bracketed] as acquisition consideration (merger, asset purchase, reorganization) or to a joint venture. */
+  'acquisition-or-joint-venture',
+  /** (viii) [bracketed] Common issued in connection with a Qualified IPO. */
+  'qualified-ipo',
+  /** (ix) [bracketed] sponsored research, collaboration, technology license, development, OEM, marketing or strategic partnership. */
+  'strategic-partnership',
+  'financing',
+  'other',
+] as const
+export type IssuanceCategory = (typeof ISSUANCE_CATEGORIES)[number]
+
+/** The model charter's unbracketed Exempted Securities (§4.4.1(d)(i), (ii), (iv), (v)): the
+ * default when a caller does not supply the charter's own list. */
+export const NVCA_CORE_EXEMPTIONS: readonly IssuanceCategory[] = [
+  'preferred-dividend',
+  'common-split-or-dividend',
+  'service-provider-plan',
+  'option-exercise-or-conversion',
+]
+
+/** Every Exempted Securities clause of the model, the bracketed options included. */
+export const NVCA_ALL_EXEMPTIONS: readonly IssuanceCategory[] = ISSUANCE_CATEGORIES.filter(
+  (c) => c !== 'financing' && c !== 'other',
+)
+
+/** Clauses whose model text carries an approval condition: "[approved by the Requisite
+ * Directors]" in (iii), (vi), (vii) and (ix); "[approved (i) prior to the Original Issue Date
+ * or (ii) by the Requisite Directors]" in (iv). */
+const APPROVAL_CONDITIONED: ReadonlySet<IssuanceCategory> = new Set<IssuanceCategory>([
+  'debt-or-lease-financing',
+  'service-provider-plan',
+  'supplier-or-service-provider',
+  'acquisition-or-joint-venture',
+  'strategic-partnership',
+])
+
+/** Clauses whose model text offers an aggregate cap: "[that do not exceed an aggregate of
+ * [______] shares of Common Stock (including shares underlying ... any such Options or
+ * Convertible Securities)]" in (iii), (vi), (vii) and (ix). */
+const CAPPABLE: ReadonlySet<IssuanceCategory> = new Set<IssuanceCategory>([
+  'debt-or-lease-financing',
+  'supplier-or-service-provider',
+  'acquisition-or-joint-venture',
+  'strategic-partnership',
+])
+
+/** The charter's Exempted Securities definition, as data. */
+export interface CharterExemptions {
+  /** The clauses the charter keeps (default NVCA_CORE_EXEMPTIONS). */
+  categories: readonly IssuanceCategory[]
+  /** Share headroom still available under a clause's bracketed aggregate cap (the charter's cap
+   * less shares already issued under it). Shares beyond the headroom are Additional Shares of
+   * Common Stock. Only clauses (iii), (vi), (vii) and (ix) carry a cap in the model. */
+  capsRemaining?: Partial<Record<IssuanceCategory, number>>
+}
+
+/** One issuance (or deemed issuance) of common-equivalent shares. */
+export interface Issuance {
+  label: string
+  category: IssuanceCategory
+  /** Common shares issued, or deemed issued under §4.4.3 (the maximum common issuable on
+   * exercise or conversion; deemedIssuance computes it for Options and Convertibles). */
+  commonShares: number
+  /** Consideration per §4.4.5: cash received (excluding accrued interest) plus the board's
+   * good-faith fair market value of property. Zero means issued without consideration. */
+  considerationDollars: number
+  /** Whether the clause's approval condition is met (Requisite Directors, or a plan approved
+   * before the Original Issue Date). false makes an approval-conditioned clause non-exempt;
+   * omitted is read as met and flagged for review. */
+  approvalConditionMet?: boolean
+  /** §4.4.6: issuances sharing a group are "part of one transaction or a series of related
+   * transactions" closing within the charter's window, adjusted once as if all occurred on
+   * the date of the first. Omitted means the issuance stands alone. */
+  closingGroup?: string
+}
+
+export interface IssuanceClassification {
+  label: string
+  category: IssuanceCategory
+  /** Shares that are Exempted Securities (no adjustment). */
+  exemptShares: number
+  /** Shares that are Additional Shares of Common Stock (§4.4.1(d)). */
+  additionalShares: number
+  /** Consideration attributed to the Additional Shares. */
+  additionalConsideration: number
+  reason: string
+}
+
+export const IssuanceCategorySchema = z.enum(ISSUANCE_CATEGORIES)
+
+/** Structural schema of Issuance (value rules stay in the functions). */
+export const IssuanceSchema = z.object({
+  label: z.string(),
+  category: IssuanceCategorySchema,
+  commonShares: z.number(),
+  considerationDollars: z.number(),
+  approvalConditionMet: z.boolean().optional(),
+  closingGroup: z.string().optional(),
+})
+
+/** Structural schema of CharterExemptions. */
+export const CharterExemptionsSchema = z.object({
+  categories: z.array(IssuanceCategorySchema),
+  capsRemaining: z.partialRecord(IssuanceCategorySchema, z.number()).optional(),
+})
+
+function validateIssuanceValues(i: Issuance): void {
+  if (!(i.commonShares > 0)) throw new RangeError(`${i.label}: commonShares must be > 0`)
+  if (!(i.considerationDollars >= 0)) throw new RangeError(`${i.label}: considerationDollars must be >= 0`)
+}
+
+function validateExemptions(e: CharterExemptions): void {
+  for (const c of e.categories) {
+    if (c === 'financing' || c === 'other') throw new RangeError(`'${c}' is not an Exempted Securities clause`)
+  }
+  for (const [c, cap] of Object.entries(e.capsRemaining ?? {})) {
+    if (!CAPPABLE.has(c as IssuanceCategory)) throw new RangeError(`the model charter offers no aggregate cap for '${c}'`)
+    if (!(cap !== undefined && cap >= 0)) throw new RangeError(`capsRemaining.${c} must be >= 0`)
+  }
+}
+
+/** Registered-style argument spec for classifyIssuances. */
+export const classifyIssuancesEntry = entrySpec('classifyIssuances', [
+  { name: 'issuances', schema: z.array(IssuanceSchema) },
+  { name: 'exemptions', schema: CharterExemptionsSchema, optional: true },
+])
+
+/**
+ * Split each issuance into Exempted Securities and Additional Shares of Common Stock per the
+ * charter's §4.4.1(d) list. An issuance is exempt when its category is on the charter's list
+ * and, for an approval-conditioned clause, approvalConditionMet is not false. Under a capped
+ * clause the cap's remaining headroom is consumed in input order; the excess is Additional
+ * Shares and takes a pro-rata share of the issuance's consideration (an assumption: §4.4.5(a)(iii)
+ * leaves a mixed issuance's allocation to the board's good-faith determination).
+ */
+export function classifyIssuances(
+  issuances: readonly Issuance[],
+  exemptions: CharterExemptions = { categories: NVCA_CORE_EXEMPTIONS },
+): IssuanceClassification[] {
+  classifyIssuancesEntry.validate(issuances, exemptions)
+  validateExemptions(exemptions)
+  const listed = new Set(exemptions.categories)
+  const headroom = new Map<IssuanceCategory, number>(
+    Object.entries(exemptions.capsRemaining ?? {}) as [IssuanceCategory, number][],
+  )
+  return issuances.map((i) => {
+    validateIssuanceValues(i)
+    const base = { label: i.label, category: i.category }
+    const dilutive = (reason: string): IssuanceClassification => ({
+      ...base,
+      exemptShares: 0,
+      additionalShares: i.commonShares,
+      additionalConsideration: i.considerationDollars,
+      reason,
+    })
+    if (!listed.has(i.category)) {
+      return dilutive(
+        i.category === 'financing' || i.category === 'other'
+          ? `not an Exempted Securities clause (§4.4.1(d)): Additional Shares of Common Stock`
+          : `the charter's Exempted Securities list omits '${i.category}': Additional Shares of Common Stock`,
+      )
+    }
+    if (APPROVAL_CONDITIONED.has(i.category) && i.approvalConditionMet === false) {
+      return dilutive(`'${i.category}' is exempt only when its approval condition is met (§4.4.1(d)); it was not`)
+    }
+    const cap = headroom.get(i.category)
+    if (cap !== undefined && i.commonShares > cap) {
+      const excess = i.commonShares - cap
+      headroom.set(i.category, 0)
+      return {
+        ...base,
+        exemptShares: cap,
+        additionalShares: excess,
+        additionalConsideration: (i.considerationDollars * excess) / i.commonShares,
+        reason:
+          `'${i.category}' cap headroom ${cap.toLocaleString('en-US')} shares: the excess ${excess.toLocaleString('en-US')} ` +
+          `are Additional Shares of Common Stock, with a pro-rata share of the consideration`,
+      }
+    }
+    if (cap !== undefined) headroom.set(i.category, cap - i.commonShares)
+    return {
+      ...base,
+      exemptShares: i.commonShares,
+      additionalShares: 0,
+      additionalConsideration: 0,
+      reason:
+        `Exempted Securities under '${i.category}' (§4.4.1(d))` +
+        (APPROVAL_CONDITIONED.has(i.category) && i.approvalConditionMet === undefined
+          ? '; the clause\'s approval condition is assumed met'
+          : ''),
+    }
+  })
+}
+
+/**
+ * Deemed issuance on issuing Options or Convertible Securities (§4.4.3(a), consideration per
+ * §4.4.5(b)): the maximum common issuable on exercise or conversion (without regard to later
+ * adjustment provisions) is deemed issued, for consideration equal to the amount received for
+ * the instrument plus the minimum additional amount payable on exercise or conversion. Where
+ * that number cannot be calculated at issuance, including an instrument with "alternative
+ * conversion terms, such as a cap on the valuation of the Corporation" (a capped SAFE or note),
+ * §4.4.3(e) defers the adjustment until the number is first calculable: the result is
+ * { issuance: null, deferred: true }.
+ */
+export function deemedIssuance(terms: {
+  label: string
+  category: IssuanceCategory
+  /** Total received for issuing the Options or Convertible Securities. */
+  considerationReceived: number
+  /** Minimum aggregate additional consideration payable on exercise or conversion. */
+  minimumAdditionalConsideration: number
+  /** Maximum common issuable; null when not calculable at issuance (§4.4.3(e)). */
+  maximumCommonIssuable: number | null
+  approvalConditionMet?: boolean
+  closingGroup?: string
+}): { issuance: Issuance | null; deferred: boolean; note: string } {
+  if (!(terms.considerationReceived >= 0) || !(terms.minimumAdditionalConsideration >= 0))
+    throw new RangeError(`${terms.label}: consideration must be >= 0`)
+  if (terms.maximumCommonIssuable === null) {
+    return {
+      issuance: null,
+      deferred: true,
+      note:
+        `${terms.label}: the common issuable is not calculable at issuance, so any adjustment waits until it first is ` +
+        `(§4.4.3(e)); model the conversion when its terms are fixed.`,
+    }
+  }
+  if (!(terms.maximumCommonIssuable > 0)) throw new RangeError(`${terms.label}: maximumCommonIssuable must be > 0`)
+  const issuance: Issuance = {
+    label: terms.label,
+    category: terms.category,
+    commonShares: terms.maximumCommonIssuable,
+    considerationDollars: terms.considerationReceived + terms.minimumAdditionalConsideration,
+    ...(terms.approvalConditionMet === undefined ? {} : { approvalConditionMet: terms.approvalConditionMet }),
+    ...(terms.closingGroup === undefined ? {} : { closingGroup: terms.closingGroup }),
+  }
+  return {
+    issuance,
+    deferred: false,
+    note:
+      `${terms.label}: ${terms.maximumCommonIssuable.toLocaleString('en-US')} common deemed issued for ` +
+      `$${issuance.considerationDollars.toLocaleString('en-US')} (§4.4.3(a), §4.4.5(b)).`,
+  }
+}
+
+export interface IssuanceAdjustmentOptions {
+  /** A, the broad base immediately before the first issuance (required for 'broad-based';
+   * see broadBase()). Later closing groups add each prior issuance's shares and this series'
+   * own as-converted increase to it. */
+  broadBaseShares?: number
+  /** The charter's Exempted Securities definition (default NVCA_CORE_EXEMPTIONS). */
+  exemptions?: CharterExemptions
+  /** §4.4.2 waiver: written notice from the requisite holders that no adjustment be made.
+   * true waives every issuance; a list waives the named issuance labels or closing groups. */
+  waived?: boolean | readonly string[]
+  /** Full ratchet only: the aggregate consideration deemed received for an issue without
+   * consideration (§4.4.4 full-ratchet alternative, "[$.001]" in the model). Default 0.001. */
+  ratchetDeemedConsideration?: number
+}
+
+export const IssuanceAdjustmentOptionsSchema = z.object({
+  broadBaseShares: z.number().optional(),
+  exemptions: CharterExemptionsSchema.optional(),
+  waived: z.union([z.boolean(), z.array(z.string())]).optional(),
+  ratchetDeemedConsideration: z.number().optional(),
+})
+
+export const adjustForIssuancesEntry = entrySpec('adjustForIssuances', [
+  { name: 'series', schema: AdjustableSeriesSchema },
+  { name: 'issuances', schema: z.array(IssuanceSchema) },
+  { name: 'basis', schema: AdjustmentBasisSchema },
+  { name: 'options', schema: IssuanceAdjustmentOptionsSchema, optional: true },
+])
+
+export interface AdjustmentStep {
+  /** The closing group (or the lone issuance's label). */
+  group: string
+  issuanceLabels: string[]
+  /** A for this step (null for full ratchet). */
+  baseShares: number | null
+  /** C: Additional Shares in this step that are priced below the conversion price. */
+  additionalShares: number
+  /** The consideration for those shares. */
+  considerationDollars: number
+  conversionPriceBefore: number
+  conversionPriceAfter: number
+  status: 'adjusted' | 'not-dilutive' | 'waived' | 'exempt'
+}
+
+export interface IssuancesAdjustmentResult {
+  seriesName: string
+  basis: AdjustmentBasis
+  conversionPriceBefore: number
+  conversionPriceAfter: number
+  conversionRatioAfter: number
+  asConvertedBefore: number
+  asConvertedAfter: number
+  additionalCommonShares: number
+  adjusted: boolean
+  classifications: IssuanceClassification[]
+  steps: AdjustmentStep[]
+  needsReview: true
+  notes: string[]
+}
+
+/**
+ * One series through any number of issuances, with the charter's carve-outs and waiver:
+ *
+ * 1. classifyIssuances splits each issuance into Exempted Securities and Additional Shares of
+ *    Common Stock (§4.4.1(d)). Exempted Securities never adjust the conversion price.
+ * 2. Issuances sharing a closingGroup are one adjustment (§4.4.6 "Multiple Closing Dates":
+ *    readjusted "to give effect to all such issuances as if they occurred on the date of the
+ *    first such issuance ... without giving effect to any additional adjustments"). The
+ *    weighted average takes C and B over the group's dilutive tranches together; the full
+ *    ratchet drops to the lowest tranche price. Groups adjust in order of first appearance.
+ * 3. Only Additional Shares issued "without consideration or for a consideration per share
+ *    less than the Conversion Price ... in effect immediately prior" adjust (§4.4.4); tranches
+ *    at or above it pass through. An issue without consideration has B = 0 under the weighted
+ *    average and, under the full ratchet, the deemed $0.001 aggregate.
+ * 4. §4.4.2: a waived issuance or group makes no adjustment.
+ * 5. Between groups, A grows by every share issued in the earlier group (exempt or not: A is
+ *    the common "outstanding immediately prior", options and convertibles included) and by
+ *    this series' own as-converted increase. Other series' increases are the caller's to add
+ *    (a single-series call cannot see them); a single-group call is unaffected.
+ *
+ * Prices round to 4 decimals ("the nearest [one-hundredth of a cent]", §4.4.4).
+ */
+export function adjustForIssuances(
+  series: AdjustableSeries,
+  issuances: readonly Issuance[],
+  basis: AdjustmentBasis,
+  options: IssuanceAdjustmentOptions = {},
+): IssuancesAdjustmentResult {
+  adjustForIssuancesEntry.validate(series, issuances, basis, options)
+  if (!(series.preferredShares > 0)) throw new RangeError(`${series.name}: preferredShares must be > 0`)
+  if (!(series.originalIssuePrice > 0) || !(series.conversionPriceBefore > 0))
+    throw new RangeError(`${series.name}: prices must be > 0`)
+  if (issuances.length === 0) throw new RangeError('at least one issuance required')
+  if (basis === 'broad-based' && !(options.broadBaseShares !== undefined && options.broadBaseShares > 0))
+    throw new RangeError('broad-based adjustment requires broadBaseShares > 0 (see broadBase())')
+  const ratchetZero = options.ratchetDeemedConsideration ?? 0.001
+  if (!(ratchetZero > 0)) throw new RangeError('ratchetDeemedConsideration must be > 0')
+  const classifications = classifyIssuances(issuances, options.exemptions)
+
+  type Tranche = { label: string; shares: number; consideration: number }
+  const groups = new Map<string, { labels: string[]; allShares: number; tranches: Tranche[] }>()
+  const labels = new Set(issuances.map((i) => i.label))
+  if (labels.size !== issuances.length) throw new RangeError('issuance labels must be unique')
+  for (const i of issuances) {
+    if (i.closingGroup !== undefined && labels.has(i.closingGroup) && issuances.some((j) => j.label === i.closingGroup && j.closingGroup === undefined))
+      throw new RangeError(`closing group '${i.closingGroup}' collides with a standalone issuance label`)
+  }
+  issuances.forEach((i, idx) => {
+    const key = i.closingGroup ?? i.label
+    const g = groups.get(key) ?? { labels: [], allShares: 0, tranches: [] }
+    g.labels.push(i.label)
+    g.allShares += i.commonShares
+    const c = classifications[idx]
+    if (c.additionalShares > 0)
+      g.tranches.push({ label: i.label, shares: c.additionalShares, consideration: c.additionalConsideration })
+    groups.set(key, g)
+  })
+  const waived = options.waived
+  const isWaived = (key: string, labels: readonly string[]): boolean =>
+    waived === true || (Array.isArray(waived) && (waived.includes(key) || labels.some((l) => waived.includes(l))))
+
+  const cpStart = series.conversionPriceBefore
+  const asConvertedStart = asConvertedShares(series.preferredShares, series.originalIssuePrice, cpStart)
+  let cp = cpStart
+  let a = options.broadBaseShares ?? 0
+  const steps: AdjustmentStep[] = []
+  for (const [key, g] of groups) {
+    const ownBefore = asConvertedShares(series.preferredShares, series.originalIssuePrice, cp)
+    const base = basis === 'broad-based' ? a : basis === 'narrow-based' ? ownBefore : null
+    const dilutive = g.tranches.filter((t) => t.consideration / t.shares < cp)
+    const shares = dilutive.reduce((s, t) => s + t.shares, 0)
+    const consideration = dilutive.reduce((s, t) => s + t.consideration, 0)
+    let cp2 = cp
+    let status: AdjustmentStep['status']
+    if (g.tranches.length === 0) status = 'exempt'
+    else if (dilutive.length === 0) status = 'not-dilutive'
+    else if (isWaived(key, g.labels)) status = 'waived'
+    else {
+      if (basis === 'full-ratchet') {
+        const lowest = Math.min(...dilutive.map((t) => (t.consideration > 0 ? t.consideration : ratchetZero) / t.shares))
+        cp2 = Math.min(cp, roundPricePositive(lowest))
+      } else {
+        cp2 = Math.min(cp, roundPricePositive((cp * ((base as number) + consideration / cp)) / ((base as number) + shares)))
+      }
+      status = cp2 < cp ? 'adjusted' : 'not-dilutive'
+    }
+    steps.push({
+      group: key,
+      issuanceLabels: g.labels,
+      baseShares: base,
+      additionalShares: shares,
+      considerationDollars: consideration,
+      conversionPriceBefore: cp,
+      conversionPriceAfter: cp2,
+      status,
+    })
+    const ownAfter = asConvertedShares(series.preferredShares, series.originalIssuePrice, cp2)
+    a += g.allShares + (ownAfter - ownBefore)
+    cp = cp2
+  }
+
+  const asConvertedAfter = asConvertedShares(series.preferredShares, series.originalIssuePrice, cp)
+  const notes = [
+    ...classifications.map((c) => `${c.label}: ${c.reason}.`),
+    ...steps.map((s) =>
+      s.status === 'adjusted'
+        ? `${s.group}: ${basis} adjustment $${s.conversionPriceBefore} → $${s.conversionPriceAfter} on ` +
+          `${s.additionalShares.toLocaleString('en-US')} Additional Shares for $${s.considerationDollars.toLocaleString('en-US')}.`
+        : s.status === 'waived'
+          ? `${s.group}: adjustment waived by the requisite holders (§4.4.2).`
+          : s.status === 'exempt'
+            ? `${s.group}: Exempted Securities only, no adjustment.`
+            : `${s.group}: no adjustment, priced at or above the $${s.conversionPriceBefore} conversion price or rounding away at 4 decimals.`,
+    ),
+    'The charter text controls: its Exempted Securities list, approval conditions, caps, the multiple-closing window, and price precision. Needs review.',
+  ]
+  return {
+    seriesName: series.name,
+    basis,
+    conversionPriceBefore: cpStart,
+    conversionPriceAfter: cp,
+    conversionRatioAfter: conversionRatio(series.originalIssuePrice, cp),
+    asConvertedBefore: asConvertedStart,
+    asConvertedAfter,
+    additionalCommonShares: asConvertedAfter - asConvertedStart,
+    adjusted: cp < cpStart,
+    classifications,
+    steps,
+    needsReview: true,
+    notes,
+  }
+}
+
+// ---------------------------------------------------------------------------
+// A down round into an existing protected series
+// ---------------------------------------------------------------------------
+
+export interface ExistingSeriesDownRoundResult {
+  /** The adjustment as it applies to the series' outstanding shares. */
+  adjustment: IssuancesAdjustmentResult
+  /** §4.4.3: the common deemed issued for the new preferred, at the conversion price in effect
+   * immediately before the issue. */
+  deemedCommonShares: number
+  /** The whole series after the round: old plus new preferred, one conversion price. */
+  seriesAfter: AdjustableSeries
+  newPreferredShares: number
+  newSharesAsConverted: number
+  totalAsConvertedAfter: number
+  /** New preferred × Original Issue Price: the 1x preference the new shares carry. */
+  preferenceOnNewShares: number
+  considerationDollars: number
+  /** How far the new shares' preference exceeds what was paid for them. */
+  preferenceInExcessOfConsideration: number
+  needsReview: true
+  notes: string[]
+}
+
+/**
+ * New shares of an outstanding protected series sold below its Original Issue Price, read the
+ * way the NVCA model charter's text runs:
+ *
+ * - Preferred is a Convertible Security (§4.4.1(b)), so issuing it is a deemed issue of the
+ *   maximum common issuable on its conversion "without regard to any provision ... for a
+ *   subsequent adjustment of such number" (§4.4.3(a)): new preferred × OIP ÷ the conversion
+ *   price in effect immediately before. Its consideration per share is the price paid ÷ that
+ *   number (§4.4.5(b)), which is below the conversion price exactly when the new preferred is
+ *   priced below OIP.
+ * - The series' conversion price then adjusts under §4.4.4 on the outstanding shares (A, or
+ *   the narrow base, counts only what was outstanding immediately prior).
+ * - The Original Issue Price and the Conversion Price are defined per series (§1, §4.1.1), so
+ *   the new shares carry the series' OIP as their preference basis and convert at the adjusted
+ *   price like every other share of the series. The preference on the new shares therefore
+ *   exceeds what was paid for them; the result reports that excess.
+ *
+ * A charter or financing that prices the new money as a separate series (the usual practice)
+ * is modelled with adjustForIssuances instead: that new series has its own OIP and conversion
+ * price.
+ */
+export function downRoundIntoExistingSeries(
+  series: AdjustableSeries,
+  newPreferredShares: number,
+  considerationDollars: number,
+  basis: AdjustmentBasis,
+  options: IssuanceAdjustmentOptions & { otherIssuances?: readonly Issuance[]; label?: string } = {},
+): ExistingSeriesDownRoundResult {
+  if (!(newPreferredShares > 0)) throw new RangeError('newPreferredShares must be > 0')
+  if (!(considerationDollars >= 0)) throw new RangeError('considerationDollars must be >= 0')
+  if (!(series.originalIssuePrice > 0) || !(series.conversionPriceBefore > 0))
+    throw new RangeError(`${series.name}: prices must be > 0`)
+  const deemedCommonShares = asConvertedShares(newPreferredShares, series.originalIssuePrice, series.conversionPriceBefore)
+  if (!(deemedCommonShares > 0)) throw new RangeError('the new preferred converts into no whole common share')
+  const label = options.label ?? `${series.name} additional shares`
+  const deemed: Issuance = { label, category: 'financing', commonShares: deemedCommonShares, considerationDollars }
+  const { otherIssuances, label: _label, ...adjustmentOptions } = options
+  void _label
+  const adjustment = adjustForIssuances(series, [deemed, ...(otherIssuances ?? [])], basis, adjustmentOptions)
+  const cp2 = adjustment.conversionPriceAfter
+  const seriesAfter: AdjustableSeries = {
+    name: series.name,
+    preferredShares: series.preferredShares + newPreferredShares,
+    originalIssuePrice: series.originalIssuePrice,
+    conversionPriceBefore: cp2,
+  }
+  const preferenceOnNewShares = newPreferredShares * series.originalIssuePrice
+  const excess = Math.max(0, preferenceOnNewShares - considerationDollars)
+  return {
+    adjustment,
+    deemedCommonShares,
+    seriesAfter,
+    newPreferredShares,
+    newSharesAsConverted: asConvertedShares(newPreferredShares, series.originalIssuePrice, cp2),
+    totalAsConvertedAfter: asConvertedShares(seriesAfter.preferredShares, series.originalIssuePrice, cp2),
+    preferenceOnNewShares,
+    considerationDollars,
+    preferenceInExcessOfConsideration: excess,
+    needsReview: true,
+    notes: [
+      `${label}: ${newPreferredShares.toLocaleString('en-US')} new ${series.name} preferred deemed to issue ` +
+        `${deemedCommonShares.toLocaleString('en-US')} common at the $${series.conversionPriceBefore} conversion price (§4.4.3(a), §4.4.5(b)).`,
+      `Every ${series.name} share, old and new, converts at $${cp2} and carries the $${series.originalIssuePrice} Original Issue Price.`,
+      excess > 0
+        ? `The new shares carry $${preferenceOnNewShares.toLocaleString('en-US')} of 1x preference for $${considerationDollars.toLocaleString('en-US')} paid. ` +
+          'Down rounds are usually priced as a new series to avoid this; check the financing documents.'
+        : 'The new shares are priced at or above the Original Issue Price.',
+      ...adjustment.notes,
+    ],
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Stock splits and common stock dividends (NVCA COI §4.5, §4.6)
+// ---------------------------------------------------------------------------
+
+/**
+ * §4.5: a subdivision of the outstanding Common proportionately decreases each series'
+ * conversion price, and a combination proportionately increases it, "so that the number of
+ * shares of Common Stock issuable on conversion ... shall be increased [decreased] in proportion"
+ * to the change in Common outstanding: CP × before ÷ after (a 2-for-1 split halves it). The
+ * charter prescribes no rounding for a proportionate adjustment, so the price is unrounded.
+ */
+export function splitAdjustedConversionPrice(
+  conversionPrice: number,
+  commonOutstandingBefore: number,
+  commonOutstandingAfter: number,
+): number {
+  if (!(conversionPrice > 0)) throw new RangeError('conversionPrice must be > 0')
+  if (!(commonOutstandingBefore > 0) || !(commonOutstandingAfter > 0))
+    throw new RangeError('common outstanding before and after must be > 0')
+  return (conversionPrice * commonOutstandingBefore) / commonOutstandingAfter
+}
+
+/**
+ * §4.6: a dividend on the Common payable in additional Common multiplies each series'
+ * conversion price by (Common issued and outstanding immediately prior) ÷ (that number plus
+ * the shares issuable in payment of the dividend), unless the series simultaneously receives
+ * the same dividend on an as-converted basis (§4.6(b)), in which case nothing adjusts.
+ * Unrounded, as for §4.5.
+ */
+export function stockDividendAdjustedConversionPrice(
+  conversionPrice: number,
+  commonOutstandingBefore: number,
+  dividendShares: number,
+  options: { seriesReceivesDividend?: boolean } = {},
+): number {
+  if (!(conversionPrice > 0)) throw new RangeError('conversionPrice must be > 0')
+  if (!(commonOutstandingBefore > 0)) throw new RangeError('commonOutstandingBefore must be > 0')
+  if (!(dividendShares >= 0)) throw new RangeError('dividendShares must be >= 0')
+  if (options.seriesReceivesDividend) return conversionPrice
+  return (conversionPrice * commonOutstandingBefore) / (commonOutstandingBefore + dividendShares)
+}
+
+// ---------------------------------------------------------------------------
+// Pay-to-play: the special mandatory conversion (NVCA COI §5A)
+// ---------------------------------------------------------------------------
+
+export interface PayToPlayHolding {
+  holder: string
+  seriesName: string
+  preferredShares: number
+  originalIssuePrice: number
+  /** The series' conversion price in effect immediately prior to the Qualified Financing. */
+  conversionPriceBefore: number
+  /** Liquidation preference multiple (default 1). */
+  preferenceMultiple?: number
+  /** §5A.3 "Affiliate": holdings sharing a group are aggregated as one holder. Default: the
+   * holder name. */
+  affiliateGroup?: string
+  /** Offered Securities this holding's holder bought in the Qualified Financing. */
+  offeredSecuritiesPurchased: number
+  /** Clause (b) of "Pro Rata Amount": the most Offered Securities this holder may buy after
+   * board cutbacks applied pro rata. Omitted means no cutback. */
+  maxPermitted?: number
+}
+
+export interface PayToPlayTerms {
+  /** "Offered Securities": the equity set aside by the board for the preferred holders. */
+  offeredSecurities: number
+  /** §5A.1 alternatives: "[then each share]" converts, or "[then the Applicable Portion ...]". */
+  conversion: 'all' | 'applicable-portion'
+  /** convert-to-common is the model §5A; shadow-preferred is the alternative Fenwick and
+   * Holloway describe (the preference survives, protective rights do not). */
+  mechanism: PayToPlayMechanism
+  /** "Qualified Financing" carve-out: the Requisite Holders elected the round is not one. */
+  qualifiedFinancingWaived?: boolean
+}
+
+export const PayToPlayHoldingSchema = z.object({
+  holder: z.string(),
+  seriesName: z.string(),
+  preferredShares: z.number(),
+  originalIssuePrice: z.number(),
+  conversionPriceBefore: z.number(),
+  preferenceMultiple: z.number().optional(),
+  affiliateGroup: z.string().optional(),
+  offeredSecuritiesPurchased: z.number(),
+  maxPermitted: z.number().optional(),
+})
+
+export const PayToPlayTermsSchema = z.object({
+  offeredSecurities: z.number(),
+  conversion: z.enum(['all', 'applicable-portion']),
+  mechanism: z.enum(['convert-to-common', 'shadow-preferred']),
+  qualifiedFinancingWaived: z.boolean().optional(),
+})
+
+export const applyPayToPlayEntry = entrySpec('applyPayToPlay', [
+  { name: 'holdings', schema: z.array(PayToPlayHoldingSchema) },
+  { name: 'terms', schema: PayToPlayTermsSchema },
+])
+
+export interface PayToPlayHoldingResult {
+  holder: string
+  seriesName: string
+  affiliateGroup: string
+  /** The aggregated holder's Pro Rata Amount and purchases (§5A.1 aggregates affiliates). */
+  groupProRataAmount: number
+  groupPurchased: number
+  participated: boolean
+  preferredConverted: number
+  preferredRetained: number
+  /** Common issued on conversion at the pre-financing conversion price (convert-to-common). */
+  commonIssued: number
+  /** Preferred moved into the shadow series (shadow-preferred). */
+  shadowPreferred: number
+  liquidationPreferenceBefore: number
+  liquidationPreferenceAfter: number
+}
+
+export interface PayToPlaySeriesResult {
+  seriesName: string
+  preferredBefore: number
+  /** Preferred still in the series, keeping its anti-dilution protection. */
+  preferredRetained: number
+  shadowPreferred: number
+  commonIssued: number
+  liquidationPreferenceBefore: number
+  liquidationPreferenceAfter: number
+}
+
+export interface PayToPlayResult {
+  holdings: PayToPlayHoldingResult[]
+  series: PayToPlaySeriesResult[]
+  preferenceRemoved: number
+  needsReview: true
+  notes: string[]
+}
+
+/**
+ * The model charter's special mandatory conversion (§5A). A holder that does not buy its Pro
+ * Rata Amount of a Qualified Financing has "[each share] [the Applicable Portion of the shares]"
+ * of its preferred converted into Common "at the applicable Conversion Price in effect
+ * immediately prior to the consummation of such Qualified Financing", concurrently with it:
+ *
+ * - Pro Rata Amount = the lesser of (a) Offered Securities × the holder's preferred ÷ all
+ *   outstanding preferred and (b) the most the holder may buy after pro-rata cutbacks. Holdings
+ *   and purchases of Affiliates aggregate (§5A.1). The holdings passed must be ALL outstanding
+ *   preferred: the denominator is their sum.
+ * - Applicable Portion = the holder's preferred × (Pro Rata Amount − Offered Securities bought)
+ *   ÷ Pro Rata Amount, applied here to each holding of the aggregated holder and floored to
+ *   whole shares (the charter is silent on fractions).
+ * - Converted shares become common at the pre-financing price, so they never receive that
+ *   round's anti-dilution adjustment, and their liquidation preference ends. Retained preferred
+ *   keeps both; run adjustForIssuances on the retained counts.
+ * - shadow-preferred (Fenwick; Holloway): the converted shares move to a shadow series that
+ *   keeps the preference and loses anti-dilution and other protective rights; no common issues.
+ *
+ * Liquidation preference here is shares × OIP × multiple, before dividends.
+ */
+export function applyPayToPlay(holdings: readonly PayToPlayHolding[], terms: PayToPlayTerms): PayToPlayResult {
+  applyPayToPlayEntry.validate(holdings, terms)
+  if (holdings.length === 0) throw new RangeError('at least one holding required')
+  if (!(terms.offeredSecurities >= 0)) throw new RangeError('offeredSecurities must be >= 0')
+  for (const h of holdings) {
+    if (!(h.preferredShares > 0)) throw new RangeError(`${h.holder}: preferredShares must be > 0`)
+    if (!(h.originalIssuePrice > 0) || !(h.conversionPriceBefore > 0)) throw new RangeError(`${h.holder}: prices must be > 0`)
+    if (!(h.offeredSecuritiesPurchased >= 0)) throw new RangeError(`${h.holder}: offeredSecuritiesPurchased must be >= 0`)
+    if (h.maxPermitted !== undefined && !(h.maxPermitted >= 0)) throw new RangeError(`${h.holder}: maxPermitted must be >= 0`)
+    if (h.preferenceMultiple !== undefined && !(h.preferenceMultiple >= 0))
+      throw new RangeError(`${h.holder}: preferenceMultiple must be >= 0`)
+  }
+  const totalPreferred = holdings.reduce((s, h) => s + h.preferredShares, 0)
+  const groupOf = (h: PayToPlayHolding) => h.affiliateGroup ?? h.holder
+  const groups = new Map<string, { preferred: number; purchased: number; cap: number }>()
+  for (const h of holdings) {
+    const g = groups.get(groupOf(h)) ?? { preferred: 0, purchased: 0, cap: 0 }
+    const uncapped = (terms.offeredSecurities * h.preferredShares) / totalPreferred
+    g.preferred += h.preferredShares
+    g.purchased += h.offeredSecuritiesPurchased
+    g.cap += h.maxPermitted ?? uncapped
+    groups.set(groupOf(h), g)
+  }
+  const proRataOf = (key: string): number => {
+    const g = groups.get(key) as { preferred: number; purchased: number; cap: number }
+    return Math.min((terms.offeredSecurities * g.preferred) / totalPreferred, g.cap)
+  }
+
+  const results: PayToPlayHoldingResult[] = holdings.map((h) => {
+    const key = groupOf(h)
+    const g = groups.get(key) as { preferred: number; purchased: number; cap: number }
+    const proRata = proRataOf(key)
+    const shortfall = Math.max(0, proRata - g.purchased)
+    const participated = terms.qualifiedFinancingWaived === true || proRata <= 0 || shortfall <= proRata * 1e-12
+    let converted = 0
+    if (!participated) {
+      converted =
+        terms.conversion === 'all' ? h.preferredShares : Math.min(h.preferredShares, floorShares((h.preferredShares * shortfall) / proRata))
+    }
+    const multiple = h.preferenceMultiple ?? 1
+    const before = h.preferredShares * h.originalIssuePrice * multiple
+    const shadow = terms.mechanism === 'shadow-preferred' ? converted : 0
+    const commonIssued =
+      terms.mechanism === 'convert-to-common' && converted > 0
+        ? asConvertedShares(converted, h.originalIssuePrice, h.conversionPriceBefore)
+        : 0
+    const retained = h.preferredShares - converted
+    return {
+      holder: h.holder,
+      seriesName: h.seriesName,
+      affiliateGroup: key,
+      groupProRataAmount: proRata,
+      groupPurchased: g.purchased,
+      participated,
+      preferredConverted: terms.mechanism === 'convert-to-common' ? converted : 0,
+      preferredRetained: retained,
+      commonIssued,
+      shadowPreferred: shadow,
+      liquidationPreferenceBefore: before,
+      liquidationPreferenceAfter: (retained + shadow) * h.originalIssuePrice * multiple,
+    }
+  })
+
+  const seriesMap = new Map<string, PayToPlaySeriesResult>()
+  holdings.forEach((h, i) => {
+    const r = results[i]
+    const s = seriesMap.get(h.seriesName) ?? {
+      seriesName: h.seriesName,
+      preferredBefore: 0,
+      preferredRetained: 0,
+      shadowPreferred: 0,
+      commonIssued: 0,
+      liquidationPreferenceBefore: 0,
+      liquidationPreferenceAfter: 0,
+    }
+    s.preferredBefore += h.preferredShares
+    s.preferredRetained += r.preferredRetained
+    s.shadowPreferred += r.shadowPreferred
+    s.commonIssued += r.commonIssued
+    s.liquidationPreferenceBefore += r.liquidationPreferenceBefore
+    s.liquidationPreferenceAfter += r.liquidationPreferenceAfter
+    seriesMap.set(h.seriesName, s)
+  })
+  const series = [...seriesMap.values()]
+  const preferenceRemoved = series.reduce((s, x) => s + x.liquidationPreferenceBefore - x.liquidationPreferenceAfter, 0)
+  const notes = terms.qualifiedFinancingWaived
+    ? ['The Requisite Holders elected that this round is not a Qualified Financing: no special mandatory conversion.']
+    : [
+        ...results
+          .filter((r) => !r.participated)
+          .map((r) =>
+            terms.mechanism === 'convert-to-common'
+              ? `${r.holder} (${r.seriesName}): bought ${r.groupPurchased.toLocaleString('en-US')} of a ` +
+                `${r.groupProRataAmount.toLocaleString('en-US')} Pro Rata Amount; ${r.preferredConverted.toLocaleString('en-US')} ` +
+                `preferred convert to ${r.commonIssued.toLocaleString('en-US')} common at the pre-financing conversion price.`
+              : `${r.holder} (${r.seriesName}): ${r.shadowPreferred.toLocaleString('en-US')} preferred move to the shadow ` +
+                'series, keeping the preference and losing anti-dilution protection.',
+          ),
+        'Converted shares take no anti-dilution adjustment from this round; adjust the retained preferred only.',
+        'The charter controls the Pro Rata Amount basis, the notice period, affiliate attribution and the shadow-series terms. Needs review.',
+      ]
+  return { holdings: results, series, preferenceRemoved, needsReview: true, notes }
 }
 
 // ---------------------------------------------------------------------------
