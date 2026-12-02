@@ -143,6 +143,20 @@ describe('checkUkPlanLimits', () => {
     expect(result.grants[1]).toMatchObject({ status: 'over_limit', qualifyingShares: '20000' })
     expect(result.grants[1]?.findings[0]).toMatchObject({ code: 'CSOP_INDIVIDUAL_LIMIT', limitGbp: '60000', excessGbp: '10000' })
   })
+  it('floors qualifying shares at full precision', () => {
+    // £250,000 / £250.000000000000000001 leaves room for 999 whole shares, not 1,000.
+    const result = checkUkPlanLimits([
+      { id: 'a', holderId: 'h1', plan: 'emi', grantDate: '2025-01-01', shares: '1001', marketValueGbp: '250.000000000000000001' },
+    ])
+    expect(result.grants[0]?.qualifyingShares).toBe('999')
+  })
+  it('ignores an earlier option without a value once it has no unexercised shares', () => {
+    const result = checkUkPlanLimits([
+      { id: 'a', holderId: 'h1', plan: 'emi', grantDate: '2025-01-01', shares: '1000', reductions: [{ date: '2025-02-01', shares: '1000' }] },
+      { id: 'b', holderId: 'h1', plan: 'emi', grantDate: '2025-03-01', shares: '1000', marketValueGbp: '1' },
+    ])
+    expect(result.grants[1]?.status).toBe('within_limits')
+  })
   it('needs review when a value is missing', () => {
     const result = checkUkPlanLimits([
       { id: 'a', holderId: 'h1', plan: 'emi', grantDate: '2025-01-01', shares: '1000' },
@@ -171,6 +185,7 @@ describe('checkBspceGrant', () => {
     createdByRestructuring: false,
     beneficiary: 'employee' as const,
     exercisePrice: '4.00',
+    equivalentIssues: [],
   }
   it('meets the stated conditions', () => {
     expect(checkBspceGrant(eligible)).toMatchObject({ status: 'conditions_met', findings: [] })
@@ -191,6 +206,10 @@ describe('checkBspceGrant', () => {
   })
   it('needs review for missing facts and fails an SARL or other beneficiary', () => {
     expect(checkBspceGrant({ grantDate: '2026-06-01' }).status).toBe('needs_review')
+    const { equivalentIssues: _issues, ...noHistory } = eligible
+    expect(checkBspceGrant(noHistory).findings.map((f) => f.code)).toEqual(['ISSUES_UNKNOWN'])
+    expect(() => checkBspceGrant({ ...eligible, naturalPersonHoldingPct: Number.NaN })).toThrow(RangeError)
+    expect(() => checkBspceGrant({ ...eligible, naturalPersonHoldingPct: 101 })).toThrow(RangeError)
     expect(checkBspceGrant({ ...eligible, companyForm: 'sarl' }).status).toBe('conditions_not_met')
     expect(checkBspceGrant({ ...eligible, beneficiary: 'other' }).status).toBe('conditions_not_met')
   })

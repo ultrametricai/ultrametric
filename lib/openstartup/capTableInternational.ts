@@ -306,7 +306,7 @@ export function checkUkPlanLimits(
     const reduced = (g.reductions ?? [])
       .filter((r) => r.date <= date)
       .reduce((n, r) => n.plus(r.shares), dec(0));
-    return Decimal.max(0, base.minus(reduced));
+    return D.max(0, base.minus(reduced));
   };
   const results = new Map<string, UkGrantResult>();
   const prior: UkPlanGrant[] = [];
@@ -316,6 +316,7 @@ export function checkUkPlanLimits(
     const counted = (filter: (p: UkPlanGrant) => boolean) => {
       let total = dec(0);
       for (const p of prior.filter(filter)) {
+        if (outstandingAt(p, g.grantDate, dec(p.shares)).eq(0)) continue;
         const base = p.plan === "emi" ? qualifying.get(p.id) : dec(p.shares);
         if (base === null || base === undefined || p.marketValueGbp === undefined) return null;
         total = total.plus(outstandingAt(p, g.grantDate, base).times(p.marketValueGbp));
@@ -347,8 +348,8 @@ export function checkUkPlanLimits(
       } else {
         const total = held.plus(value.times(g.shares));
         if (total.gt(limit)) {
-          const room = Decimal.max(0, dec(limit).minus(held));
-          allowed = value.gt(0) ? Decimal.min(g.shares, room.div(value).floor()) : dec(g.shares);
+          const room = D.max(0, dec(limit).minus(held));
+          allowed = value.gt(0) ? D.min(g.shares, room.div(value).floor()) : dec(g.shares);
           findings.push({
             code: "CSOP_INDIVIDUAL_LIMIT",
             ruleId,
@@ -393,7 +394,7 @@ export function checkUkPlanLimits(
           const grantValue = value.times(g.shares);
           const fit = (held: Decimal, limit: string) =>
             value.gt(0)
-              ? Decimal.min(g.shares, Decimal.max(0, dec(limit).minus(held)).div(value).floor())
+              ? D.min(g.shares, D.max(0, dec(limit).minus(held)).div(value).floor())
               : dec(g.shares);
           for (const [held, limit, code, ruleId, scope] of [
             [
@@ -413,7 +414,7 @@ export function checkUkPlanLimits(
           ] as const) {
             const total = held.plus(grantValue);
             if (!total.gt(limit)) continue;
-            allowed = Decimal.min(allowed ?? dec(g.shares), fit(held, limit));
+            allowed = D.min(allowed ?? dec(g.shares), fit(held, limit));
             findings.push({
               code,
               ruleId,
@@ -479,7 +480,8 @@ export type BspceFacts = {
   beneficiary?: "employee" | "executive_taxed_as_employee" | "board_member" | "other";
   /** Price per share fixed at grant for shares subscribed on exercise. */
   exercisePrice?: string;
-  /** Capital increases issuing shares with rights equivalent to those from exercise. */
+  /** Capital increases issuing shares with rights equivalent to those from exercise in the six
+   * months before grant; an empty list states that there were none. */
   equivalentIssues?: { date: string; price: string }[];
 };
 export type BspceFinding = {
@@ -528,6 +530,8 @@ export function checkBspceGrant(facts: BspceFacts): {
   const holdingFloor = facts.grantDate >= "2026-01-01" ? 15 : 25;
   if (facts.naturalPersonHoldingPct === undefined)
     review("HOLDING_UNKNOWN", company, `Record the share of capital held directly and continuously by individuals (at least ${holdingFloor}%).`);
+  else if (!Number.isFinite(facts.naturalPersonHoldingPct) || facts.naturalPersonHoldingPct < 0 || facts.naturalPersonHoldingPct > 100)
+    fail("naturalPersonHoldingPct must be a number from 0 to 100");
   else if (facts.naturalPersonHoldingPct < holdingFloor)
     failed("NATURAL_PERSON_HOLDING", company, `Individuals must hold at least ${holdingFloor}% of the capital directly and continuously.`);
 
@@ -548,6 +552,8 @@ export function checkBspceGrant(facts: BspceFacts): {
   if (facts.exercisePrice === undefined) review("PRICE_UNKNOWN", price, "Record the exercise price fixed at grant.");
   else {
     if (!decimal.safeParse(facts.exercisePrice).success) fail("exercisePrice: expected a decimal string");
+    if (facts.equivalentIssues === undefined)
+      review("ISSUES_UNKNOWN", price, "Record the share issues with equivalent rights in the six months before grant, or an empty list.");
     for (const issue of facts.equivalentIssues ?? []) {
       parseIso(issue.date, "equivalentIssues.date");
       if (!decimal.safeParse(issue.price).success) fail("equivalentIssues.price: expected a decimal string");

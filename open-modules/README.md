@@ -309,7 +309,8 @@ review items, not tested.
 `checkBspceGrant` tests the issuer's legal form, registration age (under fifteen years),
 corporate-tax liability, individual holding (15% from 1 January 2026, 25% before), listed
 market capitalisation (below €150 million), restructuring origin, the beneficiary's role,
-and an exercise price below an equivalent share issue in the six months before grant.
+and an exercise price below an equivalent share issue in the six months before grant. An
+omitted issue history returns `needs_review`; an empty list states that there were none.
 
 German virtual share plans (VSOP) and other plan types have no cited rules here; a
 consumer records them with a jurisdiction and a tax-favoured flag and treats them as
