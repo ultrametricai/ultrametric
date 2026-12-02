@@ -58,7 +58,8 @@
 // Conventions stated here rather than taken from a source: a cutback when elections exceed
 // the shares offered is proportional to the elections; the new investors' carve-out falls
 // first on investors not marked lead, proportionally to their requested shares; both use
-// the largest remainder with ties to input order. Spreading a pool top-up across closings
+// the largest remainder with ties to input order, as do the shares that flooring leaves in
+// an oversubscription. Spreading a pool top-up across closings
 // in proportion to the shares sold is a modelling option; the financing documents decide
 // when the reserve increases. Whole shares floor; pool top-ups ceil. Educational model,
 // not legal advice: needsReview on every result.
@@ -314,11 +315,20 @@ export function allocateProRata(input: ProRataAllocationInput): ProRataAllocatio
       given += take
     })
     unsubscribed -= given
-    if (!capped.length) break
+    if (!capped.length) {
+      // Nobody hit a cap, so each holder has room for one more share: the shares left by
+      // flooring go one each to the largest remainders (ties to input order).
+      const extra = largestRemainder(unsubscribed, weights)
+      active.forEach((i, k) => {
+        over[i]! += extra[k]!
+      })
+      unsubscribed -= total(extra)
+      break
+    }
     active = active.filter((i) => !capped.includes(i))
   }
   if (over.some((o) => o > ZERO))
-    notes.push('Unsubscribed pro rata shares go to Fully Exercising Investors in proportion to held shares (NVCA IRA §4.1(b)); flooring leaves any remainder for the new investors.')
+    notes.push('Unsubscribed pro rata shares go to Fully Exercising Investors in proportion to held shares (NVCA IRA §4.1(b)), capped at each request; shares left by flooring go to the largest remainders.')
 
   const finalRights = allocated.map((a, i) => a + over[i]!)
   const proRataTotal = total(finalRights)

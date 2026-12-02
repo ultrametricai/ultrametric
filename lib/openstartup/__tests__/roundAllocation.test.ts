@@ -119,6 +119,22 @@ describe('allocateProRata', () => {
     expect(r.newInvestorShares).toBe('400')
   })
 
+  it('gives the shares that flooring leaves in an oversubscription to the largest remainders', () => {
+    const r = allocateProRata({
+      offeredShares: '310',
+      rights: [
+        right({ holderId: 'a', heldShares: '100', basisShares: '310', takeUp: 'none' }),
+        right({ holderId: 'b', heldShares: '70', basisShares: '310', oversubscribeShares: '1000' }),
+        right({ holderId: 'c', heldShares: '70', basisShares: '310', oversubscribeShares: '1000' }),
+        right({ holderId: 'd', heldShares: '70', basisShares: '310', oversubscribeShares: '1000' }),
+      ],
+      newInvestors: [],
+    })
+    // A declines 100; B, C and D split it equally: 33 each and the last share to B.
+    expect(r.rights.map((x) => x.oversubscriptionShares)).toEqual(['0', '34', '33', '33'])
+    expect(r.unsoldShares).toBe('0')
+  })
+
   it('applies a super pro rata multiple and cuts back elections that exceed the offering', () => {
     const r = allocateProRata({
       offeredShares: '1000',
