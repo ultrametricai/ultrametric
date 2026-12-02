@@ -142,6 +142,7 @@ module computes for, written from the committed module-to-process map by
 | Module | What it computes | Serves |
 | --- | --- | --- |
 | [Deadlines](open-modules/README.md#deadline-calendar) | The founder compliance calendar, each date citing a law rule | Incorporate the company · Sign the founder agreement & split equity · Change the company legal form · File DE franchise tax · File the company income tax return · Cure a Delaware franchise tax delinquency |
+| [Rule 701](open-modules/README.md#rule-701-sales-limit) | 12-month Rule 701 sales against the $1M, 15%-of-assets and 15%-of-class limits, the $10M disclosure trigger | Issue employee equity awards |
 | [Payroll tax](open-modules/README.md#employer-payroll-tax) | Employer FICA/FUTA load, per-employee annual cost | Set up payroll · Hire first employee · Run payroll |
 | [Delaware franchise tax](open-modules/README.md#delaware-franchise-tax) | Both published methods, the cheaper-method comparison | File DE franchise tax · Cure a Delaware franchise tax delinquency |
 | [R&D tax](open-modules/README.md#rd-tax-mechanics) | § 174 amortization, § 41(h) payroll-offset mechanics | Claim research-and-development tax incentives |
