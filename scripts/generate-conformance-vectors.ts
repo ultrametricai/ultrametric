@@ -18,6 +18,7 @@ import * as convertibleNote from '../lib/openstartup/convertibleNote'
 import * as deFranchiseTax from '../lib/openstartup/deFranchiseTax'
 import * as deadlines from '../lib/openstartup/deadlines'
 import * as deferredRevenue from '../lib/openstartup/deferredRevenue'
+import * as form3921 from '../lib/openstartup/form3921'
 import * as election83b from '../lib/openstartup/election83b'
 import * as equityComp from '../lib/openstartup/equityComp'
 import * as optionTax from '../lib/openstartup/optionTax'
@@ -477,6 +478,51 @@ export const CONFORMANCE_MODULES: readonly ConformanceModuleDef[] = [
           { label: 'base', fullyDilutedAtExit: 12_500_000, sharePriceAtExit: 8, grossValue: 400_000, netBeforeTax: 380_000 },
           { label: 'upside', sharePriceAtExit: 67, netBeforeTax: 3_330_000 },
         ],
+      },
+    ],
+  },
+  {
+    id: 'form3921',
+    ns: form3921,
+    fn: 'form3921Returns',
+    cases: [
+      {
+        name: 'tax-year-2025-due-dates',
+        description:
+          'One fictional 2025 ISO exercise (granted 2023-03-15 at $0.42, exercised 2025-06-02 at a $1.85 FMV, 12,000 ' +
+          'shares) mapped to Boxes 1 to 5, with the 2025 due dates the General Instructions publish: furnish by ' +
+          '2026-02-02 and file on paper by 2026-03-02 (January 31 and February 28, 2026 fall on a Saturday), e-file by ' +
+          '2026-03-31.',
+        source:
+          'IRS General Instructions for Certain Information Returns (2025), Parts C, F and M ' +
+          '(https://www.irs.gov/instructions/i1099gi); Instructions for Forms 3921 and 3922 (Rev. April 2025), boxes 1-6 ' +
+          '(https://www.irs.gov/instructions/i3921)',
+        inputs: [
+          [
+            { exerciseId: 'ex-1', employeeRef: 'holder-a', optionType: 'ISO', grantDate: '2023-03-15', exerciseDate: '2025-06-02', exercisePricePerShare: 0.42, fmvPerShareOnExerciseDate: 1.85, sharesTransferred: 12_000 },
+          ],
+        ],
+        expected: {
+          needsReview: true,
+          years: [
+            {
+              taxYear: 2025,
+              returnCount: 1,
+              eFileRequired: 'needs_review',
+              dueDates: { furnishRecipientBy: '2026-02-02', filePaperBy: '2026-03-02', fileElectronicBy: '2026-03-31' },
+              rows: [
+                {
+                  box1DateOptionGranted: '2023-03-15',
+                  box2DateOptionExercised: '2025-06-02',
+                  box3ExercisePricePerShare: 0.42,
+                  box4FmvPerShareOnExerciseDate: 1.85,
+                  box5SharesTransferred: 12_000,
+                  box6Required: false,
+                },
+              ],
+            },
+          ],
+        },
       },
     ],
   },

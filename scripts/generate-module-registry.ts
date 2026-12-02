@@ -23,6 +23,7 @@ import * as deadlines from '../lib/openstartup/deadlines'
 import * as deferredRevenue from '../lib/openstartup/deferredRevenue'
 import * as election83b from '../lib/openstartup/election83b'
 import * as equityComp from '../lib/openstartup/equityComp'
+import * as form3921 from '../lib/openstartup/form3921'
 import * as grant409aSanity from '../lib/openstartup/grant409aSanity'
 import * as optionTax from '../lib/openstartup/optionTax'
 import * as payrollTax from '../lib/openstartup/payrollTax'
@@ -179,6 +180,19 @@ export const REGISTRY_ENTRIES: readonly RegistryEntryDef[] = [
     exampleArgs: [
       { optionShares: 50_000, strikePerShare: 0.4, fullyDilutedShares: 10_000_000 },
       [{ label: '$100M exit', exitValuation: 100_000_000, extraDilutionPct: 20 }],
+    ],
+  },
+  {
+    id: 'form3921',
+    ns: form3921,
+    entry: form3921.form3921ReturnsEntry,
+    title: 'Form 3921 data',
+    anchor: 'form-3921-data',
+    note: 'Data output only: Boxes 1 to 5 per ISO exercise, a Box 6 flag, due dates per exercise year, and a CSV. Names, addresses and TINs are added by the preparer; non-ISO exercises are rejected.',
+    exampleArgs: [
+      [
+        { exerciseId: 'ex-1', employeeRef: 'holder-a', optionType: 'ISO', grantDate: '2023-03-15', exerciseDate: '2025-06-02', exercisePricePerShare: 0.42, fmvPerShareOnExerciseDate: 1.85, sharesTransferred: 12_000 },
+      ],
     ],
   },
   {
