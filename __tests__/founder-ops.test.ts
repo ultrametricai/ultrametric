@@ -15,8 +15,8 @@ const readFixture = (name: string) =>
 describe('founder-ops corpus validation', () => {
   it('the committed corpus passes every invariant', () => {
     // Pinned to the newest checked_on in open-law/citations/registry.json (2026-12-02 — the
-    // cfr-26-1-83-2 statement-contents citation) so the "checked date is in the future"
-    // invariant stays meaningful.
+    // IRS Form 3921 instructions) so the "checked date is in the future" invariant
+    // stays meaningful.
     expect(validateFounderOps(new Date('2026-12-02T00:00:00Z'))).toEqual([])
   })
 
