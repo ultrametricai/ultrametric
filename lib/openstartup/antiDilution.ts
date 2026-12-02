@@ -59,7 +59,7 @@
 // ---------------------------------------------------------------------------
 
 import { z } from 'zod'
-import { floorShares, roundPrice } from './capTable'
+import { floorShares, roundPrice } from './rounding'
 import { entrySpec } from './entryValidation'
 import type { PreferredSeries } from './waterfall'
 
