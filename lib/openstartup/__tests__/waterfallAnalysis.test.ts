@@ -376,6 +376,9 @@ describe('options, unvested handling, notes and deductions (hand-derived)', () =
     // Without stated terms the claim stays on the actual/365 simple path: 10,000 × 8% × 365/365.
     expect(claim({ issuedOn: '2025-01-01' }, '2026-01-01')?.claim).toBe(10_800)
     expect(() => claim({ basisDays: 360, dayCount: '30_360' }, '2026-01-01')).toThrow(/basisDays or dayCount/)
+    // A note issued after the exit is rejected on both paths.
+    expect(() => claim({ dayCount: 'actual_365', issuedOn: '2027-01-01' }, '2026-01-01')).toThrow(/before fromIso/)
+    expect(() => claim({ issuedOn: '2027-01-01' }, '2026-01-01')).toThrow(/before fromIso/)
   })
 
   it('debt, expenses, carve-out and escrow reconcile: $10M − 1M − 0.5M = 8.5M net; carve 10% = 0.85M; equity 7.65M; escrow 10% of exit = 1M', () => {

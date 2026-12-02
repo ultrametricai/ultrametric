@@ -1099,6 +1099,9 @@ function noteInterestAtExit(n: AnalysisNote, exitDate: string): { interest: numb
   if (n.dayCount === undefined && n.compounding === undefined && n.maturityDate === undefined && n.stopAtMaturity === undefined) {
     return accruedSimpleInterest(n.principal, n.annualRatePct, n.issuedOn, exitDate, n.basisDays === undefined ? undefined : { basisDays: n.basisDays })
   }
+  // The same guard as the simple path: throws when the exit is before the issue date, so a
+  // note issued after the exit takes nothing from it.
+  daysBetween(n.issuedOn, exitDate)
   const principal = String(n.principal)
   if (!(n.principal >= 0) || !/^\d+(\.\d+)?$/.test(principal)) throw new RangeError(`note ${n.name}: principal must be a finite number >= 0`)
   if (!(n.annualRatePct >= 0 && n.annualRatePct <= 100)) throw new RangeError(`note ${n.name}: annualRatePct must be in [0, 100]`)
