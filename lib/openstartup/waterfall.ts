@@ -54,6 +54,7 @@
 import { z } from 'zod'
 import { floorShares, roundPrice } from './rounding'
 import { accruedSimpleInterest, daysBetween } from './convertibleNote'
+import { noteAccruedInterest } from './capTableSchedules'
 import { entrySpec } from './entryValidation'
 
 function round2(x: number): number {
@@ -520,7 +521,9 @@ export function liquidityWaterfall(inputs: WaterfallInputs, price: number): Wate
 //   worked examples cited in the tests.
 // - YC Post-Money Safe User Guide §A.3, §C.1 (via safeLiquidityShares above) for safes.
 // - Cooley GO, "Primer on Convertible Debt" (https://www.cooleygo.com/convertible-debt/) for
-//   notes as indebtedness with accrued interest (via accruedSimpleInterest's convention).
+//   notes as indebtedness with accrued interest (via accruedSimpleInterest's convention), and
+//   capTableSchedules.noteAccruedInterest for a stated day count (actual/365, actual/360,
+//   30/360 under FINRA Rule 11620(b)), annual compounding and accrual stopping at maturity.
 //
 // Scope notes (repeated on every report as `notes`, with needsReview: true):
 // - Every per-security payout is a piecewise-linear function of the equity value, read off
@@ -620,7 +623,18 @@ export interface AnalysisNote {
   /** Annual simple interest rate, percent. */
   annualRatePct: number
   issuedOn: string
+  /** Actual-day basis for simple interest (default 365). Superseded by dayCount. */
   basisDays?: 360 | 365
+  /** Day-count convention (capTableSchedules.noteAccruedInterest). Give basisDays or dayCount,
+   * not both. */
+  dayCount?: 'actual_365' | 'actual_360' | '30_360'
+  /** Default 'simple'. 'annual' adds each completed year's interest to the balance (Cooley GO
+   * primer: interest "turned into principal on a regular basis"). */
+  compounding?: 'simple' | 'annual'
+  /** ISO maturity date; with stopAtMaturity, interest accrues to the earlier of maturity and the
+   * exit date. */
+  maturityDate?: string
+  stopAtMaturity?: boolean
   /** Change-of-control repayment multiple of principal plus interest (default 1). */
   repaymentMultiple?: number
   /** Common shares the note may take instead of repayment at the exit, computed by the caller
@@ -716,6 +730,10 @@ export const WaterfallAnalysisInputsSchema = z.object({
         annualRatePct: z.number(),
         issuedOn: z.string(),
         basisDays: z.union([z.literal(360), z.literal(365)]).optional(),
+        dayCount: z.enum(['actual_365', 'actual_360', '30_360']).optional(),
+        compounding: z.enum(['simple', 'annual']).optional(),
+        maturityDate: z.string().optional(),
+        stopAtMaturity: z.boolean().optional(),
         repaymentMultiple: z.number().optional(),
         conversionShares: z.number().optional(),
       }),
@@ -1044,7 +1062,7 @@ function resolveSecurities(inputs: WaterfallAnalysisInputs): { securities: Secur
 
   for (const n of inputs.notes ?? []) {
     if (!inputs.exitDate) throw new RangeError(`note ${n.name}: notes need inputs.exitDate for accrued interest`)
-    const accrued = accruedSimpleInterest(n.principal, n.annualRatePct, n.issuedOn, inputs.exitDate, n.basisDays === undefined ? undefined : { basisDays: n.basisDays })
+    const accrued = noteInterestAtExit(n, inputs.exitDate)
     const multiple = n.repaymentMultiple ?? 1
     if (!(multiple > 0)) throw new RangeError(`note ${n.name}: repaymentMultiple must be > 0`)
     const conversion = n.conversionShares ?? 0
@@ -1066,6 +1084,37 @@ function resolveSecurities(inputs: WaterfallAnalysisInputs): { securities: Secur
     })
   }
   return { securities, excludedUnvested }
+}
+
+/**
+ * A note's principal and accrued interest at the exit. With only basisDays given this is
+ * accruedSimpleInterest (actual days, simple); a stated dayCount, annual compounding or a
+ * maturity stop goes through capTableSchedules.noteAccruedInterest, whose doc comment cites the
+ * day-count and compounding sources. The note's own text controls these terms.
+ */
+function noteInterestAtExit(n: AnalysisNote, exitDate: string): { interest: number; total: number } {
+  if (n.basisDays !== undefined && n.dayCount !== undefined) {
+    throw new RangeError(`note ${n.name}: give basisDays or dayCount, not both`)
+  }
+  if (n.dayCount === undefined && n.compounding === undefined && n.maturityDate === undefined && n.stopAtMaturity === undefined) {
+    return accruedSimpleInterest(n.principal, n.annualRatePct, n.issuedOn, exitDate, n.basisDays === undefined ? undefined : { basisDays: n.basisDays })
+  }
+  const principal = String(n.principal)
+  if (!(n.principal >= 0) || !/^\d+(\.\d+)?$/.test(principal)) throw new RangeError(`note ${n.name}: principal must be a finite number >= 0`)
+  if (!(n.annualRatePct >= 0 && n.annualRatePct <= 100)) throw new RangeError(`note ${n.name}: annualRatePct must be in [0, 100]`)
+  const r = noteAccruedInterest({
+    principal,
+    ratePct: n.annualRatePct,
+    start: n.issuedOn,
+    asOf: exitDate,
+    dayCount: n.dayCount ?? (n.basisDays === 360 ? 'actual_360' : 'actual_365'),
+    ...(n.compounding === undefined ? {} : { compounding: n.compounding }),
+    ...(n.maturityDate === undefined ? {} : { maturityDate: n.maturityDate }),
+    ...(n.stopAtMaturity === undefined ? {} : { stopAtMaturity: n.stopAtMaturity }),
+  })
+  // Cents, the same rounding as accruedSimpleInterest.
+  const interest = round2(Number(r.interest))
+  return { interest, total: round2(n.principal + interest) }
 }
 
 function resolveDeductions(d: ExitDeductions | undefined): BreakpointSchedule['deductions'] {
