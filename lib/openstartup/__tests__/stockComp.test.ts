@@ -667,6 +667,20 @@ describe('invariants', () => {
     expect(r.totalExpense).toBe(100)
   })
 
+  it('a same-day repricing after an exercise leaves the exercised row at the old price', () => {
+    const r = stockCompensationReport({
+      ...base,
+      grants: [simple({ tranches: [{ vestDate: '2025-06-01', quantity: 100 }] })],
+      events: [
+        { type: 'exercise', grantId: 's', date: '2025-07-01', quantity: 40, sharePrice: 3 },
+        { type: 'modify', grantId: 's', date: '2025-07-01', kind: 'reprice', fairValueBefore: 1, fairValueAfter: 1, newExercisePrice: 2 },
+      ],
+      report: years('2025-01-01', '2025-12-31'),
+    })
+    expect(r.optionRollForwards[0].exercised).toEqual({ units: 40, weightedAverageExercisePrice: 1 })
+    expect(r.disclosures.find((d) => d.item.startsWith('Total intrinsic value'))?.value).toBe(80)
+  })
+
   it('rejects malformed forfeiture estimates and performance quantities', () => {
     const two = { tranches: [{ vestDate: '2026-01-01', quantity: 50 }, { vestDate: '2027-01-01', quantity: 50 }] }
     const run = (g: StockCompGrant) => stockCompensationReport({ policy: { attribution: 'graded', forfeitures: 'estimate' }, grants: [g], report: years('2025-01-01', '2025-12-31') })
