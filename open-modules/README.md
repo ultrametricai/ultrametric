@@ -79,7 +79,7 @@ lines; edit the map, rerun the script.
 | [Convertible notes](#convertible-notes) | Interest, cap/discount conversion, maturity paths, pricing with notes | Raise pre-seed funding · Convert fundraising instruments at the priced round | Cooley GO convertible-debt primers | verified |
 | [Priced-round mechanics](#priced-round-mechanics) | Pro rata, pool-from-hiring-plan, down-round model, secondaries | Close a priced equity round · Convert fundraising instruments at the priced round | YC User Guide §E; Rewarding Talent; Springmeyer; Cooley GO | verified |
 | [Priced-round composer](#priced-round-composer) | The round end-to-end: term sheet → wires/issuance → post-close | Close a priced equity round · Convert fundraising instruments at the priced round | YC Appendix II Ex. 1, replayed end-to-end | verified by composition-equality |
-| [Anti-dilution](#anti-dilution) | NVCA weighted-average / full-ratchet conversion-price adjustments | Close a priced equity round · Take a down round or recap | NVCA model COD; Springmeyer worked example | verified + property-tested |
+| [Anti-dilution](#anti-dilution) | NVCA weighted-average / full-ratchet conversion-price adjustments, Exempted Securities, waivers, splits and the pay-to-play conversion | Close a priced equity round · Take a down round or recap | NVCA model COD; Springmeyer worked example | verified + property-tested |
 | [Liquidity-event waterfall](#liquidity-event-waterfall) | Per-holder and per-class proceeds at an exit value, breakpoints, exit-value sweeps | Raise pre-seed funding · Close a priced equity round | YC User Guide Appendix II Ex. 1 Q3/Q4; Equidam; Hustle Fund; CPA Journal (Sept 2020) | verified + property-tested |
 
 ### Tax & compliance
@@ -87,9 +87,11 @@ lines; edit the map, rerun the script.
 | Module | What it computes | Serves | Worked-example source | Status |
 | --- | --- | --- | --- | --- |
 | [Deadline calendar](#deadline-calendar) | Law-rule-backed due dates and recurring clocks | Incorporate the company · Sign the founder agreement & split equity · Change the company legal form · File DE franchise tax · File the company income tax return · Cure a Delaware franchise tax delinquency | Dated law rules in `open-law/` | verified, always `needsReview` where dates can move |
+| [Rule 701 sales limit](#rule-701-sales-limit) | 12-month Rule 701 sales against the greatest of $1M, 15% of assets, 15% of the class; the $10M disclosure trigger | Issue employee equity awards | SEC Securities Act Rules C&DIs 271.26 and 271.27 ($9.9M / $10.1M / $9.6M) | verified, always `needsReview` |
 | [Employer payroll tax](#employer-payroll-tax) | FICA/FUTA employer load, per-employee cost | Set up payroll · Hire first employee · Run payroll | IRS Pub 15 / instructions (pinned maxima) | verified, FEDERAL ONLY |
 | [Delaware franchise tax](#delaware-franchise-tax) | Both published methods, exactly; the March comparison | File DE franchise tax · Cure a Delaware franchise tax delinquency | 8 Del. C. § 503 + Division worked examples | verified |
 | [R&D tax mechanics](#rd-tax-mechanics) | § 174 amortization patterns, § 41(h) offset caps, Form 8974 application | Claim research-and-development tax incentives | IRC § 174/41; Form 8974 instructions | explanation + arithmetic — never a credit computation |
+| [Form 3921 data](#form-3921-data) | Boxes 1 to 5 per ISO exercise, due dates per exercise year, CSV | — | IRS General Instructions for Certain Information Returns (2025) dates | data only, always `needsReview` |
 
 ### Finance & runway
 
@@ -323,6 +325,7 @@ holding clock, the exclusion percentage, and the per-issuer cap.
 | `qsbsExclusionPercentage` | acquisition and disposition dates | 0, 50, 75, or 100 with regime and boundary flags |
 | `qsbsPerIssuerCap` | acquisition date, basis disposed, prior-year gain, filing status | the greater-of cap with both limbs labeled |
 | `qsbsExclusionIllustration` | gain, dates, basis | eligible, excluded, and taxable gain |
+| `qsbsHolderStatus` | issuer facts, each holder's stock lots, an as-of date, optional per-holder filing status and prior-year gain | per lot: regime, holding-period start, tier dates, first qualifying date, exclusion % at the as-of date, gross-assets status; per holder: basis, the per-issuer cap if every candidate lot were sold, earliest qualifying date |
 | `SECTION_1045_ROLLOVER` | none | the cited rollover summary, `computed: false` |
 
 **Worked example.** The § 1202(b)(1) cap arithmetic re-derived in
@@ -385,6 +388,41 @@ always flagged.
 (https://www.irs.gov/instructions/i1120) · Pub. L. 114-41 § 2006(a)(3) (the June 30
 sunset; https://www.congress.gov/114/plaws/publ41/PLAW-114publ41.htm).
 
+### Rule 701 sales limit
+
+`lib/openstartup/rule701.ts` computes Rule 701 sales over 12-month periods against the
+17 CFR § 230.701(d)(2) limit and the § 230.701(e) $10 million disclosure trigger, from
+caller-supplied sales and balance sheets.
+
+| Function | Inputs | Returns |
+| --- | --- | --- |
+| `rule701Report` | Rule 701 sales (options and RSUs at grant, options at exercise price x shares, option cancellations and repricings), balance sheets, as-of date, fiscal year end, optional fixed-period anchor | the current period's usage, dollar and share limits, headroom and disclosure trigger; every earlier sale-date period over the limit or the threshold; the affected sale ids; warnings |
+
+**Worked example.** SEC Securities Act Rules C&DIs 271.26 and 271.27, replayed in
+`lib/openstartup/__tests__/rule701.test.ts`. Options with an aggregate exercise price of
+$9.9 million, $10.1 million and $9.6 million are granted in three consecutive fixed
+12-month periods. Only the second period exceeds $10 million, so only its grant requires
+the § 230.701(e) disclosure, and only that period's offering loses the exemption if the
+disclosure is not delivered. With $80,000,000 of total assets (fictional) each period's
+limit is $12,000,000, so the third period has $2,400,000 of limit headroom and $400,000
+below the disclosure threshold. The tests also replay C&DI 271.08 (the $1,000,000 amount
+applies even when 15% of assets is $300,000), 271.10 (a repriced option replaces the
+original grant as a new sale) and 271.11 (cancelled options stop counting).
+
+**Serves:** [Issue employee equity awards](https://ultrametric.ai/processes/issue-employee-equity-awards) (n2 `rule701Report`)
+
+**Honesty boundaries.** The caller decides which sales rely on Rule 701 and values non-cash
+consideration. The dollar limits apply to the aggregate sales price and the class limit to
+the number of securities; a period passes when either does, which counsel confirms. State
+compensatory exemptions are out of scope, and nothing here authorizes a grant.
+
+**Sources.** 17 CFR § 230.701(d)-(e) via law rules `us-fed.rule-701-compensatory-exemption`,
+`us-fed.rule-701-sale-measurement` and `us-fed.rule-701-disclosure-trigger` · SEC
+Securities Act Rules C&DIs 271.06-271.12, 271.24, 271.26-271.27 via
+`us-fed.rule-701-calculation-period`, `us-fed.rule-701-cancelled-repriced-options` and
+`us-fed.rule-701-disclosure-trigger`
+(https://www.sec.gov/rules-regulations/staff-guidance/compliance-disclosure-interpretations/securities-act-rules).
+
 ### Convertible notes
 
 `lib/openstartup/convertibleNote.ts` — computes note interest, conversion pricing,
@@ -440,7 +478,7 @@ breakpoint schedule that the 409A prototype's option-pricing method reuses.
 | `safeLiquidityShares` | safes, outstanding shares | each safe's conversion shares and Liquidity Price |
 | `conversionIndifferencePrice` | series, other shares | the sale price where preference and conversion pay the same |
 | `allocateCents` | total dollars, weights | proportional whole-cent split that sums exactly |
-| `waterfallAnalysis` | common, options/warrants with exercise prices, preferred series (multiple, participation, cap, seniority, dividends, conversion ratio), safes, notes, debt, expenses, carve-out, escrow, exit value | per-holder rows in cents with decisions and escrow split, per-class totals and per-share values, the reconciliation |
+| `waterfallAnalysis` | common, options/warrants with exercise prices, preferred series (multiple, participation, cap, seniority, dividends, conversion ratio), post-money, pre-money, discount-only and unelected MFN safes, notes (day count, simple or annual compounding, maturity stop), debt, expenses, carve-out, escrow, exit value | per-holder rows in cents with decisions and escrow split, per-class totals and per-share values, the reconciliation |
 | `waterfallBreakpoints` | the same inputs | the equity values where each security starts or stops sharing, and each tranche's share fractions by security and class |
 | `waterfallSweep` | the same inputs, a list or range of exit values | per-class proceeds at each exit value |
 | `conversionEquilibrium` | the same inputs, an equity value | each convertible's best-response route solved directly (the cross-check on the breakpoint schedule) |
@@ -479,7 +517,18 @@ is paid from net proceeds ahead of notes and preferred, notes rank ahead of ever
 tier, safes default to the most junior preferred tier, and a note's change-of-control
 conversion shares come from the caller. Carve-out, escrow, note interest and gross/net
 exercise have no reachable published worked example, so their tests are hand-derived.
-Uncapped safes are rejected because their treatment needs an FMV input. In a mixed outcome,
+A pre-money safe converts at its Valuation Cap divided by a Liquidity Capitalization that
+excludes the unissued pool, every safe and convertible notes (the YC pre-money form), so
+every pre-money safe converts on the same base, and its conversion shares count as
+Converting Securities for any post-money safe. The pre-money form ranks cash-out safes only
+among themselves, so their tier against preferred is the stated seniority input. An MFN
+safe with no recorded election takes its Purchase Amount as a cash-out claim. A
+discount-only safe's Liquidity Price is the deal-implied fair market value of the common
+times the Discount Rate, so converting pays Purchase Amount ÷ Discount Rate on par with the
+common: the common shares nothing until every converting discount-only safe has that
+amount, and a safe switches from cash-out to conversion once the dollars per unit of
+Conversion Amount pass its Discount Rate. Discount-only safes stay out of the post-money
+safes' Liquidity Capitalization because their share count moves with the exit value. In a mixed outcome,
 Conversion Amounts stay fixed from the all-safes-included solve (the guide's Appendix II Q4
 convention); a strict §C.1 recomputation excluding cashed-out safes is not performed.
 
@@ -493,7 +542,15 @@ https://www.equidam.com/liquidation-preference/ · Hustle Fund, "Waterfall model
 startup exits" — https://www.hustlefund.vc/post/exit-waterfall-modeling · Frank Kiepura,
 "Valuing Securities Using the Option Pricing Method", The CPA Journal (Sept 2020), Exhibits
 1–3 — https://www.cpajournal.com/2020/09/09/valuing-securities-using-the-option-pricing-method/
-· CRV, "Liquidation Preference" — https://www.crv.com/content/liquidation-preference.
+· CRV, "Liquidation Preference" — https://www.crv.com/content/liquidation-preference
+· YC "Safe: Valuation Cap" (2016 pre-money form) §1(b), §2 —
+https://web.archive.org/web/20160414103913/http://www.ycombinator.com/docs/SAFE_Cap.rtf
+· YC "Post-Money Safe - MFN Only" §1(b) and "Post-Money Safe - Discount Only" §1(b), §1(d) —
+linked from https://www.ycombinator.com/documents · YC "Safe: Discount, no Valuation Cap"
+(2016 pre-money form) — https://web.archive.org/web/20160305022620/http://www.ycombinator.com/docs/SAFE_Discount.rtf
+· Ashurst Perkins Coie, "What is the Difference Between 'Pre-Money' and 'Post-Money'
+Valuation Cap SAFEs?" (June 15, 2021) —
+https://www.ashurstperkinscoie.com/en/insights/what-is-the-difference-between-pre-money-and-post-money-valuation-cap-safes/.
 
 ### Anti-dilution
 
@@ -508,7 +565,13 @@ mechanics that turn an adjusted price into shares.
 | `broadBase` | common, preferred as-converted, options as-exercised | the broad base ("A") |
 | `applyAntiDilution` | a series, an issuance, a basis, the broad base when needed | before/after conversion prices, ratios, as-converted counts, the extra common issued |
 | `conversionRatio` / `asConvertedShares` | original issue price, conversion price, preferred shares | OIP ÷ CP; floor(preferred × OIP ÷ CP) |
-| `payToPlayConsequence` | participated flag, mechanism | an explanation of the contractual consequence, never a payout |
+| `classifyIssuances` | issuances by category, the charter's Exempted Securities list and cap headroom | each issuance split into Exempted Securities and Additional Shares of Common Stock (NVCA §4.4.1(d)) |
+| `adjustForIssuances` | a series, any number of issuances, a basis, the broad base, exemptions, waivers | one adjustment per closing group (§4.4.6), exempt and waived issuances skipped (§4.4.2), each step listed |
+| `deemedIssuance` | an Option or Convertible Security's consideration and maximum common | the deemed issue of §4.4.3 and §4.4.5(b), or a deferral when the number is not calculable (capped SAFEs and notes) |
+| `downRoundIntoExistingSeries` | a series, new preferred of that series, the price paid, a basis | the series' adjusted conversion price, the combined series, and the preference the new shares carry beyond what was paid |
+| `splitAdjustedConversionPrice` / `stockDividendAdjustedConversionPrice` | the conversion price and common outstanding | the §4.5 split and combination and §4.6 stock-dividend adjustments |
+| `applyPayToPlay` | every preferred holding with its Offered Securities bought, the conversion terms | the §5A special mandatory conversion: Pro Rata Amounts with affiliates aggregated, shares converted at the pre-financing price or moved to a shadow series, preference removed |
+| `payToPlayConsequence` | participated flag, mechanism | a plain-language explanation of the consequence |
 | `toWaterfallSeries` | a series and its adjustment | the post-adjustment series shaped for the waterfall module |
 
 **Worked example.** The Springmeyer narrow-based adjustment, pinned in
@@ -519,18 +582,33 @@ CP2 = 2.00 × (4,000,000 + 2,500,000) ÷ (4,000,000 + 5,000,000) = 2.00 × 6.5 �
 $1.4444. As-converted = floor(8,000,000 ÷ 1.4444) = 5,538,631 shares, the article's
 "5.54 million". The same tests pin broad-based $1.7059 → 4,689,606 and full ratchet
 $1.00 → 8,000,000, and property-test the ordering ratchet ≤ narrow ≤ broad ≤ CP1.
+`lib/openstartup/__tests__/antiDilutionCharter.test.ts` extends the same facts through the
+charter mechanics: a 1,000,000-share plan grant alongside the round is exempt and leaves
+$1.7059 unchanged; the round's 5,000,000 shares split across two related closings still
+give $1.7059, while the same closings adjusted as unrelated issues compound to $1.8000 and
+then $1.7083; 2,500,000 more Series A sold at $1.00 is a deemed issue of 2,500,000 common
+and moves the broad-based price to $1.8276, leaving the new shares $2,500,000 of
+preference beyond the $2,500,000 paid.
 
 **Serves:** [Close a priced equity round](https://ultrametric.ai/processes/close-a-priced-equity-round) (n1 `weightedAverageConversionPrice`) · [Take a down round or recap](https://ultrametric.ai/processes/take-a-down-round-or-recap) (n3 `weightedAverageConversionPrice`)
 
-**Honesty boundaries.** Price-based adjustments only: exempt-issuance carve-outs are the
-charter's list, applied by the caller first, and pay-to-play consequences are explained
-rather than computed into dollars. Adjusted prices round to 4 decimals (a barely-dilutive
-issuance can round back to CP1); the charter's own price precision controls, so every
-result is `needsReview`.
+**Honesty boundaries.** The model charter's clauses are bracketed choices, so the caller
+supplies its own Exempted Securities list, cap headroom, approval facts, closing groups and
+pay-to-play terms; the defaults are the model's unbracketed clauses. A capped clause's excess
+takes a pro-rata share of the consideration, where the charter leaves the split to the board.
+Between unrelated issues the broad base adds the issued shares (exercises and conversions
+excepted, since the base already counts them) and the series' own as-converted increase;
+other series' increases are the caller's to add. Liquidation
+preference here is shares × OIP × multiple, before dividends. Adjusted prices round to 4
+decimals, the model's "nearest [one-hundredth of a cent]" (a barely-dilutive issuance can
+round back to CP1); split and stock-dividend adjustments are proportionate and unrounded.
+Every result is `needsReview`.
 
-**Sources.** NVCA Model Certificate of Incorporation
-(https://nvca.org/model-legal-documents/; the COD is a document download, and the same
-formula is printed by Cooley GO) · Cooley GO, "What You Need to Know About Down Round
+**Sources.** NVCA Model Amended and Restated Certificate of Incorporation, Article Fourth,
+Part B §4.1.1, §4.4.1–§4.4.6, §4.5, §4.6 and §5A (the .docx at
+https://nvca.org/recommends/certificate-of-incorporation/; the index page
+https://nvca.org/model-legal-documents/ blocks scripted fetches, and Cooley GO prints the same
+weighted-average formula) · Cooley GO, "What You Need to Know About Down Round
 Financings" (https://www.cooleygo.com/down-round-financings/) · Bryan Springmeyer,
 "Anti-Dilution Provisions in Venture Capital Transactions"
 (https://www.calstartuplawfirm.com/business-lawyer-blog/anti-dilution-provisions.php) ·
@@ -629,6 +707,7 @@ dated 409A law rules, taking the 409A fair market value as an input it cannot pr
 | `PRESUMPTION_METHODS` / `checkMethodEligibility` | explicit presumption-route inputs | per-method findings; judgments flag |
 | `refreshTriggerChecklist` | FMV date, grant date, events | refresh recommendation |
 | `penaltyIllustration409a` | hypothetical includible amount, underpayment rows | the 20% line plus a simple-interest line |
+| `fmvHistoryReport` | recorded valuations, grants, material events, status date | per-grant findings against the valuation in effect, current refresh status, and a flat warning list |
 
 **Worked example.** The penalty illustration from
 `lib/openstartup/__tests__/grant409aSanity.test.ts`, replaying the percentages of IRC
@@ -879,6 +958,41 @@ Rev. Proc. 2024-40 § 2.11 (https://www.irs.gov/pub/irs-drop/rp-24-40.pdf) · Re
 `us-fed.iso-exercise-no-regular-income`, `us-fed.iso-holding-periods-disqualifying`,
 `us-fed.iso-100k-limit`, `us-fed.iso-amt-adjustment`, `us-fed.amt-exemption-2025`,
 `us-fed.amt-exemption-2026`.
+
+### Form 3921 data
+
+`lib/openstartup/form3921.ts` prepares Form 3921 data from recorded incentive stock
+option exercises. It produces rows and a CSV; it does not file a return. Exercises
+that are not ISO exercises are rejected.
+
+| Function | Inputs | Returns |
+| --- | --- | --- |
+| `form3921Returns` | exercises (`exerciseId`, `employeeRef`, `optionType`, `grantDate`, `exerciseDate`, `exercisePricePerShare`, `fmvPerShareOnExerciseDate`, `sharesTransferred`, optional `transferorIsIssuer`); optional `taxYear`, and `otherInformationReturnCount` for that year | rows grouped by calendar year of exercise, each year's due dates and e-file requirement, and one CSV |
+| `form3921Row` | one exercise | Box 1 grant date, Box 2 exercise date, Box 3 exercise price per share, Box 4 FMV per share on the exercise date, Box 5 shares transferred, and `box6Required` |
+| `form3921DueDates` | calendar year of exercise | furnish-to-employee, paper-filing and e-filing dates |
+| `form3921Csv` | rows | CSV with a header row of the box columns |
+
+Box 6 (the name, address and TIN of the corporation whose stock is transferred) applies
+only when that corporation is not the transferor; the row carries a flag and the preparer
+adds the identity fields. The regular due dates are January 31 (employee copy), February 28
+(paper) and March 31 (electronic) of the year after the exercise, moved to Monday when
+they fall on a Saturday or Sunday. A filer with 10 or more information returns of any type
+in the year must e-file; with fewer than 10 Forms 3921 and no count of other returns,
+`eFileRequired` is `needs_review`.
+
+**Worked example.** `lib/openstartup/__tests__/form3921.test.ts` replays the dates the
+2025 General Instructions publish for Forms 3921: furnish by February 2, 2026 and file on
+paper by March 2, 2026 (January 31 and February 28, 2026 are Saturdays), e-file by
+March 31, 2026.
+
+**Honesty boundaries.** Legal holidays are not modeled; a legal holiday in the District
+of Columbia or the state where a paper return is filed also moves a date, so every result
+is `needsReview`. Names, addresses and TINs are outside the module.
+
+**Sources.** Instructions for Forms 3921 and 3922 (Rev. April 2025) —
+https://www.irs.gov/instructions/i3921 · General Instructions for Certain Information
+Returns (2025) — https://www.irs.gov/instructions/i1099gi · law rules
+`us-fed.form-3921-boxes`, `us-fed.form-3921-due-dates`.
 
 ### Employer payroll tax
 
