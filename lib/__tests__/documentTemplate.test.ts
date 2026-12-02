@@ -85,6 +85,9 @@ describe('document template engine', () => {
     expect(escapeTemplateText('# *bold* [link]')).toBe('\\# \\*bold\\* \\[link\\]')
     expect(formatTemplateValue('text', '- item')).toBe('\\- item')
     expect(formatTemplateValue('text', '1. item')).toBe('1\\. item')
+    expect(formatTemplateValue('text', '  # Example')).toBe('  \\# Example')
+    expect(formatTemplateValue('text', ' 2. item')).toBe(' 2\\. item')
+    expect(formatTemplateValue('text', 'A &copy; B')).toBe('A \\&copy; B')
     expect(formatTemplateValue('text', '> `code` <b>|')).toBe('\\> \\`code\\` \\<b\\>\\|')
   })
 
