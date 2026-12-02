@@ -803,6 +803,18 @@ function sameDayFindings(valuation: FmvRecord, events: readonly FmvMaterialEvent
     )
 }
 
+/** fmvAgeCheck reports only the age failure on a stale valuation; this keeps the recorded
+ * term sheets and material changes visible in that case. */
+function staleEventFindings(age: SanityFinding, since: readonly FmvMaterialEvent[]): SanityFinding[] {
+  if (age.level !== 'fail') return []
+  return since
+    .filter((e) => e.kind !== 'priced_round')
+    .map((e) =>
+      finding('event-after-valuation', 'flag', RULE_IDS_409A.staleness,
+        `A recorded ${e.kind.replace('_', ' ')}${e.label ? ` (${e.label})` : ''} on ${e.date} follows the valuation, which is also stale.`),
+    )
+}
+
 function warningCode(f: SanityFinding): FmvHistoryWarning['code'] {
   if (f.check === 'no-valuation') return 'no_valuation'
   if (f.check === 'strike-floor') return 'strike_below_fmv'
@@ -873,6 +885,7 @@ export function fmvHistoryReport(inputs: FmvHistoryInputs): FmvHistoryReport {
     const findings = [
       strikeFloorCheck(g.exercisePrice, valuation.fmvPerShare),
       ...refresh.findings,
+      ...staleEventFindings(refresh.findings[0], since),
       ...sameDayFindings(valuation, events),
     ]
     return {
@@ -899,7 +912,7 @@ export function fmvHistoryReport(inputs: FmvHistoryInputs): FmvHistoryReport {
   } else {
     const since = events.filter((e) => e.date > latest.effectiveDate && e.date <= inputs.asOf)
     const refresh = refreshTriggerChecklist(latest.effectiveDate, inputs.asOf, eventFlags(since))
-    const findings = [...refresh.findings, ...sameDayFindings(latest, events)]
+    const findings = [...refresh.findings, ...staleEventFindings(refresh.findings[0], since), ...sameDayFindings(latest, events)]
     const staleAfter = addUtcMonths(latest.effectiveDate, 12)
     const worstLevel = worstOf(findings)
     current = {

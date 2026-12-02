@@ -486,6 +486,20 @@ describe('fmvHistoryReport (recorded valuations against recorded grants; fiction
     expect(mc.grants[0].worstLevel).toBe('flag')
   })
 
+  it('keeps a term sheet visible when the valuation is also stale', () => {
+    const r = fmvHistoryReport({
+      valuations: [{ effectiveDate: '2025-01-01', fmvPerShare: 0.2 }],
+      grants: [{ id: 'g', grantDate: '2026-02-01', exercisePrice: 0.2 }],
+      events: [{ date: '2026-01-15', kind: 'term_sheet' }],
+      asOf: '2026-02-01',
+    })
+    expect(r.warnings.filter((w) => w.grantId === 'g').map((w) => [w.code, w.level])).toEqual([
+      ['valuation_stale', 'fail'],
+      ['event_after_valuation', 'flag'],
+    ])
+    expect(r.warnings.filter((w) => w.grantId === undefined).map((w) => w.code)).toEqual(['valuation_stale', 'event_after_valuation'])
+  })
+
   it('flags a round dated on the valuation effective date and uses the valuation for later grants', () => {
     const r = fmvHistoryReport({
       valuations,
