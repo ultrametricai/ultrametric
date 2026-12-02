@@ -1823,14 +1823,17 @@ export function waterfallSweep(
   if (exits.some((x) => !(x >= 0) || !Number.isFinite(x))) throw new RangeError('exit values must be finite and >= 0')
   const schedule = waterfallBreakpoints(inputs)
   const points = exits.map((exitValue) => {
-    const { equity, bonuses } = exitToEquity(exitValue, schedule.deductions)
+    const { net, carveOut, equity, bonuses } = exitToEquity(exitValue, schedule.deductions)
     const exact = allocateAtEquityValue(schedule, equity)
     const classTotals = schedule.classes.map((c) => schedule.securities.filter((s) => s.class === c).reduce((a, s) => a + (exact.get(s.id) ?? 0), 0))
     const cents = allocateCents(round2(equity), classTotals)
     const byClass = schedule.classes.map((c, i) => ({ class: c, total: cents[i]! }))
     const plans = schedule.deductions.bonusPlans ?? []
+    // The same cents as waterfallAnalysis: one bonus budget shared by largest remainder.
+    const bonus = bonuses.reduce((a, b) => a + b, 0)
+    const planCents = bonus > 0 ? allocateCents(round2(round2(net) - round2(equity) - round2(carveOut)), bonuses) : bonuses.map(() => 0)
     for (const c of [...new Set(plans.map((b) => b.class))]) {
-      const total = round2(plans.reduce((a, b, i) => a + (b.class === c ? bonuses[i]! : 0), 0))
+      const total = round2(plans.reduce((a, b, i) => a + (b.class === c ? planCents[i]! : 0), 0))
       const row = byClass.find((r) => r.class === c)
       if (row) row.total = round2(row.total + total)
       else byClass.push({ class: c, total })

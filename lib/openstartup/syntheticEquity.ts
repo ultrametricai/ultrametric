@@ -286,8 +286,8 @@ export function phantomPlan409a(facts: PhantomPlan409aFacts): PhantomPlan409aRes
             : 'The exclusion needs a base price at least equal to grant-date FMV on service recipient stock and no deferral feature beyond exercise.',
     })
     if (level === 'pass') return { classification: 'stock-right-exclusion', findings, needsReview: true }
-    if (level === 'flag') return { classification: 'needs_review', findings, needsReview: true }
   }
+  const exclusionOpen = findings.some((f) => f.check === 'stock-right-exclusion' && f.level === 'flag')
   const window = facts.paidWithinShortTermWindow
   if (window !== undefined || facts.forfeitureLapse === 'exit') {
     findings.push({
@@ -299,6 +299,7 @@ export function phantomPlan409a(facts: PhantomPlan409aFacts): PhantomPlan409aRes
     if (window === true) return { classification: 'short-term-deferral', findings, needsReview: true }
     if (window === undefined) return { classification: 'needs_review', findings, needsReview: true }
   }
+  if (exclusionOpen) return { classification: 'needs_review', findings, needsReview: true }
   const allowed = new Set<PhantomPaymentEvent>(['change-in-control', 'separation', 'fixed-date'])
   for (const e of facts.paymentEvents) {
     if (allowed.has(e)) {

@@ -237,6 +237,15 @@ describe('phantom units in the waterfall', () => {
 
   it('sweeps report before-stack payouts with the classes', () => {
     const inputs: WaterfallAnalysisInputs = { common: [{ name: 'Shareholders', shares: 10 * M }], phantomUnits: [{ name: 'Employee', units: 50_000, basePrice: 1, payout: 'before', referenceShares: 10 * M }] }
+    const tiny: WaterfallAnalysisInputs = {
+      common: [{ name: 'One', shares: 1 }],
+      phantomUnits: [
+        { name: 'P1', units: 1, basePrice: 0, payout: 'before', referenceShares: 10, class: 'A' },
+        { name: 'P2', units: 1, basePrice: 0, payout: 'before', referenceShares: 10, class: 'B' },
+      ],
+    }
+    const cents = waterfallSweep(tiny, [0.06]).points[0]!.byClass.reduce((a, c) => a + c.total, 0)
+    expect(Math.round(cents * 100)).toBe(6)
     const point = waterfallSweep(inputs, [50 * M]).points[0]!
     expect(point.byClass).toEqual([
       { class: 'Common', total: 49_800_000 },
@@ -285,6 +294,7 @@ describe('§ 409A checklist for phantom plans', () => {
     expect(phantomPlan409a({ ...base, forfeitureLapse: 'exit', paidWithinShortTermWindow: true }).classification).toBe('short-term-deferral')
     expect(phantomPlan409a({ ...base, forfeitureLapse: 'exit' }).classification).toBe('needs_review')
     expect(phantomPlan409a({ ...base, paidWithinShortTermWindow: true }).classification).toBe('short-term-deferral')
+    expect(phantomPlan409a({ ...base, holderExercises: true, forfeitureLapse: 'exit', paidWithinShortTermWindow: true }).classification).toBe('short-term-deferral')
   })
 
   it('time-vested units paid at an exit are deferred compensation; an IPO trigger fails', () => {
