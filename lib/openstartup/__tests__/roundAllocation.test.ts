@@ -325,11 +325,11 @@ describe('a round with pro rata, closings, pay-to-play and anti-dilution togethe
     { id: 'third', date: '2027-06-01', purchases: [{ holderId: 'seed-two', shares: '21111' }] },
   ]
   const participation = payToPlayParticipation({
-    closings,
+    closings: closings.map(({ id, date }) => ({ id, date })),
     windowEnds: '2027-04-15',
     offeredShares: allocation.offeredShares,
     rights: allocation.rights,
-    newInvestorCutbacks: allocation.newInvestors.map((n, i) => ({
+    newMoney: allocation.newInvestors.map((n, i) => ({
       holderId: requests[i]!.holderId,
       closingId: requests[i]!.closing,
       requestedShares: n.requestedShares,
@@ -340,8 +340,8 @@ describe('a round with pro rata, closings, pay-to-play and anti-dilution togethe
   it('counts purchases inside the window and caps holders that were cut back', () => {
     expect(participation.windowClosingId).toBe('second')
     expect(participation.holders).toEqual([
-      { holderId: 'lead', purchasedShares: '2000000', byClosing: [{ closingId: 'initial', shares: '2000000' }] },
       { holderId: 'seed-one', purchasedShares: '346666', byClosing: [{ closingId: 'initial', shares: '346666' }] },
+      { holderId: 'lead', purchasedShares: '2000000', byClosing: [{ closingId: 'initial', shares: '2000000' }] },
       { holderId: 'other-new', purchasedShares: '211112', byClosing: [{ closingId: 'second', shares: '211112' }], maxPermittedShares: '211112' },
       // The third closing's 21,111 is after the window.
       { holderId: 'seed-two', purchasedShares: '21111', byClosing: [{ closingId: 'second', shares: '21111' }], maxPermittedShares: '21111' },
@@ -420,19 +420,22 @@ describe('a round with pro rata, closings, pay-to-play and anti-dilution togethe
 
 describe('payToPlayParticipation', () => {
   const closings = [
-    { id: 'initial', date: '2027-03-01', purchases: [{ holderId: 'a', shares: '100' }] },
-    { id: 'second', date: '2027-04-01', purchases: [{ holderId: 'b', shares: '50' }, { holderId: 'a', shares: '10' }] },
+    { id: 'initial', date: '2027-03-01' },
+    { id: 'second', date: '2027-04-01' },
   ]
+  const request = (holderId: string, closingId: string, requestedShares: string, allocatedShares = requestedShares) =>
+    ({ holderId, closingId, requestedShares, allocatedShares })
 
   it('defaults the window to the initial closing', () => {
-    const r = payToPlayParticipation({ closings })
+    const r = payToPlayParticipation({ closings, newMoney: [request('a', 'initial', '100'), request('b', 'second', '50')] })
     expect(r.windowClosingId).toBe('initial')
     expect(r.holders).toEqual([{ holderId: 'a', purchasedShares: '100', byClosing: [{ closingId: 'initial', shares: '100' }] }])
   })
 
   it('caps every pro rata right in proportion when elections exceed the shares offered', () => {
-    // Super pro rata elections of 900 and 300 for 1,000 offered: x ⅚ → 750 and 250. A
+    // Super pro rata elections of 900 and 300 for 1,000 offered: × ⅚ → 750 and 250. A
     // holder that took none of its 600 entitlement could have kept floor(600 × 1,000 ÷ 1,200) = 500.
+    // Right b buys at the second closing and keeps its cap.
     const allocation = allocateProRata({
       offeredShares: '1000',
       rights: [
@@ -444,9 +447,10 @@ describe('payToPlayParticipation', () => {
     })
     expect(allocation.rights.map((r) => r.allocatedShares)).toEqual(['750', '250', '0'])
     const r = payToPlayParticipation({
-      closings: [{ id: 'initial', date: '2027-03-01', purchases: [{ holderId: 'a', shares: '750' }, { holderId: 'b', shares: '250' }] }],
+      closings,
+      windowEnds: '2027-04-01',
       offeredShares: allocation.offeredShares,
-      rights: allocation.rights,
+      rights: allocation.rights.map((x) => (x.holderId === 'b' ? { ...x, closingId: 'second' } : x)),
     })
     expect(r.holders.map((h) => [h.holderId, h.purchasedShares, h.maxPermittedShares])).toEqual([
       ['a', '750', '750'],
@@ -455,18 +459,35 @@ describe('payToPlayParticipation', () => {
     ])
   })
 
-  it('leaves a holder uncapped when any of its purchases was not cut back', () => {
+  it('keeps a full election that rounding left whole at its allocation', () => {
+    // Elections of 1 and 2 for 2 offered: largest remainder gives 1 each, with no cutback for a.
+    const allocation = allocateProRata({
+      offeredShares: '2',
+      rights: [
+        { holderId: 'a', source: 'investors_rights', heldShares: '1', basisShares: '2', takeUp: 'full' },
+        { holderId: 'b', source: 'investors_rights', heldShares: '1', basisShares: '1', takeUp: 'full' },
+      ],
+      newInvestors: [],
+    })
+    expect(allocation.rights.map((x) => [x.allocatedShares, x.cutbackShares])).toEqual([['1', '0'], ['1', '1']])
+    const r = payToPlayParticipation({ closings, offeredShares: allocation.offeredShares, rights: allocation.rights })
+    expect(r.holders.map((h) => h.maxPermittedShares)).toEqual(['1', '1'])
+  })
+
+  it('caps a request cut to zero, and leaves a holder uncapped when any request was not cut back', () => {
     const r = payToPlayParticipation({
       closings,
       windowEnds: '2027-04-01',
-      newInvestorCutbacks: [{ holderId: 'a', closingId: 'initial', requestedShares: '200', allocatedShares: '100' }],
+      newMoney: [request('a', 'initial', '200', '100'), request('a', 'second', '10'), request('z', 'second', '40', '0')],
     })
-    expect(r.holders.find((h) => h.holderId === 'a')).toEqual({
-      holderId: 'a', purchasedShares: '110', byClosing: [{ closingId: 'initial', shares: '100' }, { closingId: 'second', shares: '10' }],
-    })
+    expect(r.holders).toEqual([
+      { holderId: 'a', purchasedShares: '110', byClosing: [{ closingId: 'initial', shares: '100' }, { closingId: 'second', shares: '10' }] },
+      { holderId: 'z', purchasedShares: '0', byClosing: [], maxPermittedShares: '0' },
+    ])
   })
 
-  it('rejects a window before the initial closing and rights without the shares offered', () => {
+  it('rejects repeated closing ids, a window before the initial closing and rights without the shares offered', () => {
+    expect(() => payToPlayParticipation({ closings: [closings[0]!, { ...closings[1]!, id: 'initial' }] })).toThrow(/unique/)
     expect(() => payToPlayParticipation({ closings, windowEnds: '2027-02-01' })).toThrow(/before the initial closing/)
     expect(() => payToPlayParticipation({ closings, rights: [] })).toThrow(/offeredShares/)
   })

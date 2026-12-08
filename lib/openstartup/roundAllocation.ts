@@ -539,24 +539,21 @@ export function planClosings(input: ClosingPlanInput): ClosingPlan {
 // ---------------------------------------------------------------------------
 
 export interface ParticipationInput {
-  /** The round's closings in date order, initial first, with each closing's purchases. */
-  closings: { id: string; date: string; purchases: { holderId: string; shares: string }[] }[]
+  /** The round's closings in date order, initial first. */
+  closings: { id: string; date: string }[]
   /** Last day of the purchase window the company set in its pay-to-play notice. Purchases at
    * closings dated on or before it count. Default: the initial closing's date. */
   windowEnds?: string
-  /** allocateProRata's shares offered and rights, when the round allocated pro rata rights. */
+  /** allocateProRata's shares offered and rights, when the round allocated pro rata rights.
+   * Each right buys its allocatedShares at `closingId` (default: the initial closing). */
   offeredShares?: string
-  rights?: ProRataAllocation['rights']
-  /** New-money requests the allocation cut back, by holder and the closing they buy at. */
-  newInvestorCutbacks?: { holderId: string; closingId: string; requestedShares: string; allocatedShares: string }[]
+  rights?: (ProRataAllocation['rights'][number] & { closingId?: string })[]
+  /** Every new-money request, with the closing it buys at: the holder buys allocatedShares. */
+  newMoney?: { holderId: string; closingId: string; requestedShares: string; allocatedShares: string }[]
 }
 
 export const ParticipationInputSchema = z.object({
-  closings: z.array(z.object({
-    id,
-    date: z.string(),
-    purchases: z.array(z.object({ holderId: id, shares: quantity })).max(1000),
-  })).min(1).max(50),
+  closings: z.array(z.object({ id, date: z.string() })).min(1).max(50),
   windowEnds: z.string().optional(),
   offeredShares: quantity.optional(),
   rights: z.array(z.object({
@@ -568,8 +565,9 @@ export const ParticipationInputSchema = z.object({
     oversubscriptionShares: quantity,
     allocatedShares: quantity,
     proRataPct: z.string(),
+    closingId: id.optional(),
   })).max(1000).optional(),
-  newInvestorCutbacks: z.array(z.object({
+  newMoney: z.array(z.object({
     holderId: id, closingId: id, requestedShares: quantity, allocatedShares: quantity,
   })).max(1000).optional(),
 })
@@ -600,23 +598,26 @@ export interface Participation {
  * to buy after cutbacks, for antiDilution.ts applyPayToPlay (offeredSecuritiesPurchased and
  * maxPermitted). The NVCA charter's §5A.1 counts Offered Securities a holder buys "in such
  * Qualified Financing and within the time period specified by the Corporation", so purchases
- * at every closing dated on or before `windowEnds` count and later closings do not.
+ * at every closing dated on or before `windowEnds` count and later closings do not. Each
+ * purchase is a right's or a new-money request's allocated shares at its own closing.
  *
  * Clause (b) of "Pro Rata Amount" caps it at "the maximum number of Offered Securities that
  * such holder is permitted by the Corporation to purchase ... after giving effect to any
- * cutbacks or limitations". A holder is capped only when every way it bought was capped:
+ * cutbacks or limitations". A holder is capped only when every way it could buy was capped:
  * - a pro rata right is capped when elections exceeded the shares offered and were cut back
- *   in proportion: a full take-up is capped at its election less its cutback; a partial or
- *   no take-up at floor(entitlement × offered ÷ all elections), the share a full election
- *   would have kept;
+ *   in proportion: a full take-up at the shares its election kept (allocated less any
+ *   oversubscription); a partial or no take-up at floor(entitlement × offered ÷ all
+ *   elections), the share a full election would have kept;
  * - a new-money request inside the window is capped when the allocation cut it back: at the
- *   shares allocated.
- * A holder with an uncapped right or an uncut request, or with neither, has no cap. Whether
- * the charter treats a new-money carve-out as a cutback "applied on a pro rata basis to all
- * holders of Preferred Stock" is the charter's question: needsReview.
+ *   shares allocated, which may be zero.
+ * A holder with an uncapped right or an uncut request inside the window has no cap; nor does
+ * a holder with neither. Whether the charter treats a new-money carve-out as a cutback
+ * "applied on a pro rata basis to all holders of Preferred Stock" is the charter's question:
+ * needsReview.
  */
 export function payToPlayParticipation(input: ParticipationInput): Participation {
   payToPlayParticipationEntry.validate(input)
+  if (new Set(input.closings.map((c) => c.id)).size !== input.closings.length) fail('Closing ids must be unique.')
   for (const c of input.closings) parseIso(c.date, `closing ${c.id} date`)
   input.closings.forEach((c, i) => {
     if (i > 0 && c.date < input.closings[i - 1]!.date) fail(`Closing ${c.id} is dated before the closing it follows.`)
@@ -630,60 +631,55 @@ export function payToPlayParticipation(input: ParticipationInput): Participation
   const inWindow = input.closings.filter((c) => c.date <= windowEnds)
   const windowIds = new Set(inWindow.map((c) => c.id))
   const known = new Set(input.closings.map((c) => c.id))
-  for (const n of input.newInvestorCutbacks ?? []) {
-    if (!known.has(n.closingId)) fail(`${n.holderId}: unknown closing ${n.closingId}.`)
+  const rights = (input.rights ?? []).map((r) => ({ ...r, closingId: r.closingId ?? first.id }))
+  if (new Set(rights.map((r) => r.holderId)).size !== rights.length) fail('Each holder may hold one pro rata right.')
+  for (const x of [...rights, ...(input.newMoney ?? [])])
+    if (!known.has(x.closingId)) fail(`${x.holderId}: unknown closing ${x.closingId}.`)
+  for (const n of input.newMoney ?? [])
     if (big(n.allocatedShares) > big(n.requestedShares)) fail(`${n.holderId}: allocatedShares exceed requestedShares.`)
-  }
 
-  // Each holder's caps, one per way it bought; null marks an uncapped way.
+  const order: string[] = []
   const caps = new Map<string, (bigint | null)[]>()
-  const cap = (holderId: string, value: bigint | null) => caps.set(holderId, [...(caps.get(holderId) ?? []), value])
-  const rights = input.rights ?? []
+  const bought = new Map<string, Map<string, bigint>>()
+  const holder = (holderId: string) => {
+    if (!caps.has(holderId)) {
+      caps.set(holderId, [])
+      bought.set(holderId, new Map())
+      order.push(holderId)
+    }
+  }
+  const buy = (holderId: string, closingId: string, shares: bigint) => {
+    if (!windowIds.has(closingId)) return
+    const m = bought.get(holderId)!
+    m.set(closingId, (m.get(closingId) ?? ZERO) + shares)
+  }
   const elected = total(rights.map((r) => big(r.electedShares)))
   const offered = big(input.offeredShares ?? '0')
   for (const r of rights) {
-    if (elected <= offered) cap(r.holderId, null)
-    else if (big(r.cutbackShares) > ZERO && big(r.electedShares) === big(r.entitlementShares))
-      cap(r.holderId, big(r.electedShares) - big(r.cutbackShares))
-    else cap(r.holderId, (big(r.entitlementShares) * offered) / elected)
+    holder(r.holderId)
+    buy(r.holderId, r.closingId, big(r.allocatedShares))
+    const full = r.electedShares === r.entitlementShares && r.electedShares !== '0'
+    caps.get(r.holderId)!.push(
+      elected <= offered ? null
+      : full ? big(r.allocatedShares) - big(r.oversubscriptionShares)
+      : (big(r.entitlementShares) * offered) / elected,
+    )
   }
-  const cutback = new Map<string, bigint>()
-  for (const n of input.newInvestorCutbacks ?? [])
-    if (windowIds.has(n.closingId) && big(n.allocatedShares) < big(n.requestedShares)) {
-      const key = `${n.closingId}\u0000${n.holderId}`
-      cutback.set(key, (cutback.get(key) ?? ZERO) + big(n.allocatedShares))
-    }
-
-  const order: string[] = []
-  const bought = new Map<string, Map<string, bigint>>()
-  for (const c of inWindow)
-    for (const p of c.purchases) {
-      if (!bought.has(p.holderId)) {
-        bought.set(p.holderId, new Map())
-        order.push(p.holderId)
-      }
-      const m = bought.get(p.holderId)!
-      m.set(c.id, (m.get(c.id) ?? ZERO) + big(p.shares))
-    }
-  const rightHolders = new Set(rights.map((r) => r.holderId))
-  for (const [holderId, m] of bought)
-    for (const [closingId, shares] of m) {
-      // Pro rata purchases close at the initial closing: they are capped by the right, above.
-      const fromRight = rightHolders.has(holderId) && closingId === first.id
-      if (fromRight) continue
-      const key = `${closingId}\u0000${holderId}`
-      cap(holderId, cutback.has(key) ? shares : null)
-    }
-  for (const r of rights) if (!bought.has(r.holderId)) order.push(r.holderId)
+  for (const n of input.newMoney ?? []) {
+    if (!windowIds.has(n.closingId)) continue
+    holder(n.holderId)
+    buy(n.holderId, n.closingId, big(n.allocatedShares))
+    caps.get(n.holderId)!.push(big(n.allocatedShares) < big(n.requestedShares) ? big(n.allocatedShares) : null)
+  }
 
   const holders = order.map((holderId) => {
-    const m = bought.get(holderId) ?? new Map<string, bigint>()
-    const values = caps.get(holderId) ?? [null]
-    const capped = values.every((v) => v !== null)
+    const m = bought.get(holderId)!
+    const values = caps.get(holderId)!
+    const capped = values.length > 0 && values.every((v) => v !== null)
     return {
       holderId,
       purchasedShares: total([...m.values()]).toString(),
-      byClosing: [...m].map(([closingId, shares]) => ({ closingId, shares: shares.toString() })),
+      byClosing: [...m].filter(([, shares]) => shares > ZERO).map(([closingId, shares]) => ({ closingId, shares: shares.toString() })),
       ...(capped ? { maxPermittedShares: total(values as bigint[]).toString() } : {}),
     }
   })
@@ -693,6 +689,6 @@ export function payToPlayParticipation(input: ParticipationInput): Participation
       : `Purchases at closings after ${windowEnds} fall outside the pay-to-play purchase window and do not count (NVCA charter §5A.1 "within the time period specified by the Corporation").`,
   ]
   if (holders.some((h) => h.maxPermittedShares !== undefined))
-    notes.push('A holder whose purchases were all cut back is capped at what it was permitted to buy (clause (b) of "Pro Rata Amount"); the charter decides which cutbacks count.')
+    notes.push('A holder whose every purchase was cut back is capped at what it was permitted to buy (clause (b) of "Pro Rata Amount"); the charter decides which cutbacks count.')
   return { windowClosingId: inWindow[inWindow.length - 1]!.id, holders, needsReview: true, notes }
 }

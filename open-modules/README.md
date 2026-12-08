@@ -746,7 +746,7 @@ arithmetic is exact; percentages carry 8 decimal places. Invalid inputs raise `R
 | `proRataBasisShares` | a basis, the holder's and the company's share counts (outstanding, derivatives, converting, unissued pool) | `heldShares` and `basisShares` for that basis |
 | `allocateProRata` | `offeredShares`, `rights`, `newInvestors` | per right: entitlement, election, cutback, oversubscription and allocation; per new investor: allocation and cutback; unsold shares |
 | `planClosings` | holdings before the round, pool before and top-up, conversions, `closings` | per closing and final: shares issued, pool, fully diluted shares and ownership by holder |
-| `payToPlayParticipation` | `closings`, optional `windowEnds`, the allocation's `offeredShares` and `rights`, cut-back new-money requests | per holder: shares bought inside the pay-to-play window, by closing, and the most it was permitted to buy after cutbacks |
+| `payToPlayParticipation` | `closings`, optional `windowEnds`, the allocation's `offeredShares` and `rights` (each with its closing), every new-money request with its closing | per holder: shares bought inside the pay-to-play window, by closing, and the most it was permitted to buy after cutbacks |
 
 The `fully_diluted` basis follows NVCA IRA §4.1(b): common held including common issuable
 on the holder's preferred and Derivative Securities, over all common outstanding on the same
@@ -777,11 +777,11 @@ the whole round's new money.
 rights, several closings and a pay-to-play together. NVCA charter §5A.1 counts the Offered
 Securities a holder buys "within the time period specified by the Corporation", so purchases
 at closings dated on or before `windowEnds` (default: the initial closing) count and later
-ones do not. Clause (b) of the charter's "Pro Rata Amount" caps it at what the holder was
+ones do not; each purchase is a right's or a request's allocated shares at its own closing. Clause (b) of the charter's "Pro Rata Amount" caps it at what the holder was
 permitted to buy after cutbacks: a holder is capped when every way it bought was capped,
 that is a pro rata right cut back because elections exceeded the shares offered, or a
-new-money request the allocation cut back. A full take-up is capped at its election less
-its cutback; a partial or no take-up at floor(entitlement × offered ÷ all elections).
+new-money request the allocation cut back. A full take-up is capped at the shares its election
+kept; a partial or no take-up at floor(entitlement × offered ÷ all elections).
 `roundAllocation.test.ts` also replays one fictional down round with all the terms together:
 a pro rata carve-out across three closings, a pay-to-play window ending at the second
 closing, and broad-based weighted-average anti-dilution readjusted on the cumulative
