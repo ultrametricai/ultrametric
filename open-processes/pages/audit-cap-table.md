@@ -72,6 +72,8 @@ human · ~1 h
 
 Trace each holding and convertible balance to its supporting document and effective transaction. Recalculate class totals, reserve use and fully diluted views using the documented definitions, then compare with the equity platform and legal records. For each discrepancy, identify the affected position, evidence and proposed correction before changing the live data.
 
+- Ultrametric Cap Table is built by Ultrametric Inc, which publishes these processes. For a ledger kept there, `get_cap_table` returns integrity errors and warnings with event IDs and an `approvals` collection linking issuances to their consents, and `get_cap_table_audit` returns the recorded change history with the net change over a date range. These outputs feed the trace; the executed documents decide each discrepancy.
+
 <a id="step-3"></a>
 
 ### 3. Review board consents

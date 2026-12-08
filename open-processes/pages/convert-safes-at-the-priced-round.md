@@ -85,9 +85,10 @@ agent-runnable · ~10 min
 Collect all executed outstanding SAFEs, amendments and side letters, reconciling them to bank receipts and equity records. Identify the investor, amount, instrument version, conversion economics and special rights for each. Resolve missing signatures, inconsistent amendments and uncertain status with counsel so the conversion model starts from a complete set of controlling documents.
 
 - Canonical vendor: Carta
-- Vendor options: Carta, Pulley
+- Vendor options: Carta, Pulley, Ultrametric Cap Table (ours)
 - Ranked market: [equity-management](../../open-rankings/equity-management)
 - Sources: [Y Combinator SAFE documents](https://www.ycombinator.com/safe/)
+- Ultrametric Cap Table is built by Ultrametric Inc, which publishes these processes. There, `get_cap_table` with `convertibles` lists outstanding SAFEs and notes converted at their caps or at an assumed price, with the assumptions and any instrument left unconverted. Reconcile that list to the executed instruments and side letters.
 
 <a id="step-2"></a>
 
