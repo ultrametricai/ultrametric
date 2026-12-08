@@ -124,4 +124,54 @@ export const probes: LocalProbe[] = [
     expect: /# Vestd/,
     timeoutMs: 30_000,
   },
+  {
+    // Ultrametric Cap Table (built by Ultrametric Inc, which operates this site; disclosed in
+    // products.json). Its remote MCP server answers a keyless initialize with an OAuth
+    // protected-resource challenge.
+    probeId: 'mcp-authgate',
+    productId: 'ultrametric-cap-table',
+    storyIds: ['agentic-mcp-server'],
+    bin: 'curl',
+    argv: [
+      'sh', '-c',
+      `curl -si --max-time 20 -X POST https://api.ultrametric.ai/mcp -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' -d '${CURL_MCP_INIT.replace(/'/g, `'\\''`)}' | grep -i 'HTTP/\\|www-authenticate'`,
+    ],
+    displayCommand: `curl -si -X POST https://api.ultrametric.ai/mcp -H 'Content-Type: application/json' -d '<jsonrpc initialize>'  # the remote MCP server the plugin connects to`,
+    expect: /oauth-protected-resource/,
+    timeoutMs: 30_000,
+  },
+  {
+    // The protected-resource metadata is public. It names the authorization server and an
+    // empty scopes_supported list: no scoped cap-table permissions are published.
+    probeId: 'mcp-scopes-metadata',
+    productId: 'ultrametric-cap-table',
+    storyIds: ['agentic-scoped-keys', 'agentic-mcp-server'],
+    bin: 'curl',
+    argv: ['sh', '-c', 'curl -s --max-time 20 https://api.ultrametric.ai/.well-known/oauth-protected-resource/mcp | head -c 500'],
+    displayCommand: 'curl -s https://api.ultrametric.ai/.well-known/oauth-protected-resource/mcp  # authorization server and published scopes',
+    expect: /"scopes_supported":\[\]/,
+    timeoutMs: 30_000,
+  },
+  {
+    // The OpenAPI contract is served keyless and lists the cap-table operations.
+    probeId: 'openapi-cap-table-paths',
+    productId: 'ultrametric-cap-table',
+    storyIds: ['api-machine-spec', 'agentic-public-api'],
+    bin: 'curl',
+    argv: ['sh', '-c', `curl -s --max-time 30 https://api.ultrametric.ai/openapi.json | grep -o '"/cap-table/[a-z0-9-]*"' | sort -u`],
+    displayCommand: `curl -s https://api.ultrametric.ai/openapi.json | grep -o '"/cap-table/[a-z0-9-]*"' | sort -u  # the published contract's cap-table paths`,
+    expect: /\/cap-table\/read/,
+    timeoutMs: 40_000,
+  },
+  {
+    // A keyless read of the documented cap-table operation answers with an auth challenge.
+    probeId: 'api-auth-challenge',
+    productId: 'ultrametric-cap-table',
+    storyIds: ['equity-api-read', 'agentic-public-api'],
+    bin: 'curl',
+    argv: ['sh', '-c', `curl -s --max-time 20 -X POST https://api.ultrametric.ai/cap-table/read -H 'Content-Type: application/json' -d '{}' | head -c 200`],
+    displayCommand: `curl -s -X POST https://api.ultrametric.ai/cap-table/read -d '{}'  # the documented read operation, no credentials`,
+    expect: /AUTH_REQUIRED/,
+    timeoutMs: 30_000,
+  },
 ]
