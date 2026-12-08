@@ -1791,10 +1791,16 @@ function unitValue(p: Piece, k: number): number {
 }
 
 /** The units leaving a deductible grant's temporary difference, with their deductions. */
-function taxRecords(m: GrantModel): TaxRecord[] {
+function taxRecords(m: GrantModel, policy: StockCompPolicy): TaxRecord[] {
   const out: TaxRecord[] = []
   const iso_ = (d: number) => iso(d)
   for (const p of m.pieces) {
+    // A cancelled piece (ASC 718-20-35-9) or a Method 2 forfeiture keeps its recognized cost
+    // but can never give a deduction: its asset is written off when it closes.
+    if (p.closed && !m.liability) {
+      const c = p.closed.day
+      out.push({ day: c, cost: grantCost({ ...m, pieces: [p] }, c, c, policy), deduction: 0, what: '' })
+    }
     for (const x of p.exercises) {
       if (m.liability) {
         out.push({ day: x.day, cost: x.units * x.payout, deduction: x.units * x.payout, what: `exercise on ${iso_(x.day)}` })
@@ -1831,6 +1837,7 @@ function computeTaxEffects(
   tax: TaxInputs | undefined,
   to: number,
   framework: Framework,
+  policy: StockCompPolicy,
 ): TaxEffects {
   if (framework === 'ifrs')
     return {
@@ -1879,14 +1886,25 @@ function computeTaxEffects(
     if (treatment === 'iso' && m.g.type !== 'option') throw new RangeError(`grant ${m.g.id}: only options can be ISOs`)
     const row = { grantId: m.g.id, treatment, deferredTaxAssetEnding: 0, deductions: 0, excessTaxBenefit: 0 }
     if (treatment === 'iso') {
-      for (const x of (tax?.dispositions ?? []).filter((y) => y.grantId === m.g.id)) {
+      let sold = 0
+      const dispositions = (tax?.dispositions ?? []).filter((y) => y.grantId === m.g.id).sort((a, b) => a.date.localeCompare(b.date))
+      for (const x of dispositions) {
         const label = `disposition on ${x.date} for grant ${m.g.id}`
         const d = day(x.date, `${label}.date`)
         const ex = day(x.exerciseDate, `${label}.exerciseDate`)
         if (ex < m.grantDay || d < ex) throw new RangeError(`${label}: dates must run grant, exercise, sale`)
         if (!Number.isInteger(x.units) || x.units <= 0) throw new RangeError(`${label}: units must be a positive integer`)
-        const exercised = m.pieces.reduce((s, p) => s + sumUnits(p.exercises, ex) + earlyAtVest(m, p, ex), 0)
-        if (x.units > exercised) throw new RangeError(`${label}: more units than the ${exercised} exercised by the exercise date`)
+        // Shares acquired by the exercise date (exercises and early-exercise lots, less shares
+        // repurchased by the sale), less shares already sold in earlier dispositions.
+        const acquired = m.pieces.reduce(
+          (s, p) =>
+            s +
+            sumUnits(p.exercises, ex) +
+            p.early.reduce((n, y) => (y.kind === 'lot' && y.day <= ex ? n + y.units : y.kind === 'repurchase' && y.day <= d ? n + y.units : n), 0),
+          0,
+        )
+        sold += x.units
+        if (sold > acquired) throw new RangeError(`${label}: dispositions exceed the ${acquired} shares exercised by the exercise date`)
         // 26 U.S.C. §422(a)(1): disqualifying if within 2 years of grant or 1 year of exercise.
         if (iso(d) >= addMonthsClamped(m.g.grantDate, 24) && iso(d) >= addMonthsClamped(x.exerciseDate, 12))
           throw new RangeError(`${label}: the holding periods of 26 U.S.C. §422(a)(1) are met, so the sale is not a disqualifying disposition`)
@@ -1907,14 +1925,18 @@ function computeTaxEffects(
       grants.push(row)
       continue
     }
-    const explicit = (tax?.deductions ?? []).filter((x) => x.grantId === m.g.id)
-    const records = taxRecords(m).filter((x) => x.day <= to)
-    if (explicit.length > 0) {
-      for (const x of records) x.deduction = 0
-      for (const x of explicit) {
-        const d = day(x.date, 'tax.deductions.date')
-        if (d <= to) records.push({ day: d, cost: 0, deduction: x.amount, what: '' })
-      }
+    const records = taxRecords(m, policy).filter((x) => x.day <= to)
+    // A stated deduction covers the records on its date (replacing derived ones); a date with
+    // no record is a deduction on its own. Records left without a deduction stay missing.
+    const stated = new Map<number, number>()
+    for (const x of (tax?.deductions ?? []).filter((y) => y.grantId === m.g.id)) {
+      const d = day(x.date, 'tax.deductions.date')
+      if (d <= to) stated.set(d, (stated.get(d) ?? 0) + x.amount)
+    }
+    for (const [d, amount] of stated) {
+      const onDay = records.filter((x) => x.day === d && x.what !== '')
+      if (onDay.length === 0) records.push({ day: d, cost: 0, deduction: amount, what: '' })
+      else onDay.forEach((x, i) => (x.deduction = i === 0 ? amount : 0))
     }
     const unknown = records.filter((x) => x.deduction === null)
     if (unknown.length > 0) {
@@ -2313,7 +2335,7 @@ export function stockCompensationReport(rawInput: StockCompInput): StockCompRepo
     modifications: mods,
     splits,
     earlyExercise: earlyRows,
-    taxEffects: computeTaxEffects(models, bounds, cum, input.tax, to, framework),
+    taxEffects: computeTaxEffects(models, bounds, cum, input.tax, to, framework, policy),
     optionRollForwards: optionRfs,
     nonvestedRollForward: nonvested,
     disclosures,

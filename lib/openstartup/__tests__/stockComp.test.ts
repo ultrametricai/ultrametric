@@ -1424,6 +1424,85 @@ describe('Income tax effects (ASC 718-740; ASC 718-20-55-20 to 55-23 as amended 
     expect(() => runIso(20, '2027-03-01')).toThrow(/holding periods/)
   })
 
+  it('two dispositions cannot sell the same exercised shares twice', () => {
+    expect(() =>
+      stockCompensationReport({
+        policy: { attribution: 'graded', forfeitures: 'as-occur' },
+        grants: [isoGrant],
+        events: [{ type: 'exercise', grantId: 'iso', date: '2026-02-01', quantity: 1_000, sharePrice: 14 }],
+        tax: {
+          rate: 0.21,
+          treatments: [{ grantId: 'iso', treatment: 'iso' }],
+          dispositions: [
+            { grantId: 'iso', date: '2026-09-01', exerciseDate: '2026-02-01', units: 1_000, fairValueAtExercise: 14, salePrice: 20 },
+            { grantId: 'iso', date: '2026-10-01', exerciseDate: '2026-02-01', units: 1_000, fairValueAtExercise: 14, salePrice: 20 },
+          ],
+        },
+        report: years('2025-01-01', '2027-12-31'),
+      }),
+    ).toThrow(/dispositions exceed the 1000 shares/)
+  })
+  it('a disqualifying sale of early-exercised ISO shares is matched to the early-exercise lot', () => {
+    const t = stockCompensationReport({
+      policy: { attribution: 'graded', forfeitures: 'as-occur' },
+      grants: [isoGrant],
+      events: [{ type: 'early-exercise', grantId: 'iso', date: '2025-02-01', quantity: 1_000, sharePrice: 12 }],
+      tax: {
+        rate: 0.21,
+        treatments: [{ grantId: 'iso', treatment: 'iso' }],
+        dispositions: [{ grantId: 'iso', date: '2026-06-01', exerciseDate: '2025-02-01', units: 1_000, fairValueAtExercise: 12, salePrice: 20 }],
+      },
+      report: years('2025-01-01', '2026-12-31'),
+    }).taxEffects
+    expect(t.periods[1].disqualifyingDispositionBenefit).toBe(420)
+  })
+  it('an exercise and sale either side of a split use their own dates’ factors: 2,000 × $2 × 21% = $840', () => {
+    const t = stockCompensationReport({
+      policy: { attribution: 'graded', forfeitures: 'as-occur' },
+      grants: [isoGrant],
+      events: [{ type: 'exercise', grantId: 'iso', date: '2026-02-01', quantity: 1_000, sharePrice: 14 }],
+      splits: [{ date: '2026-04-01', ratio: 2 }],
+      tax: {
+        rate: 0.21,
+        treatments: [{ grantId: 'iso', treatment: 'iso' }],
+        dispositions: [{ grantId: 'iso', date: '2026-09-01', exerciseDate: '2026-02-01', units: 2_000, fairValueAtExercise: 14, salePrice: 10 }],
+      },
+      report: years('2025-01-01', '2026-12-31'),
+    }).taxEffects
+    expect(t.periods[1].disqualifyingDispositionBenefit).toBe(840)
+  })
+  it('a cancelled unvested award writes its deferred tax asset off at cancellation', () => {
+    const t = stockCompensationReport({
+      policy: { attribution: 'graded', forfeitures: 'as-occur' },
+      grants: [{ ...isoGrant, id: 'nso', fairValuePerUnit: 10, quantity: 100, tranches: [{ vestDate: '2027-01-01', quantity: 100 }] }],
+      events: [{ type: 'cancel', grantId: 'nso', date: '2025-07-01' }],
+      tax: { rate: 0.25, treatments: [{ grantId: 'nso', treatment: 'deductible' }] },
+      report: years('2025-01-01', '2025-12-31'),
+    }).taxEffects
+    expect(t.deferredTaxAssetEnding).toBe(0)
+    expect(t.periods[0].excessTaxBenefit).toBe(-250)
+  })
+  it('a stated deduction covers only its own date; an uncovered vesting stays missing', () => {
+    const rsa: StockCompGrant = {
+      id: 'rsa2',
+      type: 'rsa',
+      grantDate: '2025-01-01',
+      quantity: 100,
+      fairValuePerUnit: 10,
+      tranches: [
+        { vestDate: '2026-01-01', quantity: 50 },
+        { vestDate: '2027-01-01', quantity: 50 },
+      ],
+    }
+    const t = stockCompensationReport({
+      policy: { attribution: 'graded', forfeitures: 'as-occur' },
+      grants: [rsa],
+      tax: { rate: 0.25, deductions: [{ grantId: 'rsa2', date: '2026-01-01', amount: 600 }] },
+      report: years('2025-01-01', '2027-12-31'),
+    }).taxEffects
+    expect(t.status).toBe('needs_review')
+    expect(t.missing).toEqual(['deduction for grant rsa2: restricted stock vesting on 2027-01-01 (give sharePrice or tax.deductions)'])
+  })
   it('RSUs deduct the share value at settlement; restricted stock needs its vesting deduction stated', () => {
     const rsu: StockCompGrant = { id: 'rsu', type: 'rsu', grantDate: '2025-01-01', quantity: 100, fairValuePerUnit: 10, tranches: [{ vestDate: '2026-01-01', quantity: 100 }] }
     const r = stockCompensationReport({
