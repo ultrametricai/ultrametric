@@ -1114,6 +1114,22 @@ describe('warrants for preferred stock', () => {
     expect(row(r, 'W1')?.shares).toBeCloseTo(row(r, 'W2')?.shares as number, 6)
   })
 
+  it('a net-exercised warrant counts at its full share count in a pre-money safe capitalization', () => {
+    // 100 common + two 100-share warrants = 300, so the $100 safe at a $100 cap takes 300 shares
+    // whatever the warrants do; net exercise issues fewer than 100 shares but the base stays 300.
+    const inputs: WaterfallAnalysisInputs = {
+      common: [{ name: 'Founders', shares: 100 }],
+      safes: [{ name: 'Safe', amount: 100, preMoneyCap: 100 }],
+      preferredWarrants: [
+        { name: 'Net', terms: { originalIssuePrice: 1 }, shares: 100, exercisePrice: 1, exercise: 'net', onSale: 'exercise-or-expire' },
+        { name: 'Cash', terms: { originalIssuePrice: 1 }, shares: 100, exercisePrice: 1.4, exercise: 'cash', onSale: 'exercise-or-expire' },
+      ],
+    }
+    for (const exit of [150, 550, 2000]) {
+      expect(waterfallAnalysis(inputs, exit).schedule.securities.find((x) => x.name === 'Safe')?.shares, `${exit}`).toBe(300)
+    }
+  })
+
   it('escrow, shared class labels, cent rounding, names and empty sweeps', () => {
     // $27M pro-rata escrow at $30M: the warrant's $100,000 cost exceeds its closing payment.
     const escrowed = waterfallAnalysis({ ...structure(), deductions: { escrow: { amount: 27 * M, allocation: 'pro-rata' } } }, 30 * M)

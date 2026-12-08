@@ -1546,13 +1546,14 @@ function resolvedSafeTerms(safes: readonly AnalysisSafe[]): SafeLiquidityTerms[]
 function safeConversionShares(inputs: WaterfallAnalysisInputs, securities: readonly SecuritySummary[], terms: readonly SafeLiquidityTerms[]): number[] {
   const safes = inputs.safes ?? []
   const forms = terms.map((t) => t.capBasis)
+  const warrants = warrantCapitalization.get(inputs)
   // Every outstanding option and warrant counts, vested or not, in or out of the money (both
   // forms say "all outstanding vested and unvested options, warrants").
   const base =
     inputs.common.reduce((a, h) => a + h.shares, 0) +
     (inputs.options ?? []).reduce((a, o) => a + o.shares, 0) +
-    securities.filter((s) => s.kind === 'preferred').reduce((a, s) => a + s.residualShares, 0) +
-    (unexercisedWarrantShares.get(inputs) ?? 0)
+    securities.filter((s) => s.kind === 'preferred' && !warrants?.names.has(s.id)).reduce((a, s) => a + s.residualShares, 0) +
+    (warrants?.shares ?? 0)
   const out = safes.map((safe, i) => (forms[i] === 'pre-money' ? floorShares((safe.amount * base) / (safe.preMoneyCap as number)) : 0))
   const postIdx = forms.flatMap((f, i) => (f === 'post-money' ? [i] : []))
   if (postIdx.length > 0) {
@@ -2384,9 +2385,12 @@ export function waterfallSweep(
 // Other warrants differ (automatic net exercise, a cash-out of the spread, other triggers), so
 // the exercise method and the sale treatment are inputs on each warrant.
 
-/** Unexercised, unexpired warrant shares (as converted) that count in a safe's Liquidity
- * Capitalization ("all outstanding ... warrants"), keyed by the resolved structure. */
-const unexercisedWarrantShares = new WeakMap<WaterfallAnalysisInputs, number>()
+/** Every unexpired preferred warrant counts in a safe's Liquidity Capitalization at its full
+ * share count as converted ("assuming exercise or conversion of all outstanding ... warrants"),
+ * whether it is exercised for cash, net or not at all, so the safe shares do not depend on the
+ * exercise decisions. `names` are the exercised warrants' series, left out of the preferred sum.
+ * Keyed by the resolved structure. */
+const warrantCapitalization = new WeakMap<WaterfallAnalysisInputs, { names: Set<string>; shares: number }>()
 
 const warrantScheduleNote = 'With preferred warrants the breakpoint schedule shown is the one at the highest exit value, where the most warrants are exercised.'
 
@@ -2454,8 +2458,10 @@ function warrantStructure(inputs: WaterfallAnalysisInputs, plans: readonly Warra
     ...rest,
     series: [...(rest.series ?? []), ...exercised.map(({ p, shares }) => ({ name: p.warrant.name, shares, ...p.terms }))],
   }
-  const outstanding = plans.reduce((a, p, i) => a + (p.decision !== 'expired' && !(received[i]! > 0) ? p.warrant.shares * (p.terms.conversionRatio ?? 1) : 0), 0)
-  unexercisedWarrantShares.set(structure, outstanding)
+  warrantCapitalization.set(structure, {
+    names: new Set(exercised.map(({ p }) => p.warrant.name)),
+    shares: plans.reduce((a, p) => a + (p.decision !== 'expired' ? p.warrant.shares * (p.terms.conversionRatio ?? 1) : 0), 0),
+  })
   const paidIn = exercised.reduce((a, { p }) => round2(a + (p.warrant.exercise === 'cash' ? round2(p.warrant.shares * p.warrant.exercisePrice) : 0)), 0)
   return { structure, paidIn }
 }
