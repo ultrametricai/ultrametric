@@ -14,10 +14,10 @@ const readFixture = (name: string) =>
 
 describe('founder-ops corpus validation', () => {
   it('the committed corpus passes every invariant', () => {
-    // Pinned to the newest checked_on in open-law/citations/registry.json (2026-12-02 — the
-    // Rev. Proc. 93-27/2001-43, § 409A regulation, tender-offer, § 160, IRS Form 3921, UK EMI/CSOP
-    // and French BSPCE citations) so the "checked date is in the future" invariant stays meaningful.
-    expect(validateFounderOps(new Date('2026-12-02T00:00:00Z'))).toEqual([])
+    // Pinned to the newest checked_on in open-law/citations/registry.json (2026-12-08, the
+    // CGI art. 163 bis G and loi n° 2026-103 citations) so the "checked date is in the future"
+    // invariant stays meaningful.
+    expect(validateFounderOps(new Date('2026-12-08T00:00:00Z'))).toEqual([])
   })
 
   it('collects malformed workflow JSON and invalid process definitions together', () => {

@@ -293,7 +293,8 @@ in `open-law/UK` or `open-law/FR`. Results are `needsReview: true`.
 | `convertAmount` | `amount`, `from`, `to`, optional `rate` (`base`, `quote`, `rate`, `date`, `source`) and `asOf` | the converted amount rounded half-up to 18 places with the rate used, or `needs_review` with the reason |
 | `checkUkPlanLimits` | `grants` (`id`, `holderId`, `plan` of `emi` or `csop`, `grantDate`, `shares`, optional `marketValueGbp` and `reductions`), optional `specifiedNorthernIrelandCompany` | per grant: `within_limits`, `over_limit` or `needs_review`, whole qualifying shares, limit findings with the value and excess in GBP, and the EMI notification deadline |
 | `emiNotificationDeadline` | `grantDate` | 6 July after the tax year of grant from 6 April 2024; 92 days after grant before then |
-| `checkBspceGrant` | `grantDate` and the known company, beneficiary and price facts | `conditions_met`, `conditions_not_met` or `needs_review`, with a finding per failed or unknown condition |
+| `bspceNaturalPersonHolding` | `holdings` (`holderId`, `classId`, `shares`), `classes` (`id`, optional `nominalValue`), `holders` (`id`, optional `kind`) | the share of capital held by individuals and qualifying legal persons, excluding venture investors from the denominator, as a `low`/`high` range over unclassified holders |
+| `checkBspceGrant` | `grantDate` and the known company, beneficiary and price facts, with `holdings` in place of `naturalPersonHoldingPct` | `conditions_met`, `conditions_not_met` or `needs_review`, with a finding per failed or unknown condition |
 
 A rate of `base` to `quote` means one unit of `base` equals `rate` units of `quote`. The
 module fetches no rates and does not invert one: a missing rate, a rate for the other
@@ -319,6 +320,11 @@ corporate-tax liability, individual holding (15% from 1 January 2026, 25% before
 market capitalisation (below €150 million), restructuring origin, the beneficiary's role,
 and an exercise price below an equivalent share issue in the six months before grant. An
 omitted issue history returns `needs_review`; an empty list states that there were none.
+`bspceNaturalPersonHolding` computes the holding ratio from the holdings at grant, by
+nominal value (by share count when one class is held): individuals and legal persons held
+at least 75% by individuals over the capital less the holdings of venture structures with
+no dependence link (BOI-RSA-ES-20-40-10 § 140-160). Unclassified holders widen the result
+to a range; the condition fails only when the top of the range is below the floor.
 
 German virtual share plans (VSOP) and other plan types have no cited rules here; a
 consumer records them with a jurisdiction and a tax-favoured flag and treats them as
@@ -328,8 +334,10 @@ consumer records them with a jurisdiction and a tax-favoured flag and treats the
 Finance Act 2026 s 13, Finance (No. 2) Act 2023 s 16, Finance Act 2024 s 13, HMRC manual
 pages ETASSUM51020, ETASSUM41230, ETASSUM56010 and SVM110050, and the BOFiP commentary
 BOI-RSA-ES-20-40-10 and BOI-RSA-ES-20-40-20 on CGI art. 163 bis G (versions of 28 May
-2026). `capTableInternational.test.ts` replays the ETASSUM41230 example (a £60,000 CSOP
-option leaves £190,000 of EMI headroom) and the BOFiP fifteen-year registration example.
+2026; article version of 21 February 2026 after loi n° 2026-103 art. 25).
+`capTableInternational.test.ts` replays the ETASSUM41230 example (a £60,000 CSOP option
+leaves £190,000 of EMI headroom), the BOFiP fifteen-year registration example and the
+BOFiP § 170 holding-ratio example.
 
 ### 83(b) election math
 
