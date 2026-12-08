@@ -192,9 +192,10 @@ manual form/portal · ~10 min
 Reconcile the executed equity documents with corporate approvals, consideration, and the actual issuance or transfer details. Resolve unmet legal conditions with counsel before treating proposed allocations as completed ownership changes. The responsible company officer should authorize the entries, then record each holder, class, quantity, transaction date, and restriction. Compare totals with the company records and link the supporting documents so future grants or financings start from supported holdings.
 
 - Canonical vendor: Carta
-- Vendor options: Carta, Pulley
+- Vendor options: Carta, Pulley, Ultrametric Cap Table (ours)
 - Ranked market: [equity-management](../../open-rankings/equity-management)
 - Sources: [Delaware General Corporation Law: Stock and dividends](https://delcode.delaware.gov/title8/c001/sc05/index.html) · [Delaware General Corporation Law: Meetings and stockholders](https://delcode.delaware.gov/title8/c001/sc07/index.html)
+- Ultrametric Cap Table is built by Ultrametric Inc, which publishes these processes. There, founder issuances are `cap_event` records: `preview_cap_table_update` checks them and `save_update` records them once the officer has authorized the entries.
 - If "An eligible founder's jurisdiction offers a transfer-date tax election and they have chosen it with tax advice": continue at step 6
 
 <a id="step-6"></a>
