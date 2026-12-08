@@ -623,12 +623,14 @@ interface Piece {
   /** Each movement keeps the exercise price in force when it was applied, so a same-day
    * repricing does not restate an earlier movement. */
   forfeits: { day: number; units: number; price?: number }[]
-  exercises: { day: number; units: number; payout: number; sharePrice?: number | undefined; price?: number }[]
-  expiries: { day: number; units: number; price?: number }[]
+  /** `value`: the unit's recognized grant-date value when the movement was applied, so a later
+   * same-day modification does not change it (the tax write-off of ASC 718-20-55-34). */
+  exercises: { day: number; units: number; payout: number; sharePrice?: number | undefined; price?: number; value?: number }[]
+  expiries: { day: number; units: number; price?: number; value?: number }[]
   /** 'forfeit' closes units forfeited after their original vest date under a Type I vesting
    * change (Method 2): their grant-date cost stays recognized. */
   closed?: { day: number; kind: 'cancel' | 'forfeit'; price?: number }
-  cancelledVested: { day: number; units: number; price?: number }[]
+  cancelledVested: { day: number; units: number; price?: number; value?: number }[]
   layers: Layer[]
   /** Set by a probable-to-probable or probable-to-improbable vesting change. */
   vestingChanged?: boolean
@@ -1253,7 +1255,7 @@ function applyEvent(m: GrantModel, e: StockCompEvent, framework: Framework): voi
     let left = e.quantity
     for (const p of vested) {
       const take = Math.min(left, outstandingVested(m, p, d))
-      if (take > 0) p.exercises.push({ day: d, units: take, payout, sharePrice: e.sharePrice, price: strike })
+      if (take > 0) p.exercises.push({ day: d, units: take, payout, sharePrice: e.sharePrice, price: strike, value: unitValue(p, d) })
       left -= take
       if (left === 0) break
     }
@@ -1285,7 +1287,7 @@ function applyEvent(m: GrantModel, e: StockCompEvent, framework: Framework): voi
     if (!Number.isInteger(qty) || qty < 0 || qty > available)
       throw new RangeError(`${label}: expire quantity must be an integer up to the ${available} vested outstanding units`)
     const parts = splitInteger(qty, vested.map((p) => outstandingVested(m, p, d)))
-    vested.forEach((p, i) => parts[i]! > 0 && p.expiries.push({ day: d, units: parts[i]!, price: strikeNow }))
+    vested.forEach((p, i) => parts[i]! > 0 && p.expiries.push({ day: d, units: parts[i]!, price: strikeNow, value: unitValue(p, d) }))
     return
   }
   if ((e.type === 'cancel' || e.type === 'modify') && m.liability)
@@ -1311,7 +1313,7 @@ function applyEvent(m: GrantModel, e: StockCompEvent, framework: Framework): voi
     }
     const vested = pieces.filter((p) => outstandingVested(m, p, d) > 0)
     const parts = splitInteger(left, vested.map((p) => outstandingVested(m, p, d)))
-    vested.forEach((p, i) => parts[i]! > 0 && p.cancelledVested.push({ day: d, units: parts[i]!, price: strikeNow }))
+    vested.forEach((p, i) => parts[i]! > 0 && p.cancelledVested.push({ day: d, units: parts[i]!, price: strikeNow, value: unitValue(p, d) }))
     return
   }
   // modify
@@ -1809,13 +1811,13 @@ function taxRecords(m: GrantModel, policy: StockCompPolicy): TaxRecord[] {
       const strike = m.g.type === 'rsu' || m.g.type === 'rsa' ? 0 : (x.price ?? latestAt(m.priceHistory, x.day).price)
       out.push({
         day: x.day,
-        cost: x.units * unitValue(p, x.day),
+        cost: x.units * (x.value ?? unitValue(p, x.day)),
         deduction: x.sharePrice === undefined ? null : x.units * Math.max(0, x.sharePrice - strike),
         what: `${m.g.type === 'rsu' ? 'settlement' : 'exercise'} on ${iso_(x.day)} (sharePrice)`,
       })
     }
     if (m.liability) continue
-    for (const x of [...p.expiries, ...p.cancelledVested]) out.push({ day: x.day, cost: x.units * unitValue(p, x.day), deduction: 0, what: '' })
+    for (const x of [...p.expiries, ...p.cancelledVested]) out.push({ day: x.day, cost: x.units * (x.value ?? unitValue(p, x.day)), deduction: 0, what: '' })
     const vd = vestDayAt(p, Infinity)
     if (!(p.closed && p.closed.day <= vd)) {
       const early = earlyAtVest(m, p, vd)
@@ -1886,7 +1888,7 @@ function computeTaxEffects(
     if (treatment === 'iso' && m.g.type !== 'option') throw new RangeError(`grant ${m.g.id}: only options can be ISOs`)
     const row = { grantId: m.g.id, treatment, deferredTaxAssetEnding: 0, deductions: 0, excessTaxBenefit: 0 }
     if (treatment === 'iso') {
-      let sold = 0
+      const sold = new Map<number, number>()
       const dispositions = (tax?.dispositions ?? []).filter((y) => y.grantId === m.g.id).sort((a, b) => a.date.localeCompare(b.date))
       for (const x of dispositions) {
         const label = `disposition on ${x.date} for grant ${m.g.id}`
@@ -1894,17 +1896,15 @@ function computeTaxEffects(
         const ex = day(x.exerciseDate, `${label}.exerciseDate`)
         if (ex < m.grantDay || d < ex) throw new RangeError(`${label}: dates must run grant, exercise, sale`)
         if (!Number.isInteger(x.units) || x.units <= 0) throw new RangeError(`${label}: units must be a positive integer`)
-        // Shares acquired by the exercise date (exercises and early-exercise lots, less shares
-        // repurchased by the sale), less shares already sold in earlier dispositions.
+        // Each sale draws on the shares exercised (or early-exercised) on its exercise date,
+        // less the shares earlier sales took from that date.
         const acquired = m.pieces.reduce(
-          (s, p) =>
-            s +
-            sumUnits(p.exercises, ex) +
-            p.early.reduce((n, y) => (y.kind === 'lot' && y.day <= ex ? n + y.units : y.kind === 'repurchase' && y.day <= d ? n + y.units : n), 0),
+          (s, p) => s + p.exercises.reduce((n, y) => (y.day === ex ? n + y.units : n), 0) + p.early.reduce((n, y) => (y.kind === 'lot' && y.day === ex ? n + y.units : n), 0),
           0,
         )
-        sold += x.units
-        if (sold > acquired) throw new RangeError(`${label}: dispositions exceed the ${acquired} shares exercised by the exercise date`)
+        const soldFromLot = (sold.get(ex) ?? 0) + x.units
+        sold.set(ex, soldFromLot)
+        if (soldFromLot > acquired) throw new RangeError(`${label}: sales exceed the ${acquired} shares exercised on ${x.exerciseDate}`)
         // 26 U.S.C. §422(a)(1): disqualifying if within 2 years of grant or 1 year of exercise.
         if (iso(d) >= addMonthsClamped(m.g.grantDate, 24) && iso(d) >= addMonthsClamped(x.exerciseDate, 12))
           throw new RangeError(`${label}: the holding periods of 26 U.S.C. §422(a)(1) are met, so the sale is not a disqualifying disposition`)

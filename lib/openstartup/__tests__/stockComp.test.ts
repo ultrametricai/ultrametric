@@ -1440,7 +1440,7 @@ describe('Income tax effects (ASC 718-740; ASC 718-20-55-20 to 55-23 as amended 
         },
         report: years('2025-01-01', '2027-12-31'),
       }),
-    ).toThrow(/dispositions exceed the 1000 shares/)
+    ).toThrow(/sales exceed the 1000 shares exercised on 2026-02-01/)
   })
   it('a disqualifying sale of early-exercised ISO shares is matched to the early-exercise lot', () => {
     const t = stockCompensationReport({
@@ -1470,6 +1470,42 @@ describe('Income tax effects (ASC 718-740; ASC 718-20-55-20 to 55-23 as amended 
       report: years('2025-01-01', '2026-12-31'),
     }).taxEffects
     expect(t.periods[1].disqualifyingDispositionBenefit).toBe(840)
+  })
+  it('sales draw on their own exercise dates: newer shares can sell first', () => {
+    const t = stockCompensationReport({
+      policy: { attribution: 'graded', forfeitures: 'as-occur' },
+      grants: [isoGrant],
+      events: [
+        { type: 'exercise', grantId: 'iso', date: '2026-02-01', quantity: 500, sharePrice: 14 },
+        { type: 'exercise', grantId: 'iso', date: '2026-05-01', quantity: 500, sharePrice: 16 },
+      ],
+      tax: {
+        rate: 0.2,
+        treatments: [{ grantId: 'iso', treatment: 'iso' }],
+        dispositions: [
+          { grantId: 'iso', date: '2026-06-01', exerciseDate: '2026-05-01', units: 500, fairValueAtExercise: 16, salePrice: 20 },
+          { grantId: 'iso', date: '2026-07-01', exerciseDate: '2026-02-01', units: 500, fairValueAtExercise: 14, salePrice: 20 },
+        ],
+      },
+      report: years('2025-01-01', '2026-12-31'),
+    }).taxEffects
+    // 500 × $6 + 500 × $4 = $5,000 of deductions at 20%.
+    expect(t.periods[1].disqualifyingDispositionBenefit).toBe(1_000)
+  })
+  it('an exercise keeps the cost of its units when a same-day modification follows', () => {
+    const t = stockCompensationReport({
+      policy: { attribution: 'graded', forfeitures: 'as-occur' },
+      grants: [{ ...isoGrant, id: 'nso', fairValuePerUnit: 1, quantity: 100, tranches: [{ vestDate: '2025-06-01', quantity: 100 }] }],
+      events: [
+        { type: 'exercise', grantId: 'nso', date: '2025-09-01', quantity: 40, sharePrice: 10 },
+        { type: 'modify', grantId: 'nso', date: '2025-09-01', kind: 'other', fairValueBefore: 1, fairValueAfter: 2 },
+      ],
+      tax: { rate: 0.25, treatments: [{ grantId: 'nso', treatment: 'deductible' }] },
+      report: years('2025-01-01', '2025-12-31'),
+    }).taxEffects
+    // $40 of cost written off for the 40 exercised; the other 60 carry $1 + $1 = $120.
+    expect(t.periods[0].deferredTaxAssetWrittenOff).toBe(10)
+    expect(t.deferredTaxAssetEnding).toBe(30)
   })
   it('a cancelled unvested award writes its deferred tax asset off at cancellation', () => {
     const t = stockCompensationReport({
