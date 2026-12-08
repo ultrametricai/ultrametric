@@ -1261,7 +1261,7 @@ function resolveSecurities(inputs: WaterfallAnalysisInputs): { securities: Secur
         ...blank,
         id: base(safe.name),
         name: safe.name,
-        class: 'Safes',
+        class: 'SAFEs',
         kind: 'safe',
         mode: conversionAmount !== null ? 'discount-convertible' : n > 0 ? 'convertible' : 'claim-only',
         conversionAmount,
