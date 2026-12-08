@@ -1209,6 +1209,20 @@ describe('Early exercise of unvested options (ASC 718-10-55-31(a))', () => {
     )
     expect(r.earlyExercise[0]).toMatchObject({ repurchasedUnits: 0, liabilityEnding: 400, unvestedSharesEnding: 100 })
   })
+  it('a repurchase of early-exercised shares takes only those shares', () => {
+    const g = small([{ vestDate: '2029-01-01', quantity: 100 }])
+    const r = runSmall(
+      g,
+      [
+        { type: 'early-exercise', grantId: 's', date: '2026-03-01', quantity: 60 },
+        { type: 'forfeit', grantId: 's', date: '2026-04-01', quantity: 20, earlyExercised: true },
+      ],
+      '2026-01-01',
+      '2026-12-31',
+    )
+    expect(r.earlyExercise[0]).toMatchObject({ repurchasedUnits: 20, liabilityReleased: 80, unvestedSharesEnding: 40 })
+    expect(r.optionRollForwards[0].outstandingEnding.units).toBe(80)
+  })
   it('an acceleration after a forfeiture vests the surviving early-exercised shares', () => {
     const g = small([{ vestDate: '2029-01-01', quantity: 100 }])
     const r = runSmall(

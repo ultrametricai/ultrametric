@@ -262,6 +262,9 @@ export type StockCompEvent =
       /** A termination's post-termination exercise deadline for the vested units (options and
        * SARs); it replaces the contractual expiration in the roll-forward from this date. */
       exerciseDeadline?: string
+      /** The forfeiture is a repurchase of unvested early-exercised shares: it takes only those
+       * shares. By default a forfeiture takes options not early-exercised first. */
+      earlyExercised?: boolean
     }
   /** Vested units exercised (options, SARs) or settled (RSUs). sharePrice gives the intrinsic
    * value disclosed and, for cash SARs, the payout. */
@@ -423,6 +426,7 @@ export const StockCompEventSchema = z.discriminatedUnion('type', [
     quantity: z.number().optional(),
     allocation: z.enum(['pro-rata', 'latest-first']).optional(),
     exerciseDeadline: z.string().optional(),
+    earlyExercised: z.boolean().optional(),
   }),
   z.object({ type: z.literal('exercise'), ...base, quantity: z.number(), sharePrice: z.number().optional() }),
   z.object({ type: z.literal('early-exercise'), ...base, quantity: z.number(), sharePrice: z.number().optional() }),
@@ -1122,10 +1126,10 @@ function applyEvent(m: GrantModel, e: StockCompEvent, framework: Framework): voi
   const strikeNow = m.g.type === 'rsu' || m.g.type === 'rsa' ? 0 : latestAt(m.priceHistory, d).price
   if (e.type === 'forfeit') {
     const unvested = live().filter((p) => outstandingUnvested(m, p, d) > 0)
-    const available = unvested.reduce((s, p) => s + outstandingUnvested(m, p, d), 0)
+    const available = unvested.reduce((s, p) => s + (e.earlyExercised ? earlyUnvested(m, p, d) : outstandingUnvested(m, p, d)), 0)
     const qty = e.quantity ?? available
     if (!Number.isInteger(qty) || qty < 0 || qty > available)
-      throw new RangeError(`${label}: forfeit quantity must be an integer up to the ${available} unvested units`)
+      throw new RangeError(`${label}: forfeit quantity must be an integer up to the ${available} unvested ${e.earlyExercised ? 'early-exercised shares' : 'units'}`)
     // Units not early-exercised are forfeited first, across every tranche; early-exercised
     // shares only then, as repurchases.
     const allocate = (total: number, cap: (p: Piece) => number): number[] => {
@@ -1144,7 +1148,7 @@ function applyEvent(m: GrantModel, e: StockCompEvent, framework: Framework): voi
     }
     const earlyCap = (p: Piece) => earlyUnvested(m, p, d)
     const plainCap = (p: Piece) => outstandingUnvested(m, p, d) - earlyCap(p)
-    const plainTotal = unvested.reduce((s, p) => s + plainCap(p), 0)
+    const plainTotal = e.earlyExercised ? 0 : unvested.reduce((s, p) => s + plainCap(p), 0)
     const plainParts = allocate(Math.min(qty, plainTotal), plainCap)
     const earlyParts = allocate(qty - Math.min(qty, plainTotal), earlyCap)
     unvested.forEach((p, i) => {
