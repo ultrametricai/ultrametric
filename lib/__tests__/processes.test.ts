@@ -592,6 +592,9 @@ describe('vendor -> arena mapping', () => {
       // vendor_011 "Compare on evidence": our own surface, labeled '(ours)' — honest
       // affiliation, never passed off as an independently judged product.
       'productarena',
+      // Ultrametric Cap Table, labeled '(ours)': an unlinked chip until its equity-management
+      // bring-up (extract, judge, bias audit, derive) lands and the registry gains its arenaId.
+      'ultrametric_cap_table',
       // 2026-09-22 corpus expansion — real suppliers with no arena yet, shown as honest
       // unlinked chips: R&D-credit study shops, pen-test firms, 401(k) providers, MDMs,
       // EOR/status-page/questionnaire vendors, and mobile build/submit tooling.
