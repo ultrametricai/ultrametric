@@ -1223,6 +1223,25 @@ describe('Early exercise of unvested options (ASC 718-10-55-31(a))', () => {
     expect(r.earlyExercise[0]).toMatchObject({ repurchasedUnits: 20, liabilityReleased: 80, unvestedSharesEnding: 40 })
     expect(r.optionRollForwards[0].outstandingEnding.units).toBe(80)
   })
+  it('shares a performance shortfall leaves unvested are repurchased at vesting', () => {
+    const g: StockCompGrant = { ...small([{ vestDate: '2027-01-01', quantity: 100 }]), performance: [{ asOf: '2026-01-01', probable: true, quantity: 50 }] }
+    const r = runSmall(g, [{ type: 'early-exercise', grantId: 's', date: '2026-03-01', quantity: 100 }], '2027-01-01', '2027-12-31')
+    expect(r.earlyExercise[0]).toMatchObject({ vestedUnits: 50, reclassifiedToEquity: 200, repurchasedUnits: 50, liabilityReleased: 200, liabilityEnding: 0 })
+  })
+  it('a repurchase after a vesting extension, past the original vest date, takes the early-exercised shares', () => {
+    const g = small([{ vestDate: '2027-01-01', quantity: 100 }])
+    const r = runSmall(
+      g,
+      [
+        { type: 'early-exercise', grantId: 's', date: '2026-03-01', quantity: 60 },
+        { type: 'modify', grantId: 's', date: '2026-06-01', kind: 'change-vesting', newTranches: [{ vestDate: '2028-01-01', quantity: 100 }] },
+        { type: 'forfeit', grantId: 's', date: '2027-03-01', quantity: 20, earlyExercised: true },
+      ],
+      '2027-01-01',
+      '2027-12-31',
+    )
+    expect(r.earlyExercise[0]).toMatchObject({ repurchasedUnits: 20, liabilityEnding: 160 })
+  })
   it('an acceleration after a forfeiture vests the surviving early-exercised shares', () => {
     const g = small([{ vestDate: '2029-01-01', quantity: 100 }])
     const r = runSmall(

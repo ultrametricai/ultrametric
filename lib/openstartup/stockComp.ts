@@ -980,9 +980,14 @@ function splitPiece(m: GrantModel, p: Piece, units: number, d: number): Piece {
   // Early-exercised units stay with p as far as its surviving units allow; the rest move.
   const move = Math.max(0, earlyUnits(p, d) - (baseUnits(p, d) - units))
   p.grantedHistory.push({ from: d, granted: current - units })
-  for (const x of takeEarly(p, move, d, 'transfer')) np.early.push({ ...x, units: -x.units, lot: m.lotSeq++, kind: 'arrival' })
+  moveEarly(m, p, np, move, d)
   m.pieces.push(np)
   return np
+}
+
+/** Move `units` early-exercised shares from one piece to another on day d. */
+function moveEarly(m: GrantModel, from: Piece, to: Piece, units: number, d: number): void {
+  for (const x of takeEarly(from, units, d, 'transfer')) to.early.push({ ...x, units: -x.units, lot: m.lotSeq++, kind: 'arrival' })
 }
 
 /** Reduce p's early-exercise lots by `units` on day d, oldest lot first; returns the
@@ -1158,6 +1163,10 @@ function applyEvent(m: GrantModel, e: StockCompEvent, framework: Framework): voi
         // Method 2: the units would have vested under the original schedule, so their
         // grant-date cost stays recognized and only the incremental cost reverses.
         const target = splitPiece(m, p, take, d)
+        // The closed piece carries exactly the early-exercised shares this forfeiture takes.
+        const short = earlyParts[i]! - earlyUnits(target, d)
+        if (short > 0) moveEarly(m, p, target, short, d)
+        else if (short < 0) moveEarly(m, target, p, -short, d)
         target.closed = { day: d, kind: 'forfeit', price: strikeNow }
         takeEarly(target, earlyUnits(target, d), d, 'repurchase')
         for (const l of target.layers) {
@@ -1900,9 +1909,18 @@ export function stockCompensationReport(rawInput: StockCompInput): StockCompRepo
       row.liabilityEnding += liability(p, to)
       row.unvestedSharesEnding += earlyUnvested(m, p, to)
       const vd = vestDayAt(p, to)
-      const vestedNow = vd >= from && vd <= to ? earlyAtVest(m, p, vd) : 0
-      row.vestedUnits += vestedNow
-      if (vestedNow > 0) row.reclassifiedToEquity += earlyValue(p, vd)
+      if (vd >= from && vd <= to && !(p.closed && p.closed.day <= vd)) {
+        // Shares a performance shortfall leaves unvested are repurchased at vesting.
+        const held = earlyUnits(p, vd)
+        const vestedNow = earlyAtVest(m, p, vd)
+        if (held > 0) {
+          const value = earlyValue(p, vd)
+          row.vestedUnits += vestedNow
+          row.reclassifiedToEquity += (value * vestedNow) / held
+          row.repurchasedUnits += held - vestedNow
+          row.liabilityReleased += (value * (held - vestedNow)) / held
+        }
+      }
     }
     for (const k of ['cashReceived', 'liabilityBeginning', 'liabilityEnding', 'reclassifiedToEquity', 'liabilityReleased'] as const) row[k] = round2(row[k])
     earlyRows.push(row)
@@ -1928,7 +1946,7 @@ export function stockCompensationReport(rawInput: StockCompInput): StockCompRepo
       if (early > 0) {
         const value = earlyIntrinsic(p, vd)
         if (value === null) intrinsicKnown = false
-        else intrinsicExercised += value
+        else intrinsicExercised += (value * early) / earlyUnits(p, vd)
       }
       for (const x of p.exercises) {
         if (!inRange(x.day)) continue
