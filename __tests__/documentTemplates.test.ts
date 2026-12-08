@@ -68,7 +68,7 @@ describe('document templates', () => {
     expect(out).toContain('Exercise price per Option Share: £0.50')
     expect(out).toContain('When the option may be exercised:')
     expect(out).toContain('Performance conditions: annual revenue of £1,000,000')
-    expect(out).toContain('no later than 15 years after the date of grant')
+    expect(out).toContain('the day before the 15th anniversary of the date of grant')
     expect(out).toContain('on or before 6 July following the end of the tax year')
   })
 
