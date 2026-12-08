@@ -33,10 +33,22 @@
 // verbatim from fetched content; nothing is ever invented; a vendor with no llms.txt simply
 // contributes no discoveries (the absence is recorded in the queue entry's lastRun note).
 //
+// Bring-up (--bring-up, with explicit --category/--product): the target lives only in
+// rankings-engine/seeds/approved-products-pending.json, staged there because lib/data.ts
+// requires a verdict for every rostered cell. The pass first moves the seed record into the
+// arena's products.json (schema-validated; the roster is written before the seed record is
+// removed, so an interrupted move is resumable rather than lost), then runs the same stages
+// plus collect-community and logos — the two extra stages a product's first pass needs,
+// matching the radar bring-up (radar-bringup.ts). A first pass has no prior verdicts, so
+// churnDecision keeps every cell by its existing no-baseline rule; the churn gates for
+// re-spiked products are untouched. The move and the judged outputs land on the run's branch
+// together, so the PR is self-contained and main never holds a rostered-but-unjudged product.
+//
 // Invocation:
 //   pnpm tsx rankings-engine/scripts/spike-engine.ts                       # rank only (keyless)
 //   pnpm tsx rankings-engine/scripts/spike-engine.ts --process             # rank, then spike top due product
 //   pnpm tsx rankings-engine/scripts/spike-engine.ts --process --category payments --product adyen
+//   pnpm tsx rankings-engine/scripts/spike-engine.ts --process --bring-up --category payments --product newvendor
 //   pnpm tsx rankings-engine/scripts/spike-engine.ts --issue-body /tmp/spike-issue.md
 // Flags: --budget-urls N (default 12 new URLs per pass) · --dry-run (no writes) ·
 //        --offline (rank without network; skips nothing else)
@@ -51,6 +63,7 @@ import { EvidenceSchema, ProductSchema, type Verdict } from '../../lib/schemas'
 
 export const QUEUE_FILE = path.join(DATA_DIR, 'spike-queue.json')
 export const PRIORITIES_FILE = path.join(DATA_DIR, 'spike-priorities.json')
+export const SEEDS_FILE = path.join(ROOT, 'rankings-engine', 'seeds', 'approved-products-pending.json')
 const STALENESS_REPORT_FILE = path.join(DATA_DIR, 'staleness-report.json')
 const POPULAR_FILE = path.join(DATA_DIR, 'popular-products.json')
 
@@ -313,6 +326,83 @@ export function rebuildQueue(now: Date, dryRun: boolean): SpikeQueue {
 }
 
 // ---------------------------------------------------------------------------
+// Bring-up: move an approved product from the pending-seeds file into its roster
+// ---------------------------------------------------------------------------
+
+// The pending-seeds document is read and written raw (same rule as spikeProduct's roster
+// writes): only the fields the move touches are typed, so sibling fields other lanes add
+// survive a rewrite byte-for-byte.
+export interface PendingSeedsDoc {
+  arenas?: Record<string, unknown[]>
+  [key: string]: unknown
+}
+
+// Pure: find the staged record for arena/productId, returning it with the document that
+// remains after the move (the arena key is dropped once its list empties; the file itself is
+// kept so its description and decision-record citations stay in place). Returns null when the
+// product is not staged. Unit-tested in rankings-engine/__tests__/spike-engine.test.ts.
+export function takeSeedRecord(
+  seeds: PendingSeedsDoc,
+  arena: string,
+  productId: string,
+): { record: Record<string, unknown>; remaining: PendingSeedsDoc } | null {
+  const rows = seeds.arenas?.[arena]
+  if (!Array.isArray(rows)) return null
+  const idx = rows.findIndex(
+    (r) => typeof r === 'object' && r !== null && (r as { id?: unknown }).id === productId,
+  )
+  if (idx === -1) return null
+  const record = rows[idx] as Record<string, unknown>
+  const left = rows.filter((_, i) => i !== idx)
+  const arenas = { ...seeds.arenas }
+  if (left.length > 0) arenas[arena] = left
+  else delete arenas[arena]
+  return { record, remaining: { ...seeds, arenas } }
+}
+
+// IO: validate the staged record against ProductSchema, append it to the arena roster, then
+// remove it from the seeds file — in that order, so a crash between the two writes leaves a
+// rostered-and-still-staged state the next invocation finishes (resumed: true) instead of a
+// lost record. The validation throws before any write. `seedsFile`/`rosterFile` are
+// parameters for the unit tests only; callers use the defaults.
+export function moveSeedToRoster(
+  arena: string,
+  productId: string,
+  dryRun = false,
+  seedsFile = SEEDS_FILE,
+  rosterFile?: string,
+): { resumed: boolean } {
+  const idRe = /^[a-z0-9][a-z0-9_-]*$/
+  if (!idRe.test(arena) || !idRe.test(productId))
+    throw new Error('spike-engine: --bring-up requires plain lowercase ids for --category and --product')
+  const roster = rosterFile ?? path.join(DATA_DIR, arena, 'products.json')
+  if (!fs.existsSync(roster))
+    throw new Error(`spike-engine: no roster at ${roster} — --bring-up targets an existing arena only`)
+  const seeds: PendingSeedsDoc = fs.existsSync(seedsFile)
+    ? (JSON.parse(fs.readFileSync(seedsFile, 'utf8')) as PendingSeedsDoc)
+    : { arenas: {} }
+  const take = takeSeedRecord(seeds, arena, productId)
+  const rosterRows = JSON.parse(fs.readFileSync(roster, 'utf8')) as Array<{ id?: unknown }>
+  const rostered = rosterRows.some((p) => p.id === productId)
+  if (!take && !rostered)
+    throw new Error(`spike-engine: ${arena}/${productId} is neither staged in ${seedsFile} nor rostered — nothing to bring up`)
+  if (!take && rostered)
+    throw new Error(`spike-engine: ${arena}/${productId} is already rostered and not staged — run a plain spike pass without --bring-up`)
+  ProductSchema.parse(take!.record)
+  if (rostered) {
+    // A prior move wrote the roster and stopped before rewriting the seeds file; finish it.
+    if (!dryRun) writeJson(seedsFile, take!.remaining)
+    return { resumed: true }
+  }
+  if (!dryRun) {
+    rosterRows.push(take!.record)
+    writeJson(roster, rosterRows)
+    writeJson(seedsFile, take!.remaining)
+  }
+  return { resumed: false }
+}
+
+// ---------------------------------------------------------------------------
 // The spike pass
 // ---------------------------------------------------------------------------
 
@@ -347,7 +437,13 @@ interface PassResult {
   note: string
 }
 
-async function spikeProduct(arena: string, productId: string, urlBudget: number, dryRun: boolean): Promise<PassResult> {
+async function spikeProduct(
+  arena: string,
+  productId: string,
+  urlBudget: number,
+  dryRun: boolean,
+  bringUp = false,
+): Promise<PassResult> {
   const arenaDir = path.join(DATA_DIR, arena)
   const productsFile = path.join(arenaDir, 'products.json')
   // Read raw (not schema-parsed) everywhere this function WRITES back: zod .parse() strips
@@ -415,6 +511,9 @@ async function spikeProduct(arena: string, productId: string, urlBudget: number,
   //    their own caches, so unchanged evidence costs no LLM calls.
   runStage(['tsx', 'rankings-engine/cli.ts', 'crawl', '--category', arena, '--product', productId])
   runStage(['tsx', 'rankings-engine/cli.ts', 'extract', '--category', arena, '--product', productId])
+  // A first pass also collects community evidence, the stage the radar bring-up runs for new
+  // products; re-spikes keep their narrower surface.
+  if (bringUp) runStage(['tsx', 'rankings-engine/cli.ts', 'collect-community', '--category', arena, '--product', productId])
   runStage(['tsx', 'rankings-engine/cli.ts', 'probe', '--category', arena, '--product', productId])
   runStage(['tsx', 'rankings-engine/cli.ts', 'judge', '--category', arena, '--product', productId])
   runStage(['tsx', 'rankings-engine/cli.ts', 'judge', '--category', arena]) // reassemble verdicts.json
@@ -453,10 +552,13 @@ async function spikeProduct(arena: string, productId: string, urlBudget: number,
   })
   writeJson(verdictsFile, settled)
 
-  // 4. Re-derive and refresh intervals from the settled matrix.
+  // 4. Re-derive and refresh intervals from the settled matrix. A first pass also fetches the
+  //    product's logo, again matching the radar bring-up.
   runStage(['tsx', 'rankings-engine/cli.ts', 'derive', '--category', arena])
+  if (bringUp) runStage(['tsx', 'rankings-engine/cli.ts', 'logos', '--category', arena, '--product', productId])
   runStage(['tsx', 'rankings-engine/scripts/compute-confidence-intervals.ts', '--category', arena])
 
+  if (bringUp) notes.unshift('bring-up: first judge pass, every cell is new (no churn baseline)')
   return {
     urlsAdded,
     evidenceAdded,
@@ -494,6 +596,7 @@ export function buildIssueBody(queue: SpikeQueue, top = 10): string {
 
 interface Args {
   process: boolean
+  bringUp: boolean
   category?: string
   product?: string
   budgetUrls: number
@@ -502,10 +605,11 @@ interface Args {
 }
 
 export function parseArgs(argv: string[]): Args {
-  const args: Args = { process: false, budgetUrls: DEFAULT_URL_BUDGET, dryRun: false }
+  const args: Args = { process: false, bringUp: false, budgetUrls: DEFAULT_URL_BUDGET, dryRun: false }
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]
     if (a === '--process') args.process = true
+    else if (a === '--bring-up') args.bringUp = true
     else if (a === '--dry-run') args.dryRun = true
     else if (a === '--category') args.category = argv[++i]
     else if (a === '--product') args.product = argv[++i]
@@ -516,12 +620,34 @@ export function parseArgs(argv: string[]): Args {
   if (!Number.isFinite(args.budgetUrls) || args.budgetUrls < 0) throw new Error('spike-engine: bad --budget-urls')
   if ((args.category && !args.product) || (!args.category && args.product))
     throw new Error('spike-engine: --category and --product must be given together')
+  if (args.bringUp && !args.process) throw new Error('spike-engine: --bring-up requires --process')
+  if (args.bringUp && !args.category)
+    throw new Error('spike-engine: --bring-up requires an explicit --category and --product')
   return args
 }
 
 async function run(): Promise<void> {
   const args = parseArgs(process.argv.slice(2))
   const now = new Date()
+
+  if (args.bringUp) {
+    if (!process.env.ANTHROPIC_API_KEY && !args.dryRun) {
+      // Checked before the move: a keyless run must not leave a rostered-but-unjudged product.
+      throw new Error('spike-engine: --bring-up needs ANTHROPIC_API_KEY (the moved product must be judged in the same run)')
+    }
+    // The target lives only in the seeds file, so move it into the roster before the queue
+    // rebuild: a fresh roster row with no evidence ranks maximally stale and due.
+    const moved = moveSeedToRoster(args.category!, args.product!, args.dryRun)
+    if (args.dryRun) {
+      console.log(`spike-engine: dry run — ${args.category}/${args.product} is staged and schema-valid; no writes`)
+      return
+    }
+    console.log(
+      `spike-engine: bring-up — moved ${args.category}/${args.product} from ${path.relative(ROOT, SEEDS_FILE)} into the roster` +
+        (moved.resumed ? ' (finished a previously interrupted move)' : ''),
+    )
+  }
+
   let queue = rebuildQueue(now, args.dryRun)
   console.log(`spike-engine: queue ranked — ${queue.queue.length} products, top: ${queue.queue[0]?.arena}/${queue.queue[0]?.productId} @ ${queue.queue[0]?.priority}`)
 
@@ -539,7 +665,7 @@ async function run(): Promise<void> {
     console.log(`spike-engine: spiking ${target.arena}/${target.productId} (priority ${target.priority})`)
     let result: PassResult
     try {
-      result = await spikeProduct(target.arena, target.productId, args.budgetUrls, args.dryRun)
+      result = await spikeProduct(target.arena, target.productId, args.budgetUrls, args.dryRun, args.bringUp)
     } catch (err) {
       if (!args.dryRun) {
         target.status = 'error'

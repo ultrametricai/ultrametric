@@ -1430,9 +1430,11 @@ export function safeSaleTreatment(safe: AnalysisSafe): SafeTreatmentResult {
  * safeTreatmentReview). It is not a RangeError: the inputs are valid but incomplete. */
 export class SafeTreatmentNeedsReview extends Error {
   readonly status = 'needs_review' as const
-  constructor(readonly items: { safe: string; reason: string }[]) {
+  readonly items: { safe: string; reason: string }[]
+  constructor(items: { safe: string; reason: string }[]) {
     super(items.map((i) => i.reason).join(' '))
     this.name = 'SafeTreatmentNeedsReview'
+    this.items = items
   }
 }
 
