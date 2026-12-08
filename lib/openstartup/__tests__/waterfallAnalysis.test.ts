@@ -1164,3 +1164,12 @@ describe('warrants for preferred stock', () => {
     expect(() => waterfallAnalysis(structure({ terms: { originalIssuePrice: 1 } }), 1)).toThrow(/not both/)
   })
 })
+
+describe('erasable TypeScript', () => {
+  it('waterfall.ts loads under type stripping (no parameter properties, enums or namespaces)', async () => {
+    const { stripTypeScriptTypes } = await import('node:module')
+    const { readFileSync } = await import('node:fs')
+    const source = readFileSync(new URL('../waterfall.ts', import.meta.url), 'utf8')
+    expect(() => stripTypeScriptTypes(source)).not.toThrow()
+  })
+})
