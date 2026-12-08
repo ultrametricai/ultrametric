@@ -84,6 +84,8 @@ human · ~2.0 d
 
 Model the proposed term sheet’s effects on valuation, option-pool dilution, liquidation preferences, governance and participation rights against the current capitalization. Compare those outcomes with the fundraising goals and existing investor rights. Identify binding provisions with counsel and develop the founder’s negotiation positions, including terms that need board input.
 
+- Ultrametric Cap Table is built by Ultrametric Inc, which publishes these processes. Its `model_cap_table_round` tool previews a proposed round's dilution, pool top-up, pro rata allocations and closings against the recorded capitalization without saving (CLI: `cap-table round`).
+
 <a id="step-2"></a>
 
 ### 2. Sign the term sheet
@@ -239,6 +241,7 @@ Update the equity system for the completed financing, converted instruments, iss
 
 - Canonical vendor: Carta
 - Sources: [26 CFR 1.409A-1](https://www.ecfr.gov/current/title-26/chapter-I/subchapter-A/part-1/section-1.409A-1)
+- In Ultrametric Cap Table, the records returned by `model_cap_table_round` are saved with each closing on its date through `preview_cap_table_update` and `save_update`, after the equity owner reconciles them to the final closing schedule.
 
 
 <a id="by-country"></a>

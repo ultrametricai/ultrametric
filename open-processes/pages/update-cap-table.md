@@ -21,7 +21,7 @@ Keep the cap table current after new SAFEs, grants, or transfers — reconciled 
 | Elapsed including waits | ~50 min |
 | Agent support | partial |
 
-Carta integration planned. Requires reviewing and reconciling existing cap table data.
+Cap table tools with an API or MCP server can export the ledger at a date and compare it with an external export. Deciding which corrections have legal authority stays with the equity administrator and counsel.
 
 <a id="artifacts"></a>
 
@@ -68,6 +68,8 @@ agent-runnable · ~5 min
 
 Export the cap table and transaction history at a stated date before making updates. Include the security classes and fully diluted assumptions needed for a meaningful comparison, separating pending drafts from completed transactions. Keep this baseline so the equity administrator can identify the individual holdings and totals changed by the reconciliation.
 
+- Ultrametric Cap Table is built by Ultrametric Inc, which publishes these processes. It is one of the cap table tools that can produce this baseline: `get_cap_table` with `asOf` reads ownership at the stated date, and `knownAt` shows what the ledger recorded at an earlier time. The CLI command `cap-table export --format csv` (or `--format xlsx`) saves a copy pinned to the current ledger revision.
+
 <a id="step-2"></a>
 
 ### 2. Reconcile recent transactions
@@ -76,6 +78,8 @@ human · ~30 min
 
 
 Match recent grants, exercises, financings, transfers and cancellations to executed records and existing entries. Identify missing data, inconsistent terms and actions lacking legal authority separately. Show the proposed corrections with dates, holders, securities and quantities. The authorized equity administrator can correct supported records, while missing authority or conflicting terms go to counsel before ownership changes are recorded.
+
+- With Ultrametric Cap Table, `reconcile_cap_table` in `reconcile` mode compares an external export with the saved ledger and proposes corrections without saving. Corrections are `cap_correction` records (`amend`, `void`, `reissue`, `merge_holders`) checked with `preview_cap_table_update` and saved after the equity administrator approves them. `get_cap_table_audit` then shows who changed each record and when.
 
 <a id="step-3"></a>
 
