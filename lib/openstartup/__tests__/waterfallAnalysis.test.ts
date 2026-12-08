@@ -27,6 +27,9 @@ import {
   conversionEquilibrium,
   earnoutWaterfall,
   liquidityWaterfall,
+  safeSaleTreatment,
+  SafeTreatmentNeedsReview,
+  safeTreatmentReview,
   waterfallAnalysis,
   waterfallBreakpoints,
   waterfallScenarios,
@@ -451,9 +454,7 @@ describe('pre-money and unelected MFN safes at a liquidity event', () => {
     expect(allocateAtEquityValue(s, 5 * M).get('D10')).toBeCloseTo(1 * M / 0.9, 4)
   })
 
-  it("a capped safe's discount does not apply at a liquidity event; discount-only safes stay out of the post-money capitalization", () => {
-    const withDiscount = waterfallBreakpoints({ common: [{ name: 'F', shares: 10 * M }], safes: [{ name: 'S', amount: 1 * M, preMoneyCap: 10 * M, discountPct: 20 }] })
-    expect(withDiscount.securities.find((x) => x.name === 'S')?.shares).toBe(1 * M)
+  it('discount-only safes stay out of the post-money capitalization; invalid discount and MFN terms throw', () => {
     const mixed = waterfallBreakpoints({
       common: [{ name: 'F', shares: 9 * M }],
       safes: [
@@ -472,6 +473,104 @@ describe('pre-money and unelected MFN safes at a liquidity event', () => {
     expect(() => waterfallBreakpoints({ ...base, safes: [{ name: 'S', amount: 1 } as never] })).toThrow(/safes\[0\]/)
     expect(() => waterfallBreakpoints({ ...base, safes: [{ name: 'S', amount: 1, preMoneyCap: 10, postMoneyCap: 10 }] })).toThrow(/exactly one/)
     expect(() => waterfallBreakpoints({ ...base, safes: [{ name: 'S', amount: 1, preMoneyCap: 0 }] })).toThrow(/preMoneyCap/)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Safe form: YC standard forms keep YC's Liquidity Event terms; custom safes use the stated
+// sale treatment and return needs_review without one. YC lists three post-money forms (Valuation
+// Cap Only, Discount Only, MFN Only; https://www.ycombinator.com/documents) and none with both a
+// cap and a discount. Examples hand-derived from the form texts cited in waterfall.ts.
+// ---------------------------------------------------------------------------
+
+describe('safe form and stated sale treatment', () => {
+  type Treatment = { cashOutMultiple: number; conversion: 'none' | 'cap' | 'discount' | 'cap-or-discount' }
+  const capAndDiscount = (form?: 'custom', saleTreatment?: Treatment): WaterfallAnalysisInputs => ({
+    common: [{ name: 'Founders', shares: 10 * M }],
+    safes: [{ name: 'S', amount: 1 * M, preMoneyCap: 10 * M, discountPct: 20, ...(form ? { form } : {}), ...(saleTreatment ? { saleTreatment } : {}) }],
+  })
+
+  it('a cap plus a discount with no stated form matches no YC form and returns needs_review', () => {
+    const inputs = capAndDiscount()
+    expect(safeTreatmentReview(inputs)).toEqual({ status: 'needs_review', items: [{ safe: 'S', reason: expect.stringMatching(/no YC standard form/) }] })
+    expect(() => waterfallAnalysis(inputs, 5 * M)).toThrow(SafeTreatmentNeedsReview)
+  })
+
+  it('a custom safe with no stated sale treatment returns needs_review instead of YC terms', () => {
+    const inputs = capAndDiscount('custom')
+    expect(safeTreatmentReview(inputs).status).toBe('needs_review')
+    expect(safeSaleTreatment(inputs.safes![0]!)).toMatchObject({ status: 'needs_review', reason: expect.stringMatching(/saleTreatment/) })
+    expect(() => waterfallBreakpoints(inputs)).toThrow(SafeTreatmentNeedsReview)
+    let thrown: unknown
+    try {
+      waterfallScenarios(inputs, [1 * M])
+    } catch (e) {
+      thrown = e
+    }
+    expect(thrown).not.toBeInstanceOf(RangeError)
+    expect((thrown as SafeTreatmentNeedsReview).status).toBe('needs_review')
+  })
+
+  it("hand-derived: custom 'cap-or-discount' ($1M, $10M pre-money cap, 20% off) against 10,000,000 common", () => {
+    // Cap shares: $1M x 10,000,000 / $10M = 1,000,000. Conversion Amount: $1M / 0.8 = $1,250,000.
+    const inputs = capAndDiscount('custom', { cashOutMultiple: 1, conversion: 'cap-or-discount' })
+    const at = (exit: number) => waterfallAnalysis(inputs, exit)
+    const safe = (exit: number) => at(exit).rows.find((r) => r.kind === 'safe')
+    expect(safe(1 * M)).toMatchObject({ decision: 'cash-out', total: 1 * M })
+    // $5M: the discount route pays $1.25M; the cap route would pay 5M / 11 = $454,545.45.
+    expect(safe(5 * M)).toMatchObject({ decision: 'convert', total: 1_250_000 })
+    expect(at(5 * M).rows.find((r) => r.holder === 'Founders')?.total).toBe(3_750_000)
+    // The cap route takes over at v = $1.25M / 1,000,000 = $1.25: equity $1.25M + $1.25 x 10M.
+    const s = waterfallBreakpoints(inputs)
+    expect(s.breakpoints.some((b) => Math.abs(b.equityValue - 13.75 * M) < 1e-6 && b.events.some((e) => e.includes('converts at its cap')))).toBe(true)
+    // $25M: 1,000,000 of 11,000,000 shares, $25M / 11 = $2,272,727.27.
+    expect(safe(25 * M)?.total).toBe(2_272_727.27)
+    expect(at(25 * M).rows.find((r) => r.holder === 'Founders')?.total).toBe(22_727_272.73)
+    for (const equity of [1.1 * M, 5 * M, 13 * M, 14 * M, 25 * M]) {
+      const eq = conversionEquilibrium(inputs, equity)
+      const bp = allocateAtEquityValue(s, equity)
+      for (const sec of s.securities) expect(bp.get(sec.id) as number, `${sec.name} at ${equity}`).toBeCloseTo(eq.payouts[sec.id]!, 2)
+    }
+  })
+
+  it("hand-derived: custom 'cap' pays the capped result for the same instrument", () => {
+    // Only the cap route: $5M pays the greater of $1M and 5M / 11 = $454,545.45.
+    const r = waterfallAnalysis(capAndDiscount('custom', { cashOutMultiple: 1, conversion: 'cap' }), 5 * M)
+    expect(r.rows.find((x) => x.kind === 'safe')).toMatchObject({ decision: 'cash-out', total: 1 * M })
+    expect(r.schedule.notes.some((n) => n.startsWith('Custom safes use the sale treatment'))).toBe(true)
+  })
+
+  it('hand-derived: a custom 2x cash-out with a $10M post-money cap ($1M against 9,000,000 common)', () => {
+    // Post-money shares: 10% x 9,000,000 / 90% = 1,000,000. Claim $2M; converts above v = $2.
+    const inputs: WaterfallAnalysisInputs = {
+      common: [{ name: 'Founders', shares: 9 * M }],
+      safes: [{ name: 'S', amount: 1 * M, postMoneyCap: 10 * M, form: 'custom', saleTreatment: { cashOutMultiple: 2, conversion: 'cap' } }],
+    }
+    const safe = (exit: number) => waterfallAnalysis(inputs, exit).rows.find((r) => r.kind === 'safe')
+    expect(safe(10 * M)).toMatchObject({ decision: 'cash-out', total: 2 * M })
+    expect(waterfallBreakpoints(inputs).securities.find((x) => x.name === 'S')?.joinsAtEquityValue).toBeCloseTo(20 * M, 6)
+    expect(safe(30 * M)).toMatchObject({ decision: 'convert', total: 3 * M })
+  })
+
+  it("a custom 'none' safe is a cash-out claim; a discount route that never beats the cash-out is dropped", () => {
+    const none = waterfallBreakpoints(capAndDiscount('custom', { cashOutMultiple: 1.5, conversion: 'none' })).securities.find((x) => x.name === 'S')
+    expect(none).toMatchObject({ mode: 'claim-only', claim: 1.5 * M, shares: 0, safeForm: 'custom' })
+    const dominated = waterfallBreakpoints(capAndDiscount('custom', { cashOutMultiple: 1.5, conversion: 'discount' })).securities.find((x) => x.name === 'S')
+    expect(dominated).toMatchObject({ mode: 'claim-only', conversionAmount: null })
+  })
+
+  it('a stated YC form must carry exactly its own term; inferred forms are named in the notes', () => {
+    const base = { common: [{ name: 'F', shares: 9 * M }] }
+    expect(() => waterfallBreakpoints({ ...base, safes: [{ name: 'S', amount: M, postMoneyCap: 10 * M, discountPct: 20, form: 'yc-post-money-cap' }] })).toThrow(/carries postMoneyCap and no other/)
+    expect(() => waterfallBreakpoints({ ...base, safes: [{ name: 'S', amount: M, postMoneyCap: 10 * M, form: 'yc-pre-money-cap' }] })).toThrow(/carries preMoneyCap/)
+    expect(() => waterfallBreakpoints({ ...base, safes: [{ name: 'S', amount: M, postMoneyCap: 10 * M, saleTreatment: { cashOutMultiple: 1, conversion: 'cap' } }] })).toThrow(/only to form 'custom'/)
+    expect(() => waterfallBreakpoints({ ...base, safes: [{ name: 'S', amount: M, form: 'custom', saleTreatment: { cashOutMultiple: 1, conversion: 'cap' } }] })).toThrow(/needs postMoneyCap or preMoneyCap/)
+    const stated = waterfallBreakpoints({ ...base, safes: [{ name: 'S', amount: M, postMoneyCap: 10 * M, form: 'yc-post-money-cap' }] })
+    expect(stated.securities.find((x) => x.name === 'S')).toMatchObject({ safeForm: 'yc-post-money-cap', safeFormInferred: false, shares: 1 * M })
+    expect(stated.notes.some((n) => n.startsWith('No form stated'))).toBe(false)
+    const inferred = waterfallBreakpoints({ ...base, safes: [{ name: 'S', amount: M, postMoneyCap: 10 * M }] })
+    expect(inferred.securities.find((x) => x.name === 'S')).toMatchObject({ safeForm: 'yc-post-money-cap', safeFormInferred: true })
+    expect(inferred.notes).toContain("No form stated for S (yc-post-money-cap): the YC standard form matching the recorded terms applies. State form 'custom' with a saleTreatment for a non-standard instrument.")
   })
 })
 
@@ -830,7 +929,8 @@ function randomStructure(seed: number): WaterfallAnalysisInputs {
               { name: 'Safe', amount: 500_000, preMoneyCap: 8_000_000 },
               { name: 'Safe', amount: 500_000, mfn: true },
               { name: 'Safe', amount: 500_000, discountPct: 20 },
-            ]),
+              { name: 'Safe', amount: 500_000, preMoneyCap: 8_000_000, discountPct: 20, form: 'custom', saleTreatment: { cashOutMultiple: 1, conversion: 'cap-or-discount' } },
+            ] as const),
           ]
         : undefined,
   }

@@ -95,7 +95,7 @@ describe('document templates', () => {
     const purchase = 1_000_000
     const discount = 0.2
     const result = waterfallAnalysis(
-      { common: [{ name: 'Founders', shares: 10_000_000 }], safes: [{ name: 'Discount', amount: purchase, discountPct: 20 }] },
+      { common: [{ name: 'Founders', shares: 10_000_000 }], safes: [{ name: 'Discount', amount: purchase, discountPct: 20, form: 'custom', saleTreatment: { cashOutMultiple: 1, conversion: 'discount' } }] },
       11_250_000,
     )
     const price = result.commonValuePerShare
@@ -109,8 +109,10 @@ describe('document templates', () => {
     const out = renderTemplate(loadTemplateBody(safe), safe.fields, { ...safe.example, variant: 'cap-and-discount' })
     expect(out).toContain('"Liquidity Price" means the Valuation Cap divided by the Liquidity Capitalization (the Discount Rate does not apply to a Liquidity Event).')
     // $1M pre-money SAFE, $10M cap, 20% discount, 10M common, $11M sale: the cap-only terms pay $1M.
+    // The template is not a YC form, so the waterfall takes its stated sale treatment.
+    const capped = { name: 'Capped', amount: 1_000_000, preMoneyCap: 10_000_000, discountPct: 20, form: 'custom' as const }
     const result = waterfallAnalysis(
-      { common: [{ name: 'Founders', shares: 10_000_000 }], safes: [{ name: 'Capped', amount: 1_000_000, preMoneyCap: 10_000_000, discountPct: 20 }] },
+      { common: [{ name: 'Founders', shares: 10_000_000 }], safes: [{ ...capped, saleTreatment: { cashOutMultiple: 1, conversion: 'cap' } }] },
       11_000_000,
     )
     expect(result.rows.find((r) => r.kind === 'safe')?.total).toBe(1_000_000)
