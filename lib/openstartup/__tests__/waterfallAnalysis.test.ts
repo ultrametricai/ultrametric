@@ -571,6 +571,8 @@ describe('safe form and stated sale treatment', () => {
     const inferred = waterfallBreakpoints({ ...base, safes: [{ name: 'S', amount: M, postMoneyCap: 10 * M }] })
     expect(inferred.securities.find((x) => x.name === 'S')).toMatchObject({ safeForm: 'yc-post-money-cap', safeFormInferred: true })
     expect(inferred.notes).toContain("No form stated for S (yc-post-money-cap): the YC standard form matching the recorded terms applies. State form 'custom' with a saleTreatment for a non-standard instrument.")
+    const discount = waterfallBreakpoints({ ...base, safes: [{ name: 'D', amount: M, discountPct: 20 }] })
+    expect(discount.notes.some((n) => n.includes('D (yc-post-money-discount or yc-pre-money-discount, the same Liquidity Event terms)'))).toBe(true)
   })
 })
 

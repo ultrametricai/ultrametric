@@ -671,7 +671,9 @@ export interface AnalysisSafe {
   /** Purchase Amount in dollars: the Cash-Out Amount. */
   amount: number
   /** The form (SafeFormName). When omitted, the YC form matching the terms applies and the
-   * report names the SAFE; a cap plus a discount matches no YC form and needs a stated form. */
+   * report names the SAFE (a discount alone reports 'yc-post-money-discount'; the pre-money
+   * discount form has the same Liquidity Event terms); a cap plus a discount matches no YC form
+   * and needs a stated form. */
   form?: SafeFormName
   /** Required for form 'custom'; a custom SAFE without it returns needs_review. */
   saleTreatment?: SafeSaleTreatment
@@ -1882,7 +1884,9 @@ export function waterfallBreakpoints(inputs: WaterfallAnalysisInputs): Breakpoin
 function safeFormNotes(safes: readonly AnalysisSafe[]): string[] {
   const out: string[] = []
   const terms = resolvedSafeTerms(safes)
-  const inferred = safes.flatMap((s, i) => (terms[i]!.inferred ? [`${s.name} (${terms[i]!.form})`] : []))
+  // A discount alone matches both YC discount forms; their Liquidity Event terms are the same.
+  const label = (t: SafeLiquidityTerms) => (t.form === 'yc-post-money-discount' ? 'yc-post-money-discount or yc-pre-money-discount, the same Liquidity Event terms' : t.form)
+  const inferred = safes.flatMap((s, i) => (terms[i]!.inferred ? [`${s.name} (${label(terms[i]!)})`] : []))
   if (inferred.length > 0) {
     out.push(
       `No form stated for ${inferred.join(', ')}: the YC standard form matching the recorded terms applies. State form 'custom' with a saleTreatment for a non-standard instrument.`,
