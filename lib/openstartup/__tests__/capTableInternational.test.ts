@@ -267,7 +267,21 @@ describe('checkVsopAward', () => {
     expect(r.status).toBe('outside_rules')
     expect(r.findings.some((f) => f.code === 'EMPLOYMENT_INCOME')).toBe(false)
   })
-  it('rejects a payout before the grant', () => {
+  it('rejects a payout before the grant and malformed facts', () => {
     expect(() => checkVsopAward({ ...full, payoutDate: '2024-02-28' })).toThrow(RangeError)
+    const loose = (facts: Record<string, unknown>) => checkVsopAward({ ...full, ...facts } as Parameters<typeof checkVsopAward>[0])
+    expect(() => loose({ settlement: null })).toThrow(RangeError)
+    expect(() => loose({ settlement: 'shares' })).toThrow(RangeError)
+    expect(() => loose({ recipientEmployee: 'false' })).toThrow(RangeError)
+    expect(() => loose({ sociallyInsured: 1 })).toThrow(RangeError)
+  })
+  it('returns arrays a caller can change without affecting later results', () => {
+    const first = checkVsopAward(full)
+    first.reviewItems.length = 0
+    first.ruleIds.push('x')
+    const second = checkVsopAward(full)
+    expect(second.reviewItems.length).toBeGreaterThan(0)
+    expect(second.ruleIds).not.toContain('x')
+    expect(PLAN_TYPES.vsop.ruleIds).not.toContain('x')
   })
 })

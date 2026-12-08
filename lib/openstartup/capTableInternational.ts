@@ -627,6 +627,8 @@ const VSOP_REVIEW = [
   "The relief for multi-year remuneration under EStG § 34 is not mapped.",
   "No statutory valuation rule for virtual shares is mapped; the payout amount is the contract's.",
   "The cited rules tie taxation to the inflow of the payout; whether an earlier event is an inflow is not stated.",
+  "Whether the payout is made for the employment, rather than to the recipient as an investor, is a fact to confirm; the employment income finding assumes it is.",
+  "The inflow year assumes the payout is not current wages (a sonstiger Bezug); current wages follow the pay period under EStG § 38a Abs. 1 Satz 2.",
 ];
 
 /**
@@ -644,6 +646,10 @@ export function checkVsopAward(facts: VsopFacts): {
   needsReview: true;
 } {
   parseIso(facts.grantDate, "grantDate");
+  if (facts.settlement !== undefined && facts.settlement !== "cash" && facts.settlement !== "stock")
+    fail("settlement must be cash or stock");
+  for (const key of ["recipientEmployee", "domesticEmployer", "sociallyInsured"] as const)
+    if (facts[key] !== undefined && typeof facts[key] !== "boolean") fail(`${key} must be a boolean`);
   if (facts.payoutDate !== undefined) {
     parseIso(facts.payoutDate, "payoutDate");
     if (facts.payoutDate < facts.grantDate) fail("payoutDate cannot precede grantDate");
@@ -699,5 +705,5 @@ export function checkVsopAward(facts: VsopFacts): {
     : findings.some((f) => f.outcome === "needs_review" && f.code !== "ONE_OFF_PAYMENT")
       ? "needs_review"
       : "treatment_stated";
-  return { status, findings, taxYear, reviewItems: VSOP_REVIEW, ruleIds: PLAN_TYPES.vsop.ruleIds, needsReview: true };
+  return { status, findings, taxYear, reviewItems: [...VSOP_REVIEW], ruleIds: [...PLAN_TYPES.vsop.ruleIds], needsReview: true };
 }
