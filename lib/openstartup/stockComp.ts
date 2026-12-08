@@ -68,6 +68,16 @@
 // - Cash-settled SARs are liabilities remeasured at each reporting date until settlement
 //   (ASC 718-30-35-4); an exercised unit's cost is its cash payout.
 // - Exercises draw on vested units first-vested, first-exercised (ASC 718-20-55-34).
+// - Early exercise of unvested options: "Such an exercise is not substantive for accounting
+//   purposes" (ASC 718-10-55-31(a)), so cost keeps accruing over the original vesting and the
+//   units stay unvested options until they vest, when they count as exercised. The exercise
+//   price received is a liability until the shares vest, reclassified to equity as they vest
+//   and released when unvested shares are repurchased (Equity Methods, "Stock Option Early
+//   Exercises: Accounting Considerations", December 2021). The unvested shares are not
+//   outstanding for basic EPS (ASC 260-10-45-13, as applied in PwC's Financial statement
+//   presentation guide §7.4.3.5), so the report gives their count for the reconciliation of
+//   issued shares to basic EPS shares. Early exercise draws on the earliest-vesting units, and
+//   a forfeiture takes units not early-exercised before early-exercised ones (a repurchase).
 // - Disclosure tables: ASC 718-10-50-2(c) through (i) and (m).
 //
 // Published examples replayed in lib/openstartup/__tests__/stockComp.test.ts (ASC text as
@@ -256,6 +266,10 @@ export type StockCompEvent =
   /** Vested units exercised (options, SARs) or settled (RSUs). sharePrice gives the intrinsic
    * value disclosed and, for cash SARs, the payout. */
   | { type: 'exercise'; grantId: string; date: string; quantity: number; sharePrice?: number }
+  /** Options: unvested units exercised before vesting (not substantive, ASC 718-10-55-31(a)).
+   * The shares are subject to repurchase until they vest; sharePrice is the fair value of a
+   * share on the exercise date, for the intrinsic value disclosed when they vest. */
+  | { type: 'early-exercise'; grantId: string; date: string; quantity: number; sharePrice?: number }
   /** Vested, unexercised units lapse. Default: all of them. */
   | { type: 'expire'; grantId: string; date: string; quantity?: number }
   /** Cancellation without a concurrent replacement (ASC 718-20-35-9). Default: all outstanding. */
@@ -411,6 +425,7 @@ export const StockCompEventSchema = z.discriminatedUnion('type', [
     exerciseDeadline: z.string().optional(),
   }),
   z.object({ type: z.literal('exercise'), ...base, quantity: z.number(), sharePrice: z.number().optional() }),
+  z.object({ type: z.literal('early-exercise'), ...base, quantity: z.number(), sharePrice: z.number().optional() }),
   z.object({ type: z.literal('expire'), ...base, quantity: z.number().optional() }),
   z.object({ type: z.literal('cancel'), ...base, quantity: z.number().optional() }),
   z.object({
@@ -564,6 +579,8 @@ interface Piece {
   /** A Type III or IV modification discarded the original condition from this day: later
    * cost follows the modified condition only. */
   conditionReplacedAt?: number
+  /** Early-exercise lots (a negative lot moves units to a piece split off on that day). */
+  early: { day: number; units: number; price: number; sharePrice?: number | undefined }[]
 }
 
 interface ModRecord {
@@ -878,6 +895,7 @@ function buildGrant(
     expiries: [],
     cancelledVested: [],
     vestConditions: [],
+    early: [],
     layers: [
       {
         kind: 'original',
@@ -936,10 +954,21 @@ function splitPiece(m: GrantModel, p: Piece, units: number, d: number): Piece {
     expiries: [],
     cancelledVested: [],
     vestConditions: [...p.vestConditions],
+    early: [],
     vestHistory: [...p.vestHistory],
     layers: p.layers.map((l) => ({ ...l, tranche: [...l.tranche], award: [...l.award] })),
   }
   p.grantedHistory.push({ from: d, granted: current - units })
+  // Early-exercised units beyond what stays in p move to the new piece from d, last lots first.
+  let move = Math.max(0, earlyUnits(p, d) - (current - units))
+  for (const lot of [...p.early].reverse()) {
+    if (move <= 0) break
+    if (lot.units <= 0 || lot.day > d) continue
+    const take = Math.min(move, lot.units)
+    p.early.push({ ...lot, day: d, units: -take })
+    np.early.push({ ...lot, day: d, units: take })
+    move -= take
+  }
   m.pieces.push(np)
   return np
 }
@@ -985,7 +1014,31 @@ function wholeOutcome(m: GrantModel, p: Piece, k: number, done: (x: Piece, k: nu
 function outstandingVested(m: GrantModel, p: Piece, k: number): number {
   const v = vestedUnits(m, p, k)
   if (v === 0) return 0
-  return v - sumUnits(p.exercises, k) - sumUnits(p.expiries, k) - sumUnits(p.cancelledVested, k)
+  return v - earlyAtVest(m, p, k) - sumUnits(p.exercises, k) - sumUnits(p.expiries, k) - sumUnits(p.cancelledVested, k)
+}
+function earlyUnits(p: Piece, k: number): number {
+  return p.early.reduce((s, x) => (x.day <= k ? s + x.units : s), 0)
+}
+/** Early-exercised units still unvested (and not repurchased) at the end of day k. */
+function earlyUnvested(m: GrantModel, p: Piece, k: number): number {
+  if (isVested(p, k)) return 0
+  return Math.min(earlyUnits(p, k), baseUnits(p, k))
+}
+/** Early-exercised units that vested by day k: they count as exercised from their vest date. */
+function earlyAtVest(m: GrantModel, p: Piece, k: number): number {
+  if (!isVested(p, k) || (p.closed && p.closed.day <= k)) return 0
+  const e = earlyUnits(p, vestDayAt(p, k))
+  return e > 0 ? Math.min(e, vestedUnits(m, p, k)) : 0
+}
+/** Early-exercised units repurchased by day k (forfeited or cancelled before vesting). */
+function earlyRepurchased(m: GrantModel, p: Piece, k: number): number {
+  return Math.max(0, earlyUnits(p, k) - earlyUnvested(m, p, k) - earlyAtVest(m, p, k))
+}
+/** Weighted-average exercise price paid for the piece's early-exercise lots. */
+function earlyPrice(p: Piece): number {
+  const pos = p.early.filter((x) => x.units > 0)
+  const n = pos.reduce((s, x) => s + x.units, 0)
+  return n === 0 ? 0 : pos.reduce((s, x) => s + x.units * x.price, 0) / n
 }
 function outstandingUnvested(_m: GrantModel, p: Piece, k: number): number {
   if (isVested(p, k)) return 0
@@ -1085,6 +1138,25 @@ function applyEvent(m: GrantModel, e: StockCompEvent, framework: Framework): voi
     for (const p of vested) {
       const take = Math.min(left, outstandingVested(m, p, d))
       if (take > 0) p.exercises.push({ day: d, units: take, payout, sharePrice: e.sharePrice, price: strike })
+      left -= take
+      if (left === 0) break
+    }
+    return
+  }
+  if (e.type === 'early-exercise') {
+    if (m.g.type !== 'option') throw new RangeError(`${label}: early exercise applies to options`)
+    if (d > latestAt(m.expiryHistory, d).day) throw new RangeError(`${label}: exercised after expiration`)
+    const open = (p: Piece) => outstandingUnvested(m, p, d) - earlyUnvested(m, p, d)
+    const unvested = live()
+      .filter((p) => open(p) > 0)
+      .sort((a, b) => vestDayAt(a, d) - vestDayAt(b, d) || a.origin - b.origin)
+    const available = unvested.reduce((s, p) => s + open(p), 0)
+    if (!Number.isInteger(e.quantity) || e.quantity <= 0 || e.quantity > available)
+      throw new RangeError(`${label}: early-exercise quantity must be a positive integer up to the ${available} unvested units not already exercised`)
+    let left = e.quantity
+    for (const p of unvested) {
+      const take = Math.min(left, open(p))
+      if (take > 0) p.early.push({ day: d, units: take, price: strikeNow, sharePrice: e.sharePrice })
       left -= take
       if (left === 0) break
     }
@@ -1352,6 +1424,24 @@ export interface NonvestedRollForward {
   nonvestedEnding: NonvestedRow
 }
 
+export interface EarlyExerciseRow {
+  grantId: string
+  /** Units early-exercised in the period, and the exercise price received for them. */
+  exercisedUnits: number
+  cashReceived: number
+  /** Liability for exercise prices received on unvested shares, at the start and end. */
+  liabilityBeginning: number
+  liabilityEnding: number
+  /** Shares legally issued but unvested at `to`: excluded from basic EPS shares. */
+  unvestedSharesEnding: number
+  /** Units that vested in the period, and the liability reclassified to equity for them. */
+  vestedUnits: number
+  reclassifiedToEquity: number
+  /** Unvested shares repurchased in the period, and the liability released. */
+  repurchasedUnits: number
+  liabilityReleased: number
+}
+
 export interface StockCompReport {
   framework: Framework
   policy: StockCompPolicy
@@ -1362,6 +1452,8 @@ export interface StockCompReport {
   modifications: ModRecord[]
   /** Share splits after grant, restated retroactively. */
   splits: SplitRestatement[]
+  /** Early exercises of unvested options, per grant (only grants with any). */
+  earlyExercise: EarlyExerciseRow[]
   optionRollForwards: OptionRollForward[]
   nonvestedRollForward: NonvestedRollForward | null
   disclosures: {
@@ -1453,6 +1545,9 @@ function optionRollForward(models: GrantModel[], type: 'option' | 'sar', from: n
       const vd = vestDayAt(p, to)
       const short = inRange(vd) ? performanceShortfall(m, p, vd) : 0
       if (short > 0) forfeited.push({ units: short, value: price(m, vd) })
+      // Early-exercised units count as exercised when they vest, at the price paid.
+      const early = inRange(vd) ? earlyAtVest(m, p, vd) : 0
+      if (early > 0) exercised.push({ units: early, value: earlyPrice(p) })
     }
     for (const h of m.priceHistory)
       if (h.from >= from && h.from <= to) repriced += m.pieces.reduce((s, p) => s + outstandingAll(m, p, h.from), 0)
@@ -1717,6 +1812,44 @@ export function stockCompensationReport(rawInput: StockCompInput): StockCompRepo
   unrecognized = round2(unrecognized)
   const waYears = unrecognized > 0 ? Math.round((weighted / unrecognized) * 100) / 100 : null
 
+  const earlyRows: EarlyExerciseRow[] = []
+  for (const m of models) {
+    const ps = m.pieces.filter((p) => p.early.length > 0)
+    if (ps.length === 0) continue
+    const row: EarlyExerciseRow = {
+      grantId: m.g.id,
+      exercisedUnits: 0,
+      cashReceived: 0,
+      liabilityBeginning: 0,
+      liabilityEnding: 0,
+      unvestedSharesEnding: 0,
+      vestedUnits: 0,
+      reclassifiedToEquity: 0,
+      repurchasedUnits: 0,
+      liabilityReleased: 0,
+    }
+    for (const p of ps) {
+      const px = earlyPrice(p)
+      for (const x of p.early)
+        if (x.day >= from && x.day <= to) {
+          row.exercisedUnits += x.units
+          row.cashReceived += x.units * x.price
+        }
+      row.liabilityBeginning += earlyUnvested(m, p, from - 1) * px
+      row.liabilityEnding += earlyUnvested(m, p, to) * px
+      row.unvestedSharesEnding += earlyUnvested(m, p, to)
+      const vd = vestDayAt(p, to)
+      const vestedNow = vd >= from && vd <= to ? earlyAtVest(m, p, vd) : 0
+      row.vestedUnits += vestedNow
+      row.reclassifiedToEquity += vestedNow * px
+      const rep = earlyRepurchased(m, p, to) - earlyRepurchased(m, p, from - 1)
+      row.repurchasedUnits += rep
+      row.liabilityReleased += rep * px
+    }
+    for (const k of ['cashReceived', 'liabilityBeginning', 'liabilityEnding', 'reclassifiedToEquity', 'liabilityReleased'] as const) row[k] = round2(row[k])
+    earlyRows.push(row)
+  }
+
   const optionRfs = (['option', 'sar'] as const)
     .map((t) => optionRollForward(models, t, from, to, input.report.sharePriceAtEnd))
     .filter((x): x is OptionRollForward => x !== null)
@@ -1733,6 +1866,16 @@ export function stockCompensationReport(rawInput: StockCompInput): StockCompRepo
     for (const p of m.pieces) {
       const vd = vestDayAt(p, to)
       if (!(p.closed && p.closed.day <= to) && inRange(vd)) fairValueVested += vestedUnits(m, p, vd) * m.fvByTranche[p.origin]!
+      const early = inRange(vd) ? earlyAtVest(m, p, vd) : 0
+      if (early > 0) {
+        const lots = p.early.filter((x) => x.units > 0)
+        if (lots.some((x) => x.sharePrice === undefined)) intrinsicKnown = false
+        else {
+          const n = lots.reduce((s, x) => s + x.units, 0)
+          const spot = lots.reduce((s, x) => s + x.units * x.sharePrice!, 0) / n
+          intrinsicExercised += early * Math.max(0, spot - earlyPrice(p))
+        }
+      }
       for (const x of p.exercises) {
         if (!inRange(x.day)) continue
         if (x.sharePrice === undefined) intrinsicKnown = false
@@ -1780,6 +1923,10 @@ export function stockCompensationReport(rawInput: StockCompInput): StockCompRepo
     notes.push('No sharePriceAtEnd: aggregate intrinsic values are not computed.')
   if (models.some((m) => m.g.tranches.some((t) => t.conditionId) && !(m.g.performance ?? []).length))
     notes.push('A tranche with a performance condition and no assessment accrues nothing until an assessment says probable (ASC 718-10-25-20).')
+  if (earlyRows.length > 0)
+    notes.push(
+      'Early exercises are not substantive (ASC 718-10-55-31(a)): cost continues over the original vesting, the units count as exercised when they vest, and the exercise price received is a liability until then. Unvested early-exercised shares are excluded from basic EPS (ASC 260-10-45-13); a forfeiture takes units not early-exercised first, then repurchases early-exercised shares.',
+    )
   if (splits.length > 0)
     notes.push(
       'Share splits after grant are restated retroactively: units, exercise prices and per-unit fair values for every period, total cost unchanged (SAB Topic 4C; ASC 260-10-55-12). No modification accounting is applied for an antidilution adjustment that leaves fair value, vesting and classification unchanged (ASC 718-20-35-2A, 35-6); record any value-changing adjustment as a modify event.',
@@ -1803,6 +1950,7 @@ export function stockCompensationReport(rawInput: StockCompInput): StockCompRepo
     totalExpense: total,
     modifications: mods,
     splits,
+    earlyExercise: earlyRows,
     optionRollForwards: optionRfs,
     nonvestedRollForward: nonvested,
     disclosures,

@@ -1431,8 +1431,8 @@ https://docs.stripe.com/revenue-recognition/examples/subscriptions · Stripe Doc
 ### Stock-based compensation expense
 
 `lib/openstartup/stockComp.ts` — computes ASC 718 stock-based compensation from grant
-records and their dated events (forfeitures, exercises, expirations, cancellations,
-modifications, vesting-schedule changes) and share splits recorded after grant: grant-date
+records and their dated events (forfeitures, exercises, early exercises, expirations,
+cancellations, modifications, vesting-schedule changes) and share splits recorded after grant: grant-date
 fair value per unit, expense by month, quarter or fiscal year,
 the option and SAR roll-forward, the nonvested-shares table, and the ASC 718-10-50-2
 disclosure items. Options and stock-settled SARs are valued with the Black-Scholes call
@@ -1441,7 +1441,7 @@ purchase price; a stated fair value (an appraiser's or lattice figure) overrides
 
 | Function | Inputs | Returns |
 | --- | --- | --- |
-| `stockCompensationReport` | framework (`us-gaap` or `ifrs`), policy (attribution `graded` or `straight-line`; forfeitures `as-occur` or `estimate`), grants with tranches and valuation inputs, events, share splits after grant, report period and frequency | per-grant fair values and expected terms, period expense and cumulative, per-grant period expense, modifications with their Type (I to IV) and incremental cost, the splits restated, option and SAR roll-forwards (weighted-average exercise price, remaining term, aggregate intrinsic value), the nonvested table, unrecognized cost with its weighted-average recognition period, the disclosure items with their paragraph, `needsReview` |
+| `stockCompensationReport` | framework (`us-gaap` or `ifrs`), policy (attribution `graded` or `straight-line`; forfeitures `as-occur` or `estimate`), grants with tranches and valuation inputs, events, share splits after grant, report period and frequency | per-grant fair values and expected terms, period expense and cumulative, per-grant period expense, modifications with their Type (I to IV) and incremental cost, the splits restated, early exercises (liability for prices received, reclassification as shares vest, repurchases, unvested shares outside basic EPS), option and SAR roll-forwards (weighted-average exercise price, remaining term, aggregate intrinsic value), the nonvested table, unrecognized cost with its weighted-average recognition period, the disclosure items with their paragraph, `needsReview` |
 | `tranchesFromSchedule` | quantity, start, months, cliff months, frequency months | vesting tranches under the ledger's cliff and cumulative-floor convention |
 | `simplifiedExpectedTerm` | tranche vesting years and quantities, contractual term | the SAB Topic 14 simplified expected term |
 
@@ -1463,7 +1463,10 @@ exercise prices and per-unit fair values retroactively with no modification acco
 antidilution terms keep fair value, vesting and classification unchanged (ASC 718-20-35-2A,
 35-6; Example 13, ASC 718-20-55-104 to 55-106; SAB Topic 4C; ASC 260-10-55-12); cancellation without replacement (ASC 718-20-35-9);
 cash-settled SARs remeasured each reporting date (ASC 718-30-35-4); exercises drawn
-first-vested, first-exercised (ASC 718-20-55-34).
+first-vested, first-exercised (ASC 718-20-55-34); early exercise of unvested options is not
+substantive (ASC 718-10-55-31(a)), so cost follows the original vesting, the price received
+is a liability until the shares vest, and the unvested shares stay out of basic EPS (ASC
+260-10-45-13, as PwC's guide §7.4.3.5 applies it).
 
 **Worked example.** The Codification's Example 1, Case B (ASC 718-20-55-25 to 55-32),
 replayed in `lib/openstartup/__tests__/stockComp.test.ts` with 20X5 mapped to 2025: Entity T
@@ -1494,7 +1497,8 @@ probabilities and modification-date fair values are the preparer's inputs, and e
 is `needsReview`. The module values with Black-Scholes only; lattice values enter as a
 stated fair value. Not modeled: income tax effects and deferred taxes, EPS dilution,
 liability awards other than cash-settled SARs, intrinsic-value measurement of liabilities,
-market conditions, early exercise, modifications of cash-settled SARs, Method 1 of the
+market conditions, repurchase prices below the price paid on early-exercised shares (the
+liability released is the price paid), modifications of cash-settled SARs, Method 1 of the
 Resource Group vesting-change election, and the IFRS 2 treatment of modifications of awards
 not expected to vest (Types III and IV, refused under `ifrs`). A split that leaves fractional
 units is refused; record the rounded post-split award instead. Under `ifrs` the
@@ -1512,7 +1516,11 @@ https://www.sec.gov/interps/account/sab110.htm · EY, "US GAAP versus IFRS Accou
 Standards: The basics" (January 2026), Share-based payments —
 https://www.ey.com/content/dam/ey-unified-site/ey-com/en-us/technical/accountinglink/documents/ey-ifrs29540-261us-01-21-2026.pdf
 · Black and Scholes (1973) and Hull's printed example, as cited in the 409A prototype
-allocation section · SEC Staff Accounting Bulletin Topic 4C, change in capital structure —
+allocation section · Equity Methods, "Stock Option Early Exercises: Accounting Considerations" (December 2021) —
+https://equitymethods.com/articles/stock-option-early-exercises-accounting-considerations/
+· PwC, "Financial statement presentation" guide, §7.4.3.5, employee stock options (basic EPS) —
+https://viewpoint.pwc.com/dt/us/en/pwc/accounting_guides/financial_statement_/financial_statement___18_US/chapter_7_earnings_p_US/74_basic_eps_US.html
+· SEC Staff Accounting Bulletin Topic 4C, change in capital structure —
 https://www.sec.gov/interps/account/sabcodet4.htm · PwC, "Financial statement presentation"
 guide, §7.6, change in capital structure (ASC 260-10-55-12) —
 https://viewpoint.pwc.com/dt/us/en/pwc/accounting_guides/financial_statement_/financial_statement___18_US/chapter_7_earnings_p_US/76_change_in_capital_US.html

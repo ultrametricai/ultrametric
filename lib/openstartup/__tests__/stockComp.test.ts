@@ -1098,3 +1098,87 @@ describe('invariants', () => {
     expect(() => stockCompensationReport({ policy: base.policy, grants: [], report: base.report })).toThrow(RangeError)
   })
 })
+
+describe('Early exercise of unvested options (ASC 718-10-55-31(a))', () => {
+  // Fictional: 4,800 options at $1, a 12-month cliff then monthly vesting, $0.6312 grant-date
+  // fair value; the holder exercises every option two weeks after grant.
+  const grant: StockCompGrant = {
+    id: 'early',
+    type: 'option',
+    grantDate: '2026-03-15',
+    quantity: 4_800,
+    exercisePrice: 1,
+    expirationDate: '2036-03-15',
+    fairValuePerUnit: 0.6312,
+    tranches: tranchesFromSchedule({ quantity: 4_800, start: '2026-03-15', months: 48, cliffMonths: 12 }),
+  }
+  const early: StockCompEvent = { type: 'early-exercise', grantId: 'early', date: '2026-04-01', quantity: 4_800, sharePrice: 1 }
+  const run = (events: StockCompEvent[], from: string, to: string) =>
+    stockCompensationReport({
+      policy: { attribution: 'graded', forfeitures: 'as-occur' },
+      grants: [grant],
+      events,
+      report: { from, to, frequency: 'year' },
+    })
+  it('is not substantive: expense follows the original vesting, unchanged', () => {
+    const plain = run([], '2026-01-01', '2030-12-31')
+    const r = run([early], '2026-01-01', '2030-12-31')
+    expect(r.periods).toEqual(plain.periods)
+    expect(r.totalExpense).toBe(3_029.76)
+  })
+  it('records the $4,800 received as a liability; the shares stay unvested options', () => {
+    const r = run([early], '2026-01-01', '2026-12-31')
+    expect(r.earlyExercise).toEqual([
+      {
+        grantId: 'early',
+        exercisedUnits: 4_800,
+        cashReceived: 4_800,
+        liabilityBeginning: 0,
+        liabilityEnding: 4_800,
+        unvestedSharesEnding: 4_800,
+        vestedUnits: 0,
+        reclassifiedToEquity: 0,
+        repurchasedUnits: 0,
+        liabilityReleased: 0,
+      },
+    ])
+    expect(r.optionRollForwards[0].exercised.units).toBe(0)
+    expect(r.optionRollForwards[0].outstandingEnding.units).toBe(4_800)
+  })
+  it('reclassifies the liability to equity as shares vest and counts them exercised then', () => {
+    // 2027: the 1,200-share cliff on March 15, then 100 a month from April 15 to December 15.
+    const r = run([early], '2027-01-01', '2027-12-31')
+    expect(r.earlyExercise[0]).toMatchObject({ liabilityBeginning: 4_800, vestedUnits: 2_100, reclassifiedToEquity: 2_100, liabilityEnding: 2_700, unvestedSharesEnding: 2_700 })
+    const rf = r.optionRollForwards[0]
+    expect(rf.exercised).toEqual({ units: 2_100, weightedAverageExercisePrice: 1 })
+    expect(rf.outstandingEnding.units).toBe(2_700)
+    expect(rf.exercisableEnding.units).toBe(0)
+  })
+  it('a termination repurchases the unvested shares and releases their liability', () => {
+    const r = run([early, { type: 'forfeit', grantId: 'early', date: '2027-09-20' }], '2027-01-01', '2027-12-31')
+    expect(r.earlyExercise[0]).toMatchObject({ vestedUnits: 1_800, reclassifiedToEquity: 1_800, repurchasedUnits: 3_000, liabilityReleased: 3_000, liabilityEnding: 0 })
+    expect(run([early, { type: 'forfeit', grantId: 'early', date: '2027-09-20' }], '2026-01-01', '2030-12-31').totalExpense).toBe(1_136.16)
+  })
+  it('an accelerated early-exercised share vests, and is exercised, at the acceleration', () => {
+    const r = run([early, { type: 'modify', grantId: 'early', date: '2026-06-01', kind: 'accelerate', quantity: 1_000 }], '2026-01-01', '2026-12-31')
+    expect(r.earlyExercise[0]).toMatchObject({ vestedUnits: 1_000, liabilityEnding: 3_800, unvestedSharesEnding: 3_800 })
+    expect(r.optionRollForwards[0].exercised.units).toBe(1_000)
+  })
+  it('a partial early exercise leaves the rest exercisable as options when they vest', () => {
+    const r = run([{ ...early, quantity: 1_000 }], '2027-01-01', '2027-03-31')
+    // The cliff vests 1,200 on March 15: the 1,000 early-exercised shares and 200 options.
+    expect(r.earlyExercise[0]).toMatchObject({ vestedUnits: 1_000, liabilityEnding: 0 })
+    expect(r.optionRollForwards[0].exercisableEnding.units).toBe(200)
+  })
+  it('refuses an early exercise beyond the unvested units or of a non-option', () => {
+    expect(() => run([early, { ...early, date: '2026-05-01', quantity: 1 }], '2026-01-01', '2026-12-31')).toThrow(/up to the 0 unvested units/)
+    expect(() =>
+      stockCompensationReport({
+        policy: { attribution: 'graded', forfeitures: 'as-occur' },
+        grants: [{ ...grant, type: 'rsu', exercisePrice: undefined, expirationDate: undefined }],
+        events: [early],
+        report: { from: '2026-01-01', to: '2026-12-31', frequency: 'year' },
+      }),
+    ).toThrow(/early exercise applies to options/)
+  })
+})
