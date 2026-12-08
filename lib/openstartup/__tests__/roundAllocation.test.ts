@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { allocateProRata, planClosings, proRataBasisShares, type ProRataRight } from '../roundAllocation'
+import { allocateProRata, payToPlayParticipation, planClosings, proRataBasisShares, type ProRataRight } from '../roundAllocation'
+import { adjustForIssuances, applyPayToPlay, type Issuance } from '../antiDilution'
 import { proRataShares } from '../round'
 import { modelDecimalRound } from '../capTableDecimal'
 
@@ -276,5 +277,197 @@ describe('modelDecimalRound sizingNewMoney', () => {
     expect(initial.postMoney).toBe(whole.postMoney)
     expect(initial.allocations[0]).toEqual(whole.allocations[0])
     expect(() => modelDecimalRound({ ...round, investments: [{ holderId: 'lead', amount: '4000000' }], sizingNewMoney: '0' })).toThrow(/positive/)
+  })
+})
+
+// One down round with every term at once: pro rata rights with a carve-out, a lead, three
+// closings, a pay-to-play whose purchase window ends at the second closing, and broad-based
+// weighted-average anti-dilution readjusted across the closings (NVCA charter §4.4.6).
+// Fictional company. Before the round: 6,000,000 founder common; Series Seed preferred at a
+// $1.00 Original Issue Price (Seed One 1,200,000, Seed Two 500,000, Angel Three 300,000);
+// 1,000,000 outstanding options; 1,000,000 unissued pool. The Series A sells at $0.80.
+const PRICE = 0.8
+const COMPANY = { outstanding: '8000000', derivatives: '1000000', converting: '0', unissuedPool: '1000000' }
+
+// Requests in shares at the round price: the lead's 2,000,000 at the initial closing, Other
+// New's 500,000 at the second, and Seed Two's 50,000 new money at each of the second and third.
+const requests = [
+  { holderId: 'lead', shares: '2000000', lead: true, closing: 'initial' },
+  { holderId: 'other-new', shares: '500000', closing: 'second' },
+  { holderId: 'seed-two', shares: '50000', closing: 'second' },
+  { holderId: 'seed-two', shares: '50000', closing: 'third' },
+]
+const offered = '2600000'
+
+describe('a round with pro rata, closings, pay-to-play and anti-dilution together', () => {
+  // NVCA IRA §4.1(b) fully diluted basis, as it stands before the round: the round's own
+  // anti-dilution shares are not "then held" or "then outstanding", so the base is 9,000,000.
+  const basis = proRataBasisShares('fully_diluted', { outstanding: '1200000', derivatives: '0', converting: '0' }, COMPANY)
+  const allocation = allocateProRata({
+    offeredShares: offered,
+    rights: [{ holderId: 'seed-one', source: 'investors_rights', ...basis, takeUp: 'full' }],
+    newInvestors: requests.map((r, i) => ({ holderId: `n${i}`, shares: r.shares, ...(r.lead ? { lead: true } : {}) })),
+  })
+
+  it('carves Seed One’s pro rata out of the non-lead requests across all closings', () => {
+    // floor(2,600,000 × 1,200,000 ÷ 9,000,000) = 346,666. The 253,334 left after the lead
+    // split 10:1:1 over the non-lead requests: 211,111.67, 21,111.17, 21,111.17, floored to
+    // 211,111 + 21,111 + 21,111 and the spare share to the largest remainder (Other New).
+    expect(basis).toEqual({ heldShares: '1200000', basisShares: '9000000' })
+    expect(allocation.rights[0]).toMatchObject({ entitlementShares: '346666', allocatedShares: '346666', cutbackShares: '0' })
+    expect(allocation.newInvestors.map((n) => n.allocatedShares)).toEqual(['2000000', '211112', '21111', '21111'])
+    expect(allocation.unsoldShares).toBe('0')
+  })
+
+  const closings = [
+    { id: 'initial', date: '2027-03-01', purchases: [{ holderId: 'lead', shares: '2000000' }, { holderId: 'seed-one', shares: '346666' }] },
+    { id: 'second', date: '2027-04-15', purchases: [{ holderId: 'other-new', shares: '211112' }, { holderId: 'seed-two', shares: '21111' }] },
+    { id: 'third', date: '2027-06-01', purchases: [{ holderId: 'seed-two', shares: '21111' }] },
+  ]
+  const participation = payToPlayParticipation({
+    closings,
+    windowEnds: '2027-04-15',
+    offeredShares: allocation.offeredShares,
+    rights: allocation.rights,
+    newInvestorCutbacks: allocation.newInvestors.map((n, i) => ({
+      holderId: requests[i]!.holderId,
+      closingId: requests[i]!.closing,
+      requestedShares: n.requestedShares,
+      allocatedShares: n.allocatedShares,
+    })),
+  })
+
+  it('counts purchases inside the window and caps holders that were cut back', () => {
+    expect(participation.windowClosingId).toBe('second')
+    expect(participation.holders).toEqual([
+      { holderId: 'lead', purchasedShares: '2000000', byClosing: [{ closingId: 'initial', shares: '2000000' }] },
+      { holderId: 'seed-one', purchasedShares: '346666', byClosing: [{ closingId: 'initial', shares: '346666' }] },
+      { holderId: 'other-new', purchasedShares: '211112', byClosing: [{ closingId: 'second', shares: '211112' }], maxPermittedShares: '211112' },
+      // The third closing's 21,111 is after the window.
+      { holderId: 'seed-two', purchasedShares: '21111', byClosing: [{ closingId: 'second', shares: '21111' }], maxPermittedShares: '21111' },
+    ])
+  })
+
+  // NVCA charter §5A: the board sets 400,000 Offered Securities aside for the preferred.
+  // Pro Rata Amounts on the preferred-only basis: Seed One 240,000, Seed Two 100,000, Angel
+  // Three 60,000. Seed Two's is capped at the 21,111 it was permitted after the carve-out.
+  const purchased = new Map(participation.holders.map((h) => [h.holderId, h]))
+  const pay = applyPayToPlay(
+    [
+      ['seed-one', 1_200_000],
+      ['seed-two', 500_000],
+      ['angel-three', 300_000],
+    ].map(([holder, shares]) => {
+      const p = purchased.get(holder as string)
+      return {
+        holder: holder as string,
+        seriesName: 'Series Seed',
+        preferredShares: shares as number,
+        originalIssuePrice: 1,
+        conversionPriceBefore: 1,
+        offeredSecuritiesPurchased: Number(p?.purchasedShares ?? 0),
+        ...(p?.maxPermittedShares ? { maxPermitted: Number(p.maxPermittedShares) } : {}),
+      }
+    }),
+    { offeredSecurities: 400_000, conversion: 'applicable-portion', mechanism: 'convert-to-common' },
+  )
+
+  it('converts only the holder that bought nothing, at the pre-round conversion price', () => {
+    expect(pay.holdings.map((h) => [h.holder, h.groupProRataAmount, h.participated, h.preferredConverted, h.commonIssued])).toEqual([
+      ['seed-one', 240_000, true, 0, 0],
+      ['seed-two', 21_111, true, 0, 0],
+      ['angel-three', 60_000, false, 300_000, 300_000],
+    ])
+    expect(pay.series[0]).toMatchObject({ preferredRetained: 1_700_000, liquidationPreferenceAfter: 1_700_000 })
+  })
+
+  // Anti-dilution on the retained 1,700,000: A = 6,000,000 common + 2,000,000 preferred as
+  // converted + 1,000,000 options = 9,000,000 (the pay-to-play conversion keeps the count).
+  // Each closing readjusts on the cumulative issuance, as if every closing occurred at the
+  // first (§4.4.6); the final closing's price is the charter's readjusted price.
+  const cumulative = [2_346_666, 2_578_889, 2_600_000]
+  const prices = cumulative.map((shares) => {
+    const round: Issuance = { label: 'Series A', category: 'financing', commonShares: shares, considerationDollars: shares * PRICE }
+    return adjustForIssuances(
+      { name: 'Series Seed', preferredShares: 1_700_000, originalIssuePrice: 1, conversionPriceBefore: 1 },
+      [round],
+      'broad-based',
+      { broadBaseShares: 9_000_000 },
+    )
+  })
+
+  it('readjusts the conversion price at each closing on every share issued so far', () => {
+    // Initial: $1 × (9,000,000 + 1,877,332.80) ÷ 11,346,666 = 0.95864… → $0.9586.
+    // Second: $1 × (9,000,000 + 2,063,111.20) ÷ 11,578,889 = 0.95545… → $0.9555.
+    // Final: $1 × (9,000,000 + 2,080,000) ÷ 11,600,000 = 0.95517… → $0.9552.
+    expect(prices.map((p) => p.conversionPriceAfter)).toEqual([0.9586, 0.9555, 0.9552])
+    // Seed One 1,200,000 and Seed Two 500,000 at $1 ÷ $0.9552: 1,256,281 + 523,450.
+    expect(prices[2]!.asConvertedAfter).toBe(1_779_731)
+  })
+
+  it('lays the closings out with the purchases the allocation produced', () => {
+    const plan = planClosings({
+      holdings: [{ holderId: 'founder', shares: '6000000' }, { holderId: 'seed', shares: '2000000' }, { holderId: 'options', shares: '1000000' }],
+      availablePoolShares: '1000000',
+      poolIncreaseShares: '0',
+      poolTopUp: 'initial',
+      conversions: [],
+      closings,
+    })
+    expect(plan.closings.map((c) => c.cumulativePurchasedShares)).toEqual(cumulative.map(String))
+  })
+})
+
+describe('payToPlayParticipation', () => {
+  const closings = [
+    { id: 'initial', date: '2027-03-01', purchases: [{ holderId: 'a', shares: '100' }] },
+    { id: 'second', date: '2027-04-01', purchases: [{ holderId: 'b', shares: '50' }, { holderId: 'a', shares: '10' }] },
+  ]
+
+  it('defaults the window to the initial closing', () => {
+    const r = payToPlayParticipation({ closings })
+    expect(r.windowClosingId).toBe('initial')
+    expect(r.holders).toEqual([{ holderId: 'a', purchasedShares: '100', byClosing: [{ closingId: 'initial', shares: '100' }] }])
+  })
+
+  it('caps every pro rata right in proportion when elections exceed the shares offered', () => {
+    // Super pro rata elections of 900 and 300 for 1,000 offered: x ⅚ → 750 and 250. A
+    // holder that took none of its 600 entitlement could have kept floor(600 × 1,000 ÷ 1,200) = 500.
+    const allocation = allocateProRata({
+      offeredShares: '1000',
+      rights: [
+        { holderId: 'a', source: 'investors_rights', heldShares: '300', basisShares: '1000', multiple: '3', takeUp: 'full' },
+        { holderId: 'b', source: 'investors_rights', heldShares: '100', basisShares: '1000', multiple: '3', takeUp: 'full' },
+        { holderId: 'c', source: 'investors_rights', heldShares: '200', basisShares: '1000', multiple: '3', takeUp: 'none' },
+      ],
+      newInvestors: [],
+    })
+    expect(allocation.rights.map((r) => r.allocatedShares)).toEqual(['750', '250', '0'])
+    const r = payToPlayParticipation({
+      closings: [{ id: 'initial', date: '2027-03-01', purchases: [{ holderId: 'a', shares: '750' }, { holderId: 'b', shares: '250' }] }],
+      offeredShares: allocation.offeredShares,
+      rights: allocation.rights,
+    })
+    expect(r.holders.map((h) => [h.holderId, h.purchasedShares, h.maxPermittedShares])).toEqual([
+      ['a', '750', '750'],
+      ['b', '250', '250'],
+      ['c', '0', '500'],
+    ])
+  })
+
+  it('leaves a holder uncapped when any of its purchases was not cut back', () => {
+    const r = payToPlayParticipation({
+      closings,
+      windowEnds: '2027-04-01',
+      newInvestorCutbacks: [{ holderId: 'a', closingId: 'initial', requestedShares: '200', allocatedShares: '100' }],
+    })
+    expect(r.holders.find((h) => h.holderId === 'a')).toEqual({
+      holderId: 'a', purchasedShares: '110', byClosing: [{ closingId: 'initial', shares: '100' }, { closingId: 'second', shares: '10' }],
+    })
+  })
+
+  it('rejects a window before the initial closing and rights without the shares offered', () => {
+    expect(() => payToPlayParticipation({ closings, windowEnds: '2027-02-01' })).toThrow(/before the initial closing/)
+    expect(() => payToPlayParticipation({ closings, rights: [] })).toThrow(/offeredShares/)
   })
 })
