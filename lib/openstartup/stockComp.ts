@@ -404,6 +404,9 @@ export interface EpsPeriodInput {
   averageSharePrice: number
   /** Dividends declared per common share in the period (two-class method). */
   dividendsPerShare?: number
+  /** Dividends paid on common shares in the period. Needed when the common shares entitled
+   * to a dividend differ from the weighted average; otherwise dividendsPerShare × shares. */
+  dividendsToCommon?: number
   /** Dividends paid in the period on participating awards expected to vest (charged to
    * retained earnings). Needed when the participating balance changes during the period;
    * otherwise dividendsPerShare × the awards expected to vest. */
@@ -572,6 +575,7 @@ export const StockCompInputSchema = z.object({
           weightedAverageShares: z.number(),
           averageSharePrice: z.number(),
           dividendsPerShare: z.number().optional(),
+          dividendsToCommon: z.number().optional(),
           dividendsToAwards: z.number().optional(),
         }),
       ),
@@ -1981,8 +1985,12 @@ function computeEps(
       const marks = [start - 1, b]
       for (const p of m.pieces) {
         const v = vestDayAt(p, b)
-        if (v - 1 > start - 1 && v - 1 < b) marks.push(v - 1)
-        if (v > start - 1 && v < b) marks.push(v)
+        // Each vesting, and each day a modification adds or ends a cost layer, splits the average.
+        const days = [v, ...p.layers.flatMap((l) => [l.start, ...(l.endedAt !== undefined ? [l.endedAt] : [])]).filter((x) => x > start)]
+        for (const x of days) {
+          if (x - 1 > start - 1 && x - 1 < b) marks.push(x - 1)
+          if (x > start - 1 && x < b) marks.push(x)
+        }
       }
       const ts = [...new Set(marks)].sort((x, y) => x - y)
       const values = ts.map((t, i) => (i === 0 ? unrec(t, Math.max(t, m.grantDay)) : unrec(t, t)))
@@ -2020,7 +2028,7 @@ function computeEps(
     if (participatingUnits > 0) {
       // ASC 260-10-45-60B, 45-68B: dividends to awards not expected to vest are compensation.
       const P = participatingUnits
-      const distributedToCommon = dps * W
+      const distributedToCommon = ep.dividendsToCommon ?? dps * W
       if (changedParticipating && ep.dividendsToAwards === undefined && dps > 0)
         missing.push(`eps period ${label}: the participating awards changed during the period; give dividendsToAwards for the dividends each award was entitled to`)
       const distributedToAwards = ep.dividendsToAwards ?? dps * Math.max(0, P - notExpected)

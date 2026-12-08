@@ -1752,6 +1752,38 @@ describe('Earnings per share (ASC 260-10-45-22 to 45-29A; 45-60B to 45-68B)', ()
     })
     expect(r.eps.missing[0]).toMatch(/grant m: performance-condition awards/)
   })
+  it('cost a repricing adds near year end counts only from the repricing date', () => {
+    const g: StockCompGrant = { ...ex8, id: 'rp', forfeitureEstimates: undefined }
+    const run = (events: StockCompEvent[]) =>
+      stockCompensationReport({
+        policy: { attribution: 'graded', forfeitures: 'as-occur' },
+        grants: [g],
+        events,
+        eps: { periods: [{ from: '2025-01-01', to: '2025-12-31', netIncome: 97_385_602, weightedAverageShares: 25_000_000, averageSharePrice: 44 }] },
+        report: years('2025-01-01', '2025-12-31'),
+      }).eps.periods[0].grants[0].averageUnrecognizedCost
+    const before = run([])
+    // $1 more per option from December 1: at most a month of the added cost enters the average.
+    const after = run([{ type: 'modify', grantId: 'rp', date: '2025-12-01', kind: 'other', fairValueBefore: 1, fairValueAfter: 2 }])
+    expect(after - before).toBeGreaterThan(0)
+    expect(after - before).toBeLessThan((900_000 * 31) / 365)
+  })
+  it('a stated common dividend total replaces dividends per share × weighted shares', () => {
+    const r = stockCompensationReport({
+      policy: { attribution: 'graded', forfeitures: 'as-occur' },
+      grants: [{ id: 'pa', type: 'rsa', grantDate: '2024-01-01', quantity: 100, fairValuePerUnit: 1, tranches: [{ vestDate: '2028-01-01', quantity: 100 }] }],
+      eps: {
+        periods: [
+          { from: '2025-01-01', to: '2025-12-31', netIncome: 10_000, weightedAverageShares: 1_500, averageSharePrice: 20, dividendsPerShare: 1, dividendsToCommon: 1_000 },
+        ],
+        participatingGrantIds: ['pa'],
+      },
+      report: years('2025-01-01', '2025-12-31'),
+    }).eps.periods[0]
+    // Undistributed $10,000 − $1,000 − $100 = $8,900, shared 1,500 : 100.
+    expect(r.twoClass!.distributedToCommon).toBe(1_000)
+    expect(r.basic).toBe(Math.round(((1_000 + (8_900 * 1_500) / 1_600) / 1_500) * 100) / 100)
+  })
   it('IFRS reporting returns needs_review: IAS 33 is not modeled', () => {
     const r = stockCompensationReport({ ...ex8Input(97_385_602), framework: 'ifrs', grants: [{ ...ex8, forfeitureEstimates: [{ asOf: '2025-01-01', annualRate: 0.03 }] }] })
     expect(r.eps.status).toBe('needs_review')
