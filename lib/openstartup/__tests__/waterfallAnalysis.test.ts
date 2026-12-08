@@ -999,6 +999,19 @@ describe('warrants for preferred stock', () => {
     expect(row(waterfallAnalysis(structure(), 10.05 * M), 'Lender')?.total).toBe(495.05)
   })
 
+  it('hand-derived: two identical net warrants on 1,000,000 shares each get equal payouts', () => {
+    // 10,000 common, $20,000 exit: with both warrants exercised v = $2.02M / 2.01M = $1.004975,
+    // so each receives 1,000,000 x (1 − 1 / 1.004975) = 4,950.25 shares worth $4,975.12.
+    const inputs: WaterfallAnalysisInputs = {
+      common: [{ name: 'Founders', shares: 10_000 }],
+      preferredWarrants: ['W1', 'W2'].map((name) => ({ name, terms: { originalIssuePrice: 1 }, shares: 1 * M, exercisePrice: 1, exercise: 'net' as const, onSale: 'exercise-or-expire' as const })),
+    }
+    const r = waterfallAnalysis(inputs, 20_000)
+    // Exact $4,975.1244 each; whole-cent allocation gives the remainder cent to one row.
+    for (const w of ['W1', 'W2']) expect([4_975.12, 4_975.13]).toContain(row(r, w)?.total)
+    expect(row(r, 'W1')?.shares).toBeCloseTo(row(r, 'W2')?.shares as number, 6)
+  })
+
   it('escrow, shared class labels, cent rounding, names and empty sweeps', () => {
     // $27M pro-rata escrow at $30M: the warrant's $100,000 cost exceeds its closing payment.
     const escrowed = waterfallAnalysis({ ...structure(), deductions: { escrow: { amount: 27 * M, allocation: 'pro-rata' } } }, 30 * M)

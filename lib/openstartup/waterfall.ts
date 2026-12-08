@@ -2307,10 +2307,22 @@ function resolvePreferredWarrants(inputs: WaterfallAnalysisInputs, exitValue: nu
   }
   const received = plans.map((p, i) => (on[i] ? p.warrant.shares : 0))
   const net = plans.flatMap((p, i) => (on[i] && p.warrant.exercise === 'net' ? [i] : []))
-  // Each net warrant's x solves x = shares x (1 − K ÷ FMV(x)) with the others held fixed:
+  if (net.length > 0) {
+    // Start from the FMV with every exercised warrant paying cash: where payouts are linear in
+    // the equity value, net and cash exercise give the same FMV, so this start is the root.
+    const cash = warrantStructure(inputs, plans.map((q) => ({ ...q, warrant: { ...q.warrant, exercise: 'cash' as const } })), received)
+    for (const i of net) {
+      const w = plans[i]!.warrant
+      const fmv = warrantShareValue(cash.structure, cash.paidIn, exitValue, w.name, w.shares)
+      received[i] = w.shares * Math.max(0, 1 - w.exercisePrice / fmv)
+    }
+  }
+  // Each net warrant's x then solves x = shares x (1 − K ÷ FMV(x)) with the others held fixed:
   // h(x) = x − shares x max(0, 1 − K ÷ FMV(x)) is positive at x = shares and negative near 0
-  // when the warrant is in the money there, so bisection finds the root.
-  for (let sweep = 0; sweep < 20 && net.length > 0; sweep++) {
+  // when the warrant is in the money there, so bisection finds the root. Sweeps repeat until no
+  // share count moves; an unconverged solve throws rather than report it.
+  let converged = net.length === 0
+  for (let sweep = 0; sweep < 100 && !converged; sweep++) {
     let moved = 0
     for (const i of net) {
       const w = plans[i]!.warrant
@@ -2334,8 +2346,9 @@ function resolvePreferredWarrants(inputs: WaterfallAnalysisInputs, exitValue: nu
       moved = Math.max(moved, Math.abs(x - received[i]!) / w.shares)
       received[i] = x
     }
-    if (moved < 1e-9) break
+    converged = moved < 1e-9
   }
+  if (!converged) throw new RangeError('preferred warrants: the net exercise share counts did not converge')
   plans.forEach((p, i) => {
     p.received = received[i]!
     if (p.live && !(received[i]! > 0)) p.decision = 'out-of-the-money'
