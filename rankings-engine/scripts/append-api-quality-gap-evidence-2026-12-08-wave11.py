@@ -1,81 +1,13 @@
 #!/usr/bin/env python3
-# API-quality research wave 11, 2026-12-08: the withheld-cells queue from the
-# api-gap-repair run of 2026-12-03 (issue #825). These are the rows the scheduled
-# workflow marked "no mechanically verifiable surface"; each was researched by hand
-# and either gained cited evidence or a recorded probe of absence. Roster: authy,
-# colorado-sos, cra, gst-india, tx-comptroller, shopify-pos, trello, bentolabs,
-# signoz, convertio, libreoffice, cfo-ai, mastra-code, mastra-knowledge, quo, alloy.
-#
-# Quo and Alloy re-enter here with fresh 2026-12-08 verification. Their wave-10
-# proposals were withdrawn to accepted main (reports/evidence-parity/
-# 2026-11-09-api-quality-wave10.json, publication block); the original inputs remain
-# in commit 27fdb08b304215f867c90461a19a35630cd34cf7 and every URL below was
-# re-fetched and re-verified live for this wave.
-#
-# bentolabs api-machine-spec is NOT touched: the 2026-12-03 run ruled the
-# docs.bentolabs.ai starter-sample openapi.json "withheld-verification-failed; keep
-# the gap unresolved", and this wave honors that ruling.
-#
-# Same fail-closed toolkit as waves 6-10. Excerpts carry scope caveats verbatim.
-# No judge or derive runs in this lane: the keyed CI re-judge is dispatched by the
-# coordinator after merge (see the wave ledger's rejudgeQueue).
-#
-# Verified-honest counterparts (NO items appended for the story). Per-cell detail
-# with every checked URL lives in reports/evidence-parity/2026-12-08-api-quality-wave11.json:
-#   - authy: machine-spec/interactive/sandbox all absent - the Authy API is closed to
-#     new customers with an EOL notice (context row); Twilio's official OpenAPI set
-#     (github twilio/twilio-oai spec/json, 60 specs) carries twilio_verify_v2.json and
-#     no authy spec; help.twilio.com serves a JS shell.
-#   - colorado-sos: interactive docs absent (the per-dataset "API Documentation"
-#     target at dev.socrata.com/foundry serves a client-rendered shell with zero
-#     dataset content, recorded); sandbox absent (data.colorado.gov/sandbox 404).
-#   - cra: all four absent - the Digital services hub carries zero API/developer
-#     text (counter row), EFILE is certified-software-only (context row), and
-#     api.canada.ca does not resolve (curl exit 6, recorded in the ledger).
-#   - gst-india: all four unverifiable - the GST Developer Portal's server-rendered
-#     shell lists API doc sections and "Releases Notes" (preserved wall row), but all
-#     section content is client-rendered AngularJS with no spec artifact, console
-#     markup, sandbox host, or versioning text in the served HTML or fetched bundles;
-#     einv-apisandbox.nic.in times out from this vantage (curl exit 28, recorded).
-#   - tx-comptroller: interactive docs and sandbox absent (same Socrata shell
-#     pattern as colorado-sos).
-#   - trello: interactive docs absent (the REST reference serves a 1.1 MB
-#     server-rendered page with zero try-it markup); sandbox absent
-#     (/cloud/trello/sandbox answers 404, replayed; zero sandbox text in the
-#     reference and rate-limits pages).
-#   - bentolabs: interactive docs absent (/api-reference answers 404, replayed; the
-#     docs llms.txt lists no reference pages); sandbox absent (the only sandbox
-#     string in the docs corpus is the Mintlify starter sample's
-#     sandbox.mintlify.com server).
-#   - signoz: sandbox absent (llms.txt carries zero sandbox/demo/trial text;
-#     signoz.io/sandbox answers 404, replayed).
-#   - convertio: all four absent (openapi.json 404 on both hosts, /changelog 404,
-#     all replayed; zero try-it markup; unversioned endpoint; prepaid-only pricing).
-#   - libreoffice: all four absent as hosted-API surfaces - the UNO SDK context row
-#     carries the cross-version compatibility statement for the judge.
-#   - cfo-ai: all four absent - MCP-only surface ("cfo.ai has no API keys.");
-#     /api-reference answers 404, replayed. The /mcp/v2 path note is carried.
-#   - mastra-code: all four absent - embeddable local library/CLI; openapi.json and
-#     /changelog answer 404, replayed.
-#   - mastra-knowledge: all four absent - alpha framework component with an explicit
-#     anti-stability statement (preserved counter row).
-#   - quo api-sandbox: zero sandbox/test-mode/staging occurrences in the 2 MB
-#     2026-03-30 OpenAPI document (recorded); production-only server list; the
-#     webhook test-event endpoint is the closest facility (preserved counter row).
-#
-# Reachability notes: www.canada.ca resets connections for the wave probe UA
-# (curl exit 92 over HTTP/2, exit 28 over HTTP/1.1) but serves normally to curl's
-# default UA; developer.gst.gov.in serves a JS/captcha wall (support-ID interstitial)
-# to browser-like bot UAs while answering curl's default UA with the server-rendered
-# portal shell. Both hosts therefore fetch with the default curl UA here, recorded
-# below in HOST_UA_DEFAULT. einv-apisandbox.nic.in and api.canada.ca are unreachable
-# from this vantage (timeouts / NXDOMAIN) and nothing is claimed from them.
-#
-# Run from the repo root. Do NOT run judge or derive here; after merge the
-# coordinator dispatches, per touched (arena, product):
-#   pnpm engine judge --batch --category <arena> --product <id>
-#   (government-services judges category-wide: four products are touched)
-#   pnpm engine derive --category <arena>
+# API-quality research wave 11, 2026-12-08 (issue #825).
+# Historical fetch observations and reachability limits are recorded in
+# reports/evidence-parity/2026-12-08-api-quality-wave11.json.
+# This script replays only the explicit marker, HTTP-status and POST checks below.
+# Those checks do not revalidate every excerpt clause or prove product-wide absence.
+# Quo/Alloy wave-10 inputs remain in commit 27fdb08b304215f867c90461a19a35630cd34cf7.
+# The bentolabs starter-spec exclusion remains in force.
+# No judge or derive runs here. Future judging requires separate scoped approval
+# and reviewed reconciliation of retained judgments before publication.
 import datetime
 import json
 import os
@@ -97,34 +29,34 @@ ITEMS = {
          'https://www.twilio.com/docs/authy',
          ['The Authy API is now closed to new customers and will be fully deprecated in the future.',
           'Existing customers will not be impacted at this time until Authy API has reached End of Life.'],
-         'Twilio (Authy\'s vendor) marks the Authy API end-of-lifecycle on its reference landing page: "The Authy API is now closed to new customers and will be fully deprecated in the future. For new development, we encourage you to use the Verify v2 API." and "Existing customers will not be impacted at this time until Authy API has reached End of Life." The reference is static vendor docs: no spec download, no request console, and no sandbox or test credentials are documented for the Authy API; Twilio\'s official OpenAPI collection (github.com/twilio/twilio-oai, spec/json, 60 specs) carries twilio_verify_v2.json and no Authy document. The EOL notice is the only published lifecycle commitment.'),
+         'Twilio states: "The Authy API is now closed to new customers and will be fully deprecated in the future. For new development, we encourage you to use the Verify v2 API." It also states: "Existing customers will not be impacted at this time until Authy API has reached End of Life." These statements document the Authy API lifecycle and migration target.'),
         ('authy-api-live-20261208', 'probe',
          'https://api.authy.com/',
          ['Welcome to the production authy API'],
-         'Recorded probe (2026-12-08): GET https://api.authy.com/ answers 200 with the body "Welcome to the production authy API perhaps you meant www.authy.com ?" - the production API host remains live while the API is closed to new customers, and no sandbox or test host is documented anywhere in the vendor docs.'),
+         'Recorded probe (2026-12-08): GET https://api.authy.com/ answered 200 with "Welcome to the production authy API perhaps you meant www.authy.com ?". This records the production host response; it does not establish whether a separate test host exists.'),
     ],
     ('government-services', 'colorado-sos'): [
         ('colorado-sos-soda-20261208', 'probe',
          'https://data.colorado.gov/resource/4ykn-tg5h.json?$limit=1',
          ['"entityid"', '"entityname"'],
-         'Recorded probe (2026-12-08): the Colorado Department of State\'s "Business Entities in Colorado" dataset answers live JSON over the state Socrata portal\'s SODA API (GET data.colorado.gov/resource/4ykn-tg5h.json returns entity rows with entityid/entityname/entitystatus fields), and the dataset\'s machine-readable metadata document (data.colorado.gov/api/views/4ykn-tg5h.json) attributes it to "CDOS" with attributionLink https://www.sos.state.co.us/. Caveats: the API is the Socrata (Tyler Technologies) platform\'s, hosted on the state portal rather than coloradosos.gov; no OpenAPI or WSDL artifact is published; and the per-dataset "API Documentation" target (dev.socrata.com/foundry/data.colorado.gov/4ykn-tg5h) serves a client-rendered shell with zero dataset content in the served HTML (recorded).'),
+         'Recorded probe (2026-12-08): the Colorado Department of State\'s "Business Entities in Colorado" dataset answers live JSON over the state Socrata portal\'s SODA API (GET data.colorado.gov/resource/4ykn-tg5h.json returns entity rows with entityid/entityname/entitystatus fields), and the dataset\'s machine-readable metadata document (data.colorado.gov/api/views/4ykn-tg5h.json) attributes it to "CDOS" with attributionLink https://www.sos.state.co.us/. Caveats: the API is the Socrata (Tyler Technologies) platform\'s, hosted on the state portal rather than coloradosos.gov; the recorded fetch did not retrieve an OpenAPI or WSDL artifact; and the per-dataset "API Documentation" target (dev.socrata.com/foundry/data.colorado.gov/4ykn-tg5h) serves a client-rendered shell with zero dataset content in the served HTML (recorded).'),
         ('colorado-sos-soda-versioning-20261208', 'claimed-docs',
          'https://dev.socrata.com/docs/endpoints.html',
          ['We can extend SODA APIs without needing all developers to migrate their code to a new version.',
           'we differentiate between versions of a dataset’s API'],
-         'The Socrata developer docs publish an endpoint-versioning scheme for the SODA API that serves the CDOS business-entity data: "We can extend SODA APIs without needing all developers to migrate their code to a new version." and "which is why we differentiate between versions of a dataset’s API. Functions made available on a newer version might not be available on an API endpoint of an older version." Caveats: this is platform documentation by Socrata (Tyler Technologies), not a policy the Colorado Department of State publishes; CDOS itself publishes no API versioning or deprecation policy (checked).'),
+         'The Socrata developer docs publish an endpoint-versioning scheme for the SODA API that serves the CDOS business-entity data: "We can extend SODA APIs without needing all developers to migrate their code to a new version." and "which is why we differentiate between versions of a dataset’s API. Functions made available on a newer version might not be available on an API endpoint of an older version." Caveats: this is platform documentation by Socrata (Tyler Technologies), not a policy the Colorado Department of State publishes; the cited source establishes Socrata\'s endpoint behavior, without establishing a separate CDOS policy.'),
     ],
     ('government-services', 'cra'): [
         ('cra-no-public-api-20261208', 'claimed-docs',
          'https://www.canada.ca/en/revenue-agency/services/e-services.html',
          ['Use the links below to get information on the digital services we offer.'],
-         'Counter-check: the CRA\'s Digital services hub ("Use the links below to get information on the digital services we offer.") enumerates portal services for individuals, businesses, tax preparers, charities, and plan administrators - file or change a return, My Account, payments, document submission - and contains zero occurrences of "API", "developer", or "web service" (recorded 2026-12-08). The CRA publishes no public developer portal, API console, machine-readable spec, sandbox, or API versioning policy; api.canada.ca, the former Government of Canada API Store host, no longer resolves (curl exit 6, recorded).'),
+         'The CRA Digital services hub says: "Use the links below to get information on the digital services we offer." The recorded 2026-12-08 fetch found no API, developer, or web service terms on that page. That page-level observation does not establish the absence of a CRA API, developer portal, specification, console, sandbox, or versioning policy elsewhere.'),
         ('cra-efile-certified-20261208', 'claimed-docs',
          'https://www.canada.ca/en/revenue-agency/services/e-services/digital-services-businesses/efile-electronic-filers.html',
          # The quoted word is HTML-escaped at source (&quot;certified&quot;), so the
          # marker is the entity-free remainder of the sentence.
          ['tax preparation software means that the developer of the tax preparation software has gone through a process with the Canada Revenue Agency'],
-         'The CRA\'s only documented software channel is EFILE, restricted to certified commercial tax software rather than offered as a public API: \'EFILE "certified" tax preparation software means that the developer of the tax preparation software\' has passed CRA certification, and returns are transmitted "directly from their EFILE-certified tax preparation software". Transmission windows are scheduled by the CRA (the T1 EFILE service "open for transmission from Monday, February 23, 2026"). No self-serve developer registration, spec, console, or test environment is published.'),
+         'The CRA EFILE page describes certification of tax preparation software: EFILE "certified" tax preparation software means its developer has gone through a process with the Canada Revenue Agency. The page says returns are transmitted "directly from their EFILE-certified tax preparation software" and gives a T1 EFILE transmission opening of Monday, February 23, 2026. This describes the EFILE channel; it does not establish that it is the CRA\'s only software channel.'),
     ],
     ('government-services', 'gst-india'): [
         ('gst-india-devportal-20261208', 'claimed-docs',
@@ -136,18 +68,18 @@ ITEMS = {
         ('tx-comptroller-soda-20261208', 'probe',
          'https://data.texas.gov/resource/9cir-efmm.json?$limit=1',
          ['"taxpayer_number"', '"taxpayer_name"'],
-         'Recorded probe (2026-12-08): the Comptroller\'s "Active Franchise Taxpayers" dataset answers live JSON over the Texas open-data portal\'s SODA API (GET data.texas.gov/resource/9cir-efmm.json returns taxpayer rows with taxpayer_number/taxpayer_name fields), its machine-readable metadata document attributes it to "Texas Comptroller of Public Accounts", and the Comptroller\'s own open-data page states the Data Center "presents data from a variety of sources and provides it to the public in machine-readable, platform-independent raw datasets". Caveats: the API is the Socrata (Tyler Technologies) platform\'s on data.texas.gov; no OpenAPI or WSDL artifact is published; and the per-dataset "API Documentation" target (dev.socrata.com/foundry/data.texas.gov/9cir-efmm) serves a client-rendered shell with zero dataset content in the served HTML (recorded).'),
+         'Recorded probe (2026-12-08): the Comptroller\'s "Active Franchise Taxpayers" dataset answers live JSON over the Texas open-data portal\'s SODA API (GET data.texas.gov/resource/9cir-efmm.json returns taxpayer rows with taxpayer_number/taxpayer_name fields), its machine-readable metadata document attributes it to "Texas Comptroller of Public Accounts", and the Comptroller\'s own open-data page states the Data Center "presents data from a variety of sources and provides it to the public in machine-readable, platform-independent raw datasets". Caveats: the API is the Socrata (Tyler Technologies) platform\'s on data.texas.gov; the recorded fetch did not retrieve an OpenAPI or WSDL artifact; and the per-dataset "API Documentation" target (dev.socrata.com/foundry/data.texas.gov/9cir-efmm) serves a client-rendered shell with zero dataset content in the served HTML (recorded).'),
         ('tx-comptroller-soda-versioning-20261208', 'claimed-docs',
          'https://dev.socrata.com/docs/endpoints.html',
          ['We can extend SODA APIs without needing all developers to migrate their code to a new version.',
           'we differentiate between versions of a dataset’s API'],
-         'The Socrata developer docs publish an endpoint-versioning scheme for the SODA API that serves the Comptroller\'s open data: "We can extend SODA APIs without needing all developers to migrate their code to a new version." and "which is why we differentiate between versions of a dataset’s API." Caveats: this is platform documentation by Socrata (Tyler Technologies), not a policy the Texas Comptroller publishes; the Comptroller publishes no API versioning or deprecation policy of its own (checked).'),
+         'The Socrata developer docs publish an endpoint-versioning scheme for the SODA API that serves the Comptroller\'s open data: "We can extend SODA APIs without needing all developers to migrate their code to a new version." and "which is why we differentiate between versions of a dataset’s API." Caveats: this is platform documentation by Socrata (Tyler Technologies), not a policy the Texas Comptroller publishes; the cited source establishes Socrata\'s endpoint behavior, without establishing a separate Comptroller policy.'),
     ],
     ('mobile-payments', 'shopify-pos'): [
         ('shopify-pos-admin-graphql-schema-20261208', 'probe',
          'https://shopify.dev/admin-graphql-direct-proxy/2026-10',
          [],
-         'Recorded probe (2026-12-08): POST {"query":"{ __schema { queryType { name } } }"} to Shopify\'s version-pinned Admin GraphQL proxy at shopify.dev/admin-graphql-direct-proxy/2026-10 answers 200 with {"data":{"__schema":{"queryType":{"name":"QueryRoot"}}}} plus cost extensions - the full GraphQL Admin API schema is machine-readable by keyless introspection, version by version. POS scope: Shopify documents that POS UI extensions "can also query the GraphQL Admin API directly" using standard fetch() calls (shopify.dev/docs/apps/build/pos.md). Caveat: the schema is the platform Admin API that POS extensions call; there is no separate POS-only REST spec artifact.'),
+         'Recorded probe (2026-12-08): POST {"query":"{ __schema { queryType { name } } }"} to https://shopify.dev/admin-graphql-direct-proxy/2026-10 answered 200 with {"data":{"__schema":{"queryType":{"name":"QueryRoot"}}}} plus cost extensions. The request retrieves only the query type name. It does not retrieve types, fields, or arguments and does not establish that a complete machine-readable schema is available. Shopify documents that POS UI extensions can query the GraphQL Admin API directly (https://shopify.dev/docs/apps/build/pos.md).'),
         ('shopify-pos-graphiql-20261208', 'claimed-docs',
          'https://shopify.dev/docs/apps/build/apis/graphql-admin/api-exploration/admin-graphiql-explorer.md',
          ['GraphiQL is an in-browser tool for writing, validating, and testing GraphQL queries',
@@ -169,11 +101,11 @@ ITEMS = {
         ('trello-openapi-20261208', 'claimed-docs',
          'https://developer.atlassian.com/cloud/trello/swagger.v3.json',
          ['"openapi":"3.0.0"', '"title":"Trello REST API"'],
-         'Trello publishes a downloadable OpenAPI 3.0.0 document for the REST API ("Trello REST API", servers https://api.trello.com/1; 191 paths at fetch, with API-key/token and OAuth2 security schemes declared). Caveat: the document\'s info.version reads "0.0.1" and no spec changelog accompanies the file.'),
+         'Trello publishes a downloadable OpenAPI 3.0.0 document for the REST API ("Trello REST API", servers https://api.trello.com/1; 191 paths at fetch, with API-key/token and OAuth2 security schemes declared). Caveat: the document\'s info.version reads "0.0.1" in the fetched file.'),
         ('trello-changelog-20261208', 'claimed-docs',
          'https://developer.atlassian.com/cloud/trello/changelog/',
          ['This changelog is the source of truth for all changes to the Trello developer platform'],
-         'Atlassian publishes a dated developer changelog for Trello: "This changelog is the source of truth for all changes to the Trello developer platform.", with typed entries including dated Deprecation Notices ("Trello SCIM API endpoints will be deprecated in favor of REST API endpoints") over the URL-versioned /1 API base. Caveats: deprecations are announced per entry; no standalone versioning or deprecation-window policy page is published for the Trello REST API (checked).'),
+         'Atlassian publishes a dated developer changelog for Trello: "This changelog is the source of truth for all changes to the Trello developer platform.", with typed entries including dated Deprecation Notices ("Trello SCIM API endpoints will be deprecated in favor of REST API endpoints") over the URL-versioned /1 API base. Caveats: deprecations are announced per entry; the recorded source does not establish a guaranteed deprecation notice window.'),
         ('trello-rate-limits-20261208', 'claimed-docs',
          'https://developer.atlassian.com/cloud/trello/guides/rest-api/rate-limits/',
          ['There is a limit of 300 requests per 10 seconds for each API key',
@@ -184,7 +116,7 @@ ITEMS = {
         ('bentolabs-sdk-changelog-20261208', 'claimed-docs',
          'https://docs.bentolabs.ai/changelog.md',
          ['Release notes for the Bento SDKs.', 'Versions follow [SemVer](https://semver.org/).'],
-         'Bento publishes a changelog of versioned SDK release notes: "Release notes for the Bento SDKs." with "Versions follow SemVer." and dated-by-version entries (v0.1.0 initial OpenTelemetry layer, v0.2.0 analytics layer) including a Changed section for behavior changes. Caveats: these are SDK release notes - no API versioning or deprecation policy is published; the docs serve no API reference pages (/api-reference answers 404, replayed fail-closed) and the docs llms.txt lists only an openapi.json that the 2026-12-03 gap-repair run ruled a starter sample, not product API evidence.'),
+         'Bento publishes a changelog of versioned SDK release notes: "Release notes for the Bento SDKs." with "Versions follow SemVer." and dated-by-version entries (v0.1.0 initial OpenTelemetry layer, v0.2.0 analytics layer) including a Changed section for behavior changes. Caveats: these are SDK release notes - the quoted SDK notes do not establish an API versioning or deprecation policy; the specific /api-reference path answered 404 (replayed fail-closed) and the docs llms.txt lists only an openapi.json that the 2026-12-03 gap-repair run ruled a starter sample, not product API evidence.'),
     ],
     ('observability', 'signoz'): [
         ('signoz-openapi-20261208', 'claimed-docs',
@@ -198,38 +130,38 @@ ITEMS = {
         ('signoz-versioned-apiref-20261208', 'claimed-docs',
          'https://signoz.io/api-reference/',
          ['Select a version to view the API documentation.'],
-         'API versioning practice: the API reference is pinned per product release ("Select a version to view the API documentation.", a dated version list from v0.105.1 to v0.153.0), the dated changelog ties entries to tagged GitHub releases, and the OpenAPI document carries per-operation deprecated flags. Caveats: no standalone API versioning or deprecation-policy page and no committed notice window are published; version coverage follows product releases.'),
+         'API versioning practice: the API reference is pinned per product release ("Select a version to view the API documentation.", a dated version list from v0.105.1 to v0.153.0), the dated changelog ties entries to tagged GitHub releases, and the OpenAPI document carries per-operation deprecated flags. Caveats: the cited reference does not establish a committed deprecation notice window; version coverage follows product releases.'),
     ],
     ('file-converters', 'convertio'): [
         ('convertio-api-docs-20261208', 'claimed-docs',
          'https://developers.convertio.co/api/docs/',
          ['POST https://api.convertio.co/convert', 'apikey'],
-         'Convertio\'s API documentation is a static reference ("In order to start a new conversion you need to do a following POST request: POST https://api.convertio.co/convert", apikey authentication, curl samples, parameter and response tables with the account\'s remaining "API conversion minutes available on the balance"). Caveats recorded 2026-12-08: no try-it or console markup anywhere in the docs (zero Try/Run strings); no machine-readable spec (api.convertio.co/openapi.json and developers.convertio.co/openapi.json answer 404, replayed fail-closed); unversioned endpoint paths with no changelog (developers.convertio.co/changelog answers 404, replayed) and no versioning or deprecation policy; and no sandbox or test mode - API pricing is prepaid conversion minutes ("10 cents per minute").'),
+         'Convertio documents POST https://api.convertio.co/convert with apikey authentication, curl samples, and parameter and response tables. The recorded 2026-12-08 checks returned 404 for https://api.convertio.co/openapi.json, https://developers.convertio.co/openapi.json, and https://developers.convertio.co/changelog. The fetched documentation had no Try/Run or sandbox/test-mode strings. The pricing page quoted "10 cents per minute". These observations cover those pages and paths; they do not establish product-wide absence of a specification, console, sandbox, or versioning policy.'),
     ],
     ('file-converters', 'libreoffice'): [
         ('libreoffice-sdk-api-20261208', 'claimed-docs',
          'https://api.libreoffice.org/',
          ['It is compatible over several versions because the API remains unaffected and will only be extended with new functions.',
           'IDL files which have final API'],
-         'LibreOffice\'s developer surface is the desktop UNO SDK documented at api.libreoffice.org: "The SDK is a development kit ... It provides a set of libraries, binaries, header, and IDL files which have final API\'s", with language bindings for Basic, Java, Python, and C++, and a cross-version compatibility statement: "It is compatible over several versions because the API remains unaffected and will only be extended with new functions." Caveats: this is a desktop programming SDK, not a hosted web API - there is no HTTP endpoint, no interactive request console, no hosted sandbox environment, and no OpenAPI/WSDL artifact; the compatibility statement is a UNO-API guarantee, not a dated deprecation policy.'),
+         'LibreOffice documents its desktop UNO SDK: "The SDK is a development kit ... It provides a set of libraries, binaries, header, and IDL files which have final API\'s". Its compatibility statement says: "It is compatible over several versions because the API remains unaffected and will only be extended with new functions." These statements describe SDK interfaces and compatibility; they do not establish hosted API or sandbox availability.'),
     ],
     ('fp-a', 'cfo-ai'): [
         ('cfo-ai-mcp-only-20261208', 'claimed-docs',
          'https://docs.cfo.ai/guides/connect-an-ai-client.md',
          ['cfo.ai has no API keys.', 'https://api.cfo.ai/mcp'],
-         'Counter-check: cfo.ai\'s programmatic surface is its MCP server, not a REST API: "The tool connects to the cfo.ai MCP server at https://api.cfo.ai/mcp, and you approve it once in your browser" and "cfo.ai has no API keys." The MCP tools reference documents 41 published tools over OAuth and a versioned server path ("https://api.cfo.ai/mcp/v2 serves the same tools; use /mcp for new connections."). Recorded 2026-12-08: docs.cfo.ai/api-reference answers 404 (replayed fail-closed); no OpenAPI document for cfo.ai\'s own surface, no request console, and no sandbox or test workspace are documented.'),
+         'The cfo.ai guide documents an MCP connection: "The tool connects to the cfo.ai MCP server at https://api.cfo.ai/mcp, and you approve it once in your browser" and "cfo.ai has no API keys." The MCP tools reference says "https://api.cfo.ai/mcp/v2 serves the same tools; use /mcp for new connections." The recorded 2026-12-08 request to https://docs.cfo.ai/api-reference returned 404. These observations establish the documented MCP surface, without establishing the absence of other interfaces or testing facilities.'),
     ],
     ('ai-coding', 'mastra-code'): [
         ('mastra-code-embed-api-20261208', 'claimed-docs',
          'https://code.mastra.ai/reference',
          ['createMastraCode() factory function bootstraps Mastra Code'],
-         'Counter-check: Mastra Code\'s programmatic surface is an embeddable local TypeScript API, not a hosted service: "The createMastraCode() factory function bootstraps Mastra Code and returns a configured controller, MCP manager, and other components. Use it to embed Mastra Code in custom applications", and headless mode\'s runMC "never writes to global streams, so it\'s safe to embed in CI scripts and servers." Recorded 2026-12-08: code.mastra.ai/openapi.json and code.mastra.ai/changelog answer 404 (replayed fail-closed); the reference pages are static, and no HTTP API, spec artifact, request console, sandbox environment, or versioning/deprecation policy is published for the product.'),
+         'Mastra Code documents an embeddable TypeScript API: "The createMastraCode() factory function bootstraps Mastra Code and returns a configured controller, MCP manager, and other components. Use it to embed Mastra Code in custom applications". The headless documentation says runMC "never writes to global streams, so it\'s safe to embed in CI scripts and servers." Recorded 2026-12-08 requests to https://code.mastra.ai/openapi.json and https://code.mastra.ai/changelog returned 404. Those paths do not establish product-wide absence of a specification or versioning policy.'),
     ],
     ('ai-memory', 'mastra-knowledge'): [
         ('mastra-knowledge-alpha-20261208', 'claimed-docs',
          'https://mastra.ai/docs/knowledge/overview',
          ['Knowledge is in alpha. Its API may change between releases.'],
-         'Counter-check: Mastra Knowledge is an alpha framework component ("Added in: @mastra/core@1.82.0") whose stability statement is explicitly anti-commitment: "Knowledge is in alpha. Its API may change between releases." Agents use it through framework tools ("Agents search, read and write it with tools."); the docs publish no hosted API, no machine-readable spec artifact, no interactive request console, and no sandbox environment for it, and the alpha notice is the only published versioning statement.'),
+         'The Mastra Knowledge overview says: "Knowledge is in alpha. Its API may change between releases." It describes agent access through framework tools: "Agents search, read and write it with tools." This is an explicit stability warning for the component; it does not establish that no other API, specification, console, sandbox, or versioning documentation exists.'),
     ],
     ('business-phone', 'quo'): [
         ('quo-openapi-20261208', 'claimed-docs',
@@ -243,7 +175,7 @@ ITEMS = {
         ('quo-no-sandbox-20261208', 'claimed-docs',
          'https://www.quo.com/docs/llms.txt',
          ['Dispatches a canonical sample payload of the specified event type to the webhook URL so you can validate your endpoint before going live.'],
-         'Counter-check: no sandbox or test mode exists - the 2 MB OpenAPI document for API version 2026-03-30 contains zero occurrences of sandbox, test mode, or staging (recorded 2026-12-08) and its server list is production-only (https://api.quo.com). The closest documented testing facility is the webhook test-event endpoint: "Dispatches a canonical sample payload of the specified event type to the webhook URL so you can validate your endpoint before going live."'),
+         'The Quo documentation index describes a webhook test-event endpoint: "Dispatches a canonical sample payload of the specified event type to the webhook URL so you can validate your endpoint before going live." The recorded 2026-12-08 OpenAPI inspection found no sandbox, test mode, or staging terms and listed https://api.quo.com as the server. This limited inspection does not establish that Quo has no sandbox or test mode. The script replays the quoted webhook marker; it does not revalidate the historical OpenAPI absence observation.'),
         ('quo-versioning-20261208', 'claimed-docs',
          'https://www.quo.com/docs/2026-03-30/versioning.md',
          ['Every version is a date. Every request declares which date it was built for:',
@@ -268,7 +200,7 @@ ITEMS = {
         ('alloy-deprecations-20261208', 'claimed-docs',
          'https://developer.alloy.com/public/reference/llms.txt',
          ['This endpoint is deprecated in favor of the [Events API](/public/reference/post_events) using an event of type `bank_account_created`.'],
-         'Versioning is practiced: the servers pin /v1 and deprecated endpoints carry inline warning callouts with migration targets ("This endpoint is deprecated in favor of the Events API using an event of type bank_account_created."; "This endpoint is deprecated in favor of using Investigations."; "deprecated in favor of Journeys"). Caveats: no standalone versioning or deprecation-policy page and no API changelog (/public/changelog answers 404, replayed fail-closed; the only changelog is the Web SDK\'s).'),
+         'Versioning is practiced: the servers pin /v1 and deprecated endpoints carry inline warning callouts with migration targets ("This endpoint is deprecated in favor of the Events API using an event of type bank_account_created."; "This endpoint is deprecated in favor of using Investigations."; "deprecated in favor of Journeys"). Caveats: the cited endpoint notices do not establish a committed notice window. The specific /public/changelog path answered 404 (replayed fail-closed); that response does not establish the absence of a changelog elsewhere.'),
     ],
 }
 
@@ -292,7 +224,7 @@ PRESERVE_IDS = {
     'quo-no-sandbox-20261208',
 }
 
-# Fail-closed absence replays: every URL must answer one of the expected statuses
+# Fail-closed exact-URL HTTP-status replays: every URL must answer one of the expected statuses
 # or nothing is written.
 NEGATIVE_CHECKS = {
     'trello-openapi-20261208': [
@@ -464,7 +396,7 @@ def main() -> None:
             for extra_url, extra_markers in EXTRA_CHECKS.get(iid, []):
                 verify(extra_url, extra_markers)
             # Markers replay on every run, including for rows already appended, so a
-            # rerun re-verifies saved sources and fails closed on drift rather than
+            # rerun checks these explicit markers for drift rather than
             # skipping silently (the wave-10 hardening).
             if markers:
                 verify(url, markers)

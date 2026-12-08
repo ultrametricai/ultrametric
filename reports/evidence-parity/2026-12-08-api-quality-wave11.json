@@ -23,7 +23,7 @@
   "scripts": [
     "rankings-engine/scripts/append-api-quality-gap-evidence-2026-12-08-wave11.py"
   ],
-  "judgeStatus": "Not run in this lane. The engine's LLM stages need ANTHROPIC_API_KEY, which is local-engine-only and absent here by design; the coordinator dispatches the keyed CI re-judge (then derive) per the rejudgeQueue after merge. No verdicts.json, rankings.json, or step-rankings entries were edited.",
+  "judgeStatus": "Not run. No verdicts, rankings or step rankings changed. The queue is a future work plan, not an automatic dispatch instruction or spending approval. Any later judging requires scoped approval and reconciliation of retained judgments before deriving and reviewing outputs.",
   "provenance": {
     "quoAlloyHistory": "Quo and Alloy re-enter this wave with fresh 2026-12-08 live verification of every URL. Their wave-10 scoring proposals were withdrawn to accepted main (reports/evidence-parity/2026-11-09-api-quality-wave10.json, publication block); the original inputs remain in commit 27fdb08b304215f867c90461a19a35630cd34cf7. The alloy sandbox row leads with the vendor's no-data-boundary caveat per the PR #691 reframe precedent."
   },
@@ -89,7 +89,8 @@
     {
       "product": "quo",
       "arena": "business-phone",
-      "command": "pnpm engine judge --batch --category business-phone --product quo && pnpm engine derive --category business-phone"
+      "status": "blocked-retained-judgment-review",
+      "reason": "A Quo-only judge run rejects the retained aircall:agentic-ai-insights difference (published partial/6 versus raw full/7) before judging Quo. A separately reviewed category-wide plan must reconcile retained judgments before derive. No executable judge-and-derive shortcut is supplied."
     },
     {
       "product": "alloy",
@@ -102,35 +103,32 @@
       "product": "authy",
       "arena": "authenticator-apps",
       "storyId": "api-machine-spec",
-      "disposition": "checked-still-absent",
+      "disposition": "needs-research",
       "checked": [
         "https://www.twilio.com/docs/authy (200, static reference, no spec download)",
         "https://api.github.com/repos/twilio/twilio-oai/contents/spec/json (200: 60 specs, twilio_verify_v2.json present, no authy document)",
         "https://api.authy.com/ (200, bare greeting body; recorded in authy-api-live-20261208)"
-      ],
-      "note": "No machine-readable spec exists for the Authy API; Twilio's official OpenAPI collection covers Verify v2 and omits Authy. Context rows authy-api-eol-20261208 and authy-api-live-20261208 appended."
+      ]
     },
     {
       "product": "authy",
       "arena": "authenticator-apps",
       "storyId": "api-interactive-docs",
-      "disposition": "checked-still-absent",
+      "disposition": "needs-research",
       "checked": [
         "https://www.twilio.com/docs/authy (200, static docs, no request console)",
         "https://help.twilio.com/articles/22771146070299-End-user-guide-End-of-Life-EOL-for-Twilio-Authy-Desktop-app (200 but client-rendered JS shell)"
-      ],
-      "note": "The Authy reference is static vendor docs with no console or runner; the API is closed to new customers (quoted in authy-api-eol-20261208)."
+      ]
     },
     {
       "product": "authy",
       "arena": "authenticator-apps",
       "storyId": "api-sandbox",
-      "disposition": "checked-still-absent",
+      "disposition": "needs-research",
       "checked": [
         "https://www.twilio.com/docs/authy (200, zero sandbox/test-credential text for the Authy API)",
         "https://api.authy.com/ (200, production host; no test host documented)"
-      ],
-      "note": "No sandbox or test credentials are documented for the Authy API; the recorded probe row notes the production host greeting."
+      ]
     },
     {
       "product": "authy",
@@ -139,38 +137,36 @@
       "disposition": "evidence-appended",
       "evidenceId": "authy-api-eol-20261208",
       "url": "https://www.twilio.com/docs/authy",
-      "note": "The published lifecycle statement is the closed-to-new-customers deprecation and EOL notice with the Verify v2 migration target; no version scheme or notice-window policy exists. The judge may read the deprecation communication as a thin partial or as none; both readings carried."
+      "note": "Twilio states: \"The Authy API is now closed to new customers and will be fully deprecated in the future. For new development, we encourage you to use the Verify v2 API.\" It also states: \"Existing customers will not be impacted at this time until Authy API has reached End of Life.\" These statements document the Authy API lifecycle and migration target."
     },
     {
       "product": "colorado-sos",
       "arena": "government-services",
       "storyId": "api-machine-spec",
-      "disposition": "evidence-appended",
+      "disposition": "withheld-insufficient-evidence",
       "evidenceId": "colorado-sos-soda-20261208",
       "url": "https://data.colorado.gov/resource/4ykn-tg5h.json?$limit=1",
-      "note": "Live SODA JSON API over the CDOS Business Entities dataset plus the machine-readable metadata document attributing it to CDOS/sos.state.co.us. Caveats carried: Socrata platform on the state portal, no OpenAPI/WSDL artifact."
+      "note": "The recorded JSON data response and dataset metadata do not establish a machine-readable API specification. Those observations are preserved without proposing specification credit."
     },
     {
       "product": "colorado-sos",
       "arena": "government-services",
       "storyId": "api-interactive-docs",
-      "disposition": "checked-still-absent",
+      "disposition": "needs-research",
       "checked": [
         "https://dev.socrata.com/foundry/data.colorado.gov/4ykn-tg5h (200 but client-rendered shell, zero dataset content served)",
         "https://www.coloradosos.gov/ (no developer console)"
-      ],
-      "note": "The per-dataset API Documentation target is a client-rendered platform shell; no interactive console is mechanically verifiable and CDOS hosts none of its own."
+      ]
     },
     {
       "product": "colorado-sos",
       "arena": "government-services",
       "storyId": "api-sandbox",
-      "disposition": "checked-still-absent",
+      "disposition": "needs-research",
       "checked": [
         "https://data.colorado.gov/sandbox (404)",
         "https://dev.socrata.com/docs/endpoints.html (200, no sandbox/test environment for consumers)"
-      ],
-      "note": "No sandbox or test environment exists for the state data API; the SODA API is read-only public production data."
+      ]
     },
     {
       "product": "colorado-sos",
@@ -179,124 +175,114 @@
       "disposition": "evidence-appended",
       "evidenceId": "colorado-sos-soda-versioning-20261208",
       "url": "https://dev.socrata.com/docs/endpoints.html",
-      "note": "SODA endpoint versioning is platform documentation by Socrata (Tyler Technologies); CDOS publishes no policy of its own. Platform-attribution caveat carried; the judge weighs whether platform policy credits the vendor."
+      "note": "The Socrata developer docs publish an endpoint-versioning scheme for the SODA API that serves the CDOS business-entity data: \"We can extend SODA APIs without needing all developers to migrate their code to a new version.\" and \"which is why we differentiate between versions of a dataset’s API. Functions made available on a newer version might not be available on an API endpoint of an older version.\" Caveats: this is platform documentation by Socrata (Tyler Technologies), not a policy the Colorado Department of State publishes; the cited source establishes Socrata's endpoint behavior, without establishing a separate CDOS policy."
     },
     {
       "product": "cra",
       "arena": "government-services",
       "storyId": "api-machine-spec",
-      "disposition": "checked-still-absent",
+      "disposition": "needs-research",
       "checked": [
         "https://www.canada.ca/en/revenue-agency/services/e-services.html (200, zero API/developer/web-service text; counter row cra-no-public-api-20261208)",
         "api.canada.ca (NXDOMAIN, curl exit 6)"
-      ],
-      "note": "No public spec artifact; the former GC API Store host no longer resolves."
+      ]
     },
     {
       "product": "cra",
       "arena": "government-services",
       "storyId": "api-interactive-docs",
-      "disposition": "checked-still-absent",
+      "disposition": "needs-research",
       "checked": [
         "https://www.canada.ca/en/revenue-agency/services/e-services.html (200, portal services only)",
         "https://www.canada.ca/en/revenue-agency/services/e-services/digital-services-businesses/efile-electronic-filers.html (200, certified-software channel; row cra-efile-certified-20261208)"
-      ],
-      "note": "No developer console exists; the CRA's software channel is EFILE via certified commercial tax software."
+      ]
     },
     {
       "product": "cra",
       "arena": "government-services",
       "storyId": "api-sandbox",
-      "disposition": "checked-still-absent",
+      "disposition": "needs-research",
       "checked": [
         "https://www.canada.ca/en/revenue-agency/services/e-services.html (200, zero sandbox/test text)",
         "https://www.canada.ca/en/revenue-agency/services/e-services/digital-services-businesses/efile-electronic-filers.html (200, scheduled transmission windows, no public test environment)"
-      ],
-      "note": "No public sandbox or test environment is documented; EFILE certification testing is inside the certified-software program, not a self-serve surface."
+      ]
     },
     {
       "product": "cra",
       "arena": "government-services",
       "storyId": "api-versioning-policy",
-      "disposition": "checked-still-absent",
+      "disposition": "needs-research",
       "checked": [
         "https://www.canada.ca/en/revenue-agency/services/e-services.html (200)",
         "https://www.canada.ca/en/revenue-agency/services/e-services/digital-services-businesses/efile-electronic-filers.html (200, yearly program dates, no API versioning text)"
-      ],
-      "note": "No API versioning or deprecation policy exists because no public API exists; grounded by the two appended counter rows."
+      ]
     },
     {
       "product": "gst-india",
       "arena": "government-services",
       "storyId": "api-machine-spec",
-      "disposition": "checked-still-absent",
+      "disposition": "needs-research",
       "checked": [
         "https://developer.gst.gov.in/apiportal/ (200 to plain curl UA: server-rendered shell with API doc sections; JS/captcha wall to browser-like bot UAs; preserved row gst-india-devportal-20261208)",
         "https://developer.gst.gov.in/uiassets/js/common/common1.2.js and /uiassets/javascripts/fwk/uiscriptsupgrd.js (200, no spec artifact or template routes)"
-      ],
-      "note": "The GSTN developer portal exists but all section content is client-rendered AngularJS; no spec artifact is mechanically verifiable."
+      ]
     },
     {
       "product": "gst-india",
       "arena": "government-services",
       "storyId": "api-interactive-docs",
-      "disposition": "checked-still-absent",
+      "disposition": "needs-research",
       "checked": [
         "https://developer.gst.gov.in/apiportal/ and section routes /apiportal/howToStart, /apiportal/taxpayer, /apiportal/newrelease (200, identical shell, no console markup)"
-      ],
-      "note": "No console markup is served; the portal's documentation sections are unverifiable client-rendered content."
+      ]
     },
     {
       "product": "gst-india",
       "arena": "government-services",
       "storyId": "api-sandbox",
-      "disposition": "checked-still-absent",
+      "disposition": "needs-research",
       "checked": [
         "https://einv-apisandbox.nic.in/ (curl exit 28, twice: unreachable from this vantage)",
         "https://developer.gst.gov.in/apiportal/ (200, no sandbox host in served HTML or fetched bundles)"
-      ],
-      "note": "The NIC e-invoice API sandbox is documented as unreachable rather than claimed; no sandbox is mechanically verifiable on the GSTN portal."
+      ]
     },
     {
       "product": "gst-india",
       "arena": "government-services",
       "storyId": "api-versioning-policy",
-      "disposition": "checked-still-absent",
+      "disposition": "needs-research",
       "checked": [
         "https://developer.gst.gov.in/apiportal/newrelease (200, shell titled 'Release Notes', content client-rendered)"
-      ],
-      "note": "A 'Releases Notes' section exists in the portal nav (carried in the preserved wall row) but its content is not mechanically verifiable; no versioning text was served."
+      ]
     },
     {
       "product": "tx-comptroller",
       "arena": "government-services",
       "storyId": "api-machine-spec",
-      "disposition": "evidence-appended",
+      "disposition": "withheld-insufficient-evidence",
       "evidenceId": "tx-comptroller-soda-20261208",
       "url": "https://data.texas.gov/resource/9cir-efmm.json?$limit=1",
-      "note": "Live SODA JSON API over the Comptroller's Active Franchise Taxpayers dataset, with Comptroller attribution in the machine-readable metadata and the Comptroller's own machine-readable-data statement. Caveats carried: Socrata platform, no OpenAPI/WSDL artifact."
+      "note": "The recorded JSON data response and dataset metadata do not establish a machine-readable API specification. Those observations are preserved without proposing specification credit."
     },
     {
       "product": "tx-comptroller",
       "arena": "government-services",
       "storyId": "api-interactive-docs",
-      "disposition": "checked-still-absent",
+      "disposition": "needs-research",
       "checked": [
         "https://dev.socrata.com/foundry/data.texas.gov/9cir-efmm (200 but client-rendered shell, zero dataset content served)",
         "https://comptroller.texas.gov/transparency/open-data/ (200, no developer console)"
-      ],
-      "note": "Same platform-shell pattern as colorado-sos; no interactive console is mechanically verifiable."
+      ]
     },
     {
       "product": "tx-comptroller",
       "arena": "government-services",
       "storyId": "api-sandbox",
-      "disposition": "checked-still-absent",
+      "disposition": "needs-research",
       "checked": [
         "https://comptroller.texas.gov/transparency/open-data/ (200, zero sandbox text)",
         "https://dev.socrata.com/docs/endpoints.html (200, no consumer test environment)"
-      ],
-      "note": "No sandbox or test environment exists for the open-data API."
+      ]
     },
     {
       "product": "tx-comptroller",
@@ -305,16 +291,16 @@
       "disposition": "evidence-appended",
       "evidenceId": "tx-comptroller-soda-versioning-20261208",
       "url": "https://dev.socrata.com/docs/endpoints.html",
-      "note": "SODA endpoint versioning, platform-attribution caveat carried as for colorado-sos."
+      "note": "The Socrata developer docs publish an endpoint-versioning scheme for the SODA API that serves the Comptroller's open data: \"We can extend SODA APIs without needing all developers to migrate their code to a new version.\" and \"which is why we differentiate between versions of a dataset’s API.\" Caveats: this is platform documentation by Socrata (Tyler Technologies), not a policy the Texas Comptroller publishes; the cited source establishes Socrata's endpoint behavior, without establishing a separate Comptroller policy."
     },
     {
       "product": "shopify-pos",
       "arena": "mobile-payments",
       "storyId": "api-machine-spec",
-      "disposition": "evidence-appended",
+      "disposition": "withheld-insufficient-evidence",
       "evidenceId": "shopify-pos-admin-graphql-schema-20261208",
       "url": "https://shopify.dev/admin-graphql-direct-proxy/2026-10",
-      "note": "Recorded keyless introspection POST against the version-pinned Admin GraphQL proxy answers the schema (QueryRoot) with cost extensions; POS extensions query the Admin API directly (pos.md, quoted). Scope caveat carried: platform Admin API, no POS-only REST spec."
+      "note": "The recorded request retrieved only QueryRoot, without schema types, fields or arguments. The observation is preserved, and the full-schema claim is withdrawn."
     },
     {
       "product": "shopify-pos",
@@ -350,28 +336,26 @@
       "disposition": "evidence-appended",
       "evidenceId": "trello-openapi-20261208",
       "url": "https://developer.atlassian.com/cloud/trello/swagger.v3.json",
-      "note": "Downloadable OpenAPI 3.0.0, 191 paths at fetch; info.version '0.0.1' caveat carried."
+      "note": "Trello publishes a downloadable OpenAPI 3.0.0 document for the REST API (\"Trello REST API\", servers https://api.trello.com/1; 191 paths at fetch, with API-key/token and OAuth2 security schemes declared). Caveat: the document's info.version reads \"0.0.1\" in the fetched file."
     },
     {
       "product": "trello",
       "arena": "project-management",
       "storyId": "api-interactive-docs",
-      "disposition": "checked-still-absent",
+      "disposition": "needs-research",
       "checked": [
         "https://developer.atlassian.com/cloud/trello/rest/api-group-actions/ (200, 1.1 MB server-rendered reference, zero try-it markup)"
-      ],
-      "note": "The REST reference is static documentation with no request runner."
+      ]
     },
     {
       "product": "trello",
       "arena": "project-management",
       "storyId": "api-sandbox",
-      "disposition": "checked-still-absent",
+      "disposition": "needs-research",
       "checked": [
         "https://developer.atlassian.com/cloud/trello/sandbox (404, replayed by the wave script)",
         "https://developer.atlassian.com/cloud/trello/rest/api-group-actions/ and /guides/rest-api/rate-limits/ (200, zero sandbox text)"
-      ],
-      "note": "No sandbox or test environment is documented for the Trello REST API."
+      ]
     },
     {
       "product": "trello",
@@ -380,7 +364,7 @@
       "disposition": "evidence-appended",
       "evidenceId": "trello-changelog-20261208",
       "url": "https://developer.atlassian.com/cloud/trello/changelog/",
-      "note": "Dated developer changelog declared the source of truth, with typed Deprecation Notice entries over the /1 base; no standalone policy page or committed notice window (caveat carried)."
+      "note": "Atlassian publishes a dated developer changelog for Trello: \"This changelog is the source of truth for all changes to the Trello developer platform.\", with typed entries including dated Deprecation Notices (\"Trello SCIM API endpoints will be deprecated in favor of REST API endpoints\") over the URL-versioned /1 API base. Caveats: deprecations are announced per entry; the recorded source does not establish a guaranteed deprecation notice window."
     },
     {
       "product": "trello",
@@ -395,23 +379,21 @@
       "product": "bentolabs",
       "arena": "llm-evals-observability",
       "storyId": "api-interactive-docs",
-      "disposition": "checked-still-absent",
+      "disposition": "needs-research",
       "checked": [
         "https://docs.bentolabs.ai/api-reference (404, replayed by the wave script)",
         "https://docs.bentolabs.ai/llms.txt (200, lists no API reference pages; the only OpenAPI entry is the ruled starter sample)"
-      ],
-      "note": "No API reference pages are served; nothing to host a playground on."
+      ]
     },
     {
       "product": "bentolabs",
       "arena": "llm-evals-observability",
       "storyId": "api-sandbox",
-      "disposition": "checked-still-absent",
+      "disposition": "needs-research",
       "checked": [
         "https://docs.bentolabs.ai/llms.txt (200, zero sandbox text)",
         "https://docs.bentolabs.ai/api-reference/openapi.json (200, the only 'sandbox' string in the docs corpus is the Mintlify starter sample's sandbox.mintlify.com server)"
-      ],
-      "note": "No sandbox or test environment is documented."
+      ]
     },
     {
       "product": "bentolabs",
@@ -420,7 +402,7 @@
       "disposition": "evidence-appended",
       "evidenceId": "bentolabs-sdk-changelog-20261208",
       "url": "https://docs.bentolabs.ai/changelog.md",
-      "note": "SemVer SDK release notes with dated-by-version entries; caveats carried: SDK-only, no API versioning or deprecation policy. The judge may read a thin partial or none; both readings carried."
+      "note": "Bento publishes a changelog of versioned SDK release notes: \"Release notes for the Bento SDKs.\" with \"Versions follow SemVer.\" and dated-by-version entries (v0.1.0 initial OpenTelemetry layer, v0.2.0 analytics layer) including a Changed section for behavior changes. Caveats: these are SDK release notes - the quoted SDK notes do not establish an API versioning or deprecation policy; the specific /api-reference path answered 404 (replayed fail-closed) and the docs llms.txt lists only an openapi.json that the 2026-12-03 gap-repair run ruled a starter sample, not product API evidence."
     },
     {
       "product": "signoz",
@@ -444,12 +426,11 @@
       "product": "signoz",
       "arena": "observability",
       "storyId": "api-sandbox",
-      "disposition": "checked-still-absent",
+      "disposition": "needs-research",
       "checked": [
         "https://signoz.io/sandbox (404, replayed by the wave script)",
         "https://signoz.io/llms.txt (200, zero sandbox/demo/trial text)"
-      ],
-      "note": "No sandbox, demo, or test environment is documented."
+      ]
     },
     {
       "product": "signoz",
@@ -458,212 +439,192 @@
       "disposition": "evidence-appended",
       "evidenceId": "signoz-versioned-apiref-20261208",
       "url": "https://signoz.io/api-reference/",
-      "note": "Version-pinned per-release reference, dated changelog tied to tagged releases, per-operation deprecated flags; no standalone policy or notice window (caveats carried)."
+      "note": "API versioning practice: the API reference is pinned per product release (\"Select a version to view the API documentation.\", a dated version list from v0.105.1 to v0.153.0), the dated changelog ties entries to tagged GitHub releases, and the OpenAPI document carries per-operation deprecated flags. Caveats: the cited reference does not establish a committed deprecation notice window; version coverage follows product releases."
     },
     {
       "product": "convertio",
       "arena": "file-converters",
       "storyId": "api-machine-spec",
-      "disposition": "checked-still-absent",
+      "disposition": "needs-research",
       "checked": [
         "https://api.convertio.co/openapi.json (404, replayed by the wave script)",
         "https://developers.convertio.co/openapi.json (404, replayed)"
-      ],
-      "note": "No machine-readable spec; the API docs are a hand-written static reference (context row convertio-api-docs-20261208)."
+      ]
     },
     {
       "product": "convertio",
       "arena": "file-converters",
       "storyId": "api-interactive-docs",
-      "disposition": "checked-still-absent",
+      "disposition": "needs-research",
       "checked": [
         "https://developers.convertio.co/api/docs/ (200, static reference, zero Try/Run strings, curl samples only)"
-      ],
-      "note": "No console or request runner exists."
+      ]
     },
     {
       "product": "convertio",
       "arena": "file-converters",
       "storyId": "api-sandbox",
-      "disposition": "checked-still-absent",
+      "disposition": "needs-research",
       "checked": [
         "https://convertio.co/api/pricing/ (200, prepaid minutes only, '10 cents per minute')",
         "https://developers.convertio.co/api/docs/ (200, zero sandbox/test-mode text)"
-      ],
-      "note": "No sandbox or test mode; API usage is prepaid production minutes."
+      ]
     },
     {
       "product": "convertio",
       "arena": "file-converters",
       "storyId": "api-versioning-policy",
-      "disposition": "checked-still-absent",
+      "disposition": "needs-research",
       "checked": [
         "https://developers.convertio.co/changelog (404, replayed by the wave script)",
         "https://developers.convertio.co/api/docs/ (200, unversioned endpoint paths, zero versioning/deprecation text)"
-      ],
-      "note": "No versioning or deprecation policy, no changelog, no versioned paths."
+      ]
     },
     {
       "product": "libreoffice",
       "arena": "file-converters",
       "storyId": "api-machine-spec",
-      "disposition": "checked-still-absent",
+      "disposition": "needs-research",
       "checked": [
         "https://api.libreoffice.org/ (200, desktop UNO SDK docs; context row libreoffice-sdk-api-20261208)"
-      ],
-      "note": "No hosted API and no OpenAPI/WSDL artifact; the SDK ships IDL files for the desktop UNO API (quoted in the context row). The judge may read the IDL set as a thin adjacent partial or as none; both readings carried."
+      ]
     },
     {
       "product": "libreoffice",
       "arena": "file-converters",
       "storyId": "api-interactive-docs",
-      "disposition": "checked-still-absent",
+      "disposition": "needs-research",
       "checked": [
         "https://api.libreoffice.org/ (200, static Doxygen-style SDK documentation, no console)"
-      ],
-      "note": "No interactive console exists; there is no hosted endpoint to run one against."
+      ]
     },
     {
       "product": "libreoffice",
       "arena": "file-converters",
       "storyId": "api-sandbox",
-      "disposition": "checked-still-absent",
+      "disposition": "needs-research",
       "checked": [
         "https://api.libreoffice.org/ (200, zero sandbox text)"
-      ],
-      "note": "No hosted sandbox; testing is local desktop installation, an inference the row does not claim as a sandbox."
+      ]
     },
     {
       "product": "libreoffice",
       "arena": "file-converters",
       "storyId": "api-versioning-policy",
-      "disposition": "checked-still-absent",
+      "disposition": "needs-research",
       "checked": [
         "https://api.libreoffice.org/ (200, UNO cross-version compatibility statement quoted in the context row)"
-      ],
-      "note": "The UNO API carries a compatibility guarantee ('compatible over several versions because the API remains unaffected') but no dated deprecation policy for a hosted surface. The judge may read the guarantee as a thin partial or as none; both readings carried."
+      ]
     },
     {
       "product": "cfo-ai",
       "arena": "fp-a",
       "storyId": "api-machine-spec",
-      "disposition": "checked-still-absent",
+      "disposition": "needs-research",
       "checked": [
         "https://docs.cfo.ai/api-reference (404, replayed by the wave script)",
         "https://docs.cfo.ai/guides/connect-an-ai-client.md (200: 'cfo.ai has no API keys.'; counter row cfo-ai-mcp-only-20261208)"
-      ],
-      "note": "MCP-only surface; no REST API and no OpenAPI document for cfo.ai's own API."
+      ]
     },
     {
       "product": "cfo-ai",
       "arena": "fp-a",
       "storyId": "api-interactive-docs",
-      "disposition": "checked-still-absent",
+      "disposition": "needs-research",
       "checked": [
         "https://docs.cfo.ai/agents/mcp-tools.md (200, static MCP tools reference, no console)"
-      ],
-      "note": "No interactive API console; the programmatic surface is MCP clients."
+      ]
     },
     {
       "product": "cfo-ai",
       "arena": "fp-a",
       "storyId": "api-sandbox",
-      "disposition": "checked-still-absent",
+      "disposition": "needs-research",
       "checked": [
         "https://docs.cfo.ai/agents/mcp-tools.md and /guides/connect-an-ai-client.md (200, zero sandbox/test-workspace text)"
-      ],
-      "note": "No sandbox or test workspace is documented."
+      ]
     },
     {
       "product": "cfo-ai",
       "arena": "fp-a",
       "storyId": "api-versioning-policy",
-      "disposition": "checked-still-absent",
+      "disposition": "needs-research",
       "checked": [
         "https://docs.cfo.ai/agents/mcp-tools.md (200: '/mcp/v2 serves the same tools; use /mcp for new connections.', carried in the counter row)"
-      ],
-      "note": "No versioning or deprecation policy; the versioned MCP path note is the only versioning signal. The judge may read it as a thin partial or as none; both readings carried."
+      ]
     },
     {
       "product": "mastra-code",
       "arena": "ai-coding",
       "storyId": "api-machine-spec",
-      "disposition": "checked-still-absent",
+      "disposition": "needs-research",
       "checked": [
         "https://code.mastra.ai/openapi.json (404, replayed by the wave script)",
         "https://code.mastra.ai/reference (200, embeddable TypeScript API; counter row mastra-code-embed-api-20261208)"
-      ],
-      "note": "Local library/CLI with no hosted API or spec artifact."
+      ]
     },
     {
       "product": "mastra-code",
       "arena": "ai-coding",
       "storyId": "api-interactive-docs",
-      "disposition": "checked-still-absent",
+      "disposition": "needs-research",
       "checked": [
         "https://code.mastra.ai/reference (200, static reference pages, no console)"
-      ],
-      "note": "No interactive console; there is no hosted endpoint to run one against."
+      ]
     },
     {
       "product": "mastra-code",
       "arena": "ai-coding",
       "storyId": "api-sandbox",
-      "disposition": "checked-still-absent",
+      "disposition": "needs-research",
       "checked": [
         "https://code.mastra.ai/headless (200, zero sandbox-environment text; headless mode is a local embedding surface)"
-      ],
-      "note": "No sandbox environment is documented."
+      ]
     },
     {
       "product": "mastra-code",
       "arena": "ai-coding",
       "storyId": "api-versioning-policy",
-      "disposition": "checked-still-absent",
+      "disposition": "needs-research",
       "checked": [
         "https://code.mastra.ai/changelog (404, replayed by the wave script)"
-      ],
-      "note": "No versioning or deprecation policy page and no product changelog on the docs host."
+      ]
     },
     {
       "product": "mastra-knowledge",
       "arena": "ai-memory",
       "storyId": "api-machine-spec",
-      "disposition": "checked-still-absent",
+      "disposition": "needs-research",
       "checked": [
         "https://mastra.ai/docs/knowledge/overview (200, alpha framework component; counter row mastra-knowledge-alpha-20261208)"
-      ],
-      "note": "Framework component used through agent tools; no hosted API or spec artifact."
+      ]
     },
     {
       "product": "mastra-knowledge",
       "arena": "ai-memory",
       "storyId": "api-interactive-docs",
-      "disposition": "checked-still-absent",
+      "disposition": "needs-research",
       "checked": [
         "https://mastra.ai/docs/knowledge/overview (200, static docs, no console)"
-      ],
-      "note": "No interactive console exists."
+      ]
     },
     {
       "product": "mastra-knowledge",
       "arena": "ai-memory",
       "storyId": "api-sandbox",
-      "disposition": "checked-still-absent",
+      "disposition": "needs-research",
       "checked": [
         "https://mastra.ai/docs/knowledge/overview (200, zero sandbox-environment text for Knowledge; the docs' 'Sandboxes' nav item is the framework's code-execution feature, not a test environment for Knowledge)"
-      ],
-      "note": "No sandbox or test environment is documented for Knowledge."
+      ]
     },
     {
       "product": "mastra-knowledge",
       "arena": "ai-memory",
       "storyId": "api-versioning-policy",
-      "disposition": "checked-still-absent",
+      "disposition": "needs-research",
       "checked": [
         "https://mastra.ai/docs/knowledge/overview (200: 'Knowledge is in alpha. Its API may change between releases.', preserved counter row)"
-      ],
-      "note": "The published stability statement is an explicit anti-commitment; no versioning or deprecation policy exists."
+      ]
     },
     {
       "product": "quo",
@@ -687,12 +648,11 @@
       "product": "quo",
       "arena": "business-phone",
       "storyId": "api-sandbox",
-      "disposition": "checked-still-absent",
+      "disposition": "needs-research",
       "checked": [
         "https://www.quo.com/docs/2026-03-30/openapi.md (200, 2 MB spec: zero sandbox/test-mode/staging occurrences, production-only server list)",
         "https://www.quo.com/docs/llms.txt (200, the webhook test-event endpoint is the closest facility; preserved counter row quo-no-sandbox-20261208)"
-      ],
-      "note": "No sandbox or test mode exists; the counter row records the closest facility verbatim."
+      ]
     },
     {
       "product": "quo",
@@ -737,7 +697,34 @@
       "disposition": "evidence-appended",
       "evidenceId": "alloy-deprecations-20261208",
       "url": "https://developer.alloy.com/public/reference/llms.txt",
-      "note": "Practiced inline deprecations with migration targets over pinned /v1 servers; no policy page and no API changelog (404 replayed; caveats carried)."
+      "note": "Versioning is practiced: the servers pin /v1 and deprecated endpoints carry inline warning callouts with migration targets (\"This endpoint is deprecated in favor of the Events API using an event of type bank_account_created.\"; \"This endpoint is deprecated in favor of using Investigations.\"; \"deprecated in favor of Journeys\"). Caveats: the cited endpoint notices do not establish a committed notice window. The specific /public/changelog path answered 404 (replayed fail-closed); that response does not establish the absence of a changelog elsewhere."
     }
-  ]
+  ],
+  "reviewCorrection": {
+    "sourceCommit": "e66e59c5beed3f4e6f8621c3f460c95e5c49735a",
+    "reason": "Remove unsupported incoming capability and product-wide absence claims. Preserve all original source URLs, recorded checks, probe payloads, response observations, timestamps and accepted main evidence. No new sources were acquired to rescue the additions.",
+    "interpretation": "Missing paths, keyword absence and unrendered content leave a capability unverified. Recorded HTTP failures remain evidence about those exact requests. The replay validates only its explicit marker, HTTP-status and POST checks.",
+    "correctedEvidenceIds": [
+      "authy-api-eol-20261208",
+      "authy-api-live-20261208",
+      "cra-no-public-api-20261208",
+      "cra-efile-certified-20261208",
+      "shopify-pos-admin-graphql-schema-20261208",
+      "convertio-api-docs-20261208",
+      "libreoffice-sdk-api-20261208",
+      "cfo-ai-mcp-only-20261208",
+      "mastra-code-embed-api-20261208",
+      "mastra-knowledge-alpha-20261208",
+      "quo-no-sandbox-20261208",
+      "colorado-sos-soda-20261208",
+      "colorado-sos-soda-versioning-20261208",
+      "tx-comptroller-soda-20261208",
+      "tx-comptroller-soda-versioning-20261208",
+      "trello-openapi-20261208",
+      "trello-changelog-20261208",
+      "bentolabs-sdk-changelog-20261208",
+      "signoz-versioned-apiref-20261208",
+      "alloy-deprecations-20261208"
+    ]
+  }
 }

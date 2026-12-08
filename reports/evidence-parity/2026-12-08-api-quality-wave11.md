@@ -1,94 +1,89 @@
 # API-quality research wave 11: the withheld cells
 
-This wave works the withheld-cells research queue from the api-gap-repair run of
-2026-12-03 (issue #825): sixty needs-research cells across sixteen products in
-thirteen arenas, each marked "no mechanically verifiable surface" by the scheduled
-workflow. Every cell was researched by hand with recorded fetches (exact URL, HTTP
-status, date, and verbatim marker text, replayed fail-closed by the wave script).
-Thirty-three evidence rows were appended across the sixteen products.
+This report records the source checks for issue #825. The JSON ledger retains
+exact URLs, HTTP responses, source observations and reachability limits.
 
-No judge or derive ran in this lane. The engine's LLM stages need
-`ANTHROPIC_API_KEY`, which is local-engine-only and absent here by design; the
-coordinator dispatches the keyed CI re-judge and derive per the `rejudgeQueue` in
-the JSON ledger after merge. Verdicts, rankings, and step rankings are untouched.
+Review removed unsupported incoming claims: QueryRoot alone does not establish a
+full Shopify schema, and JSON data responses do not establish API specifications
+for the Colorado and Texas datasets. Those observations remain in the evidence
+packs. Missing paths, keyword absence and client-rendered pages leave capabilities
+unverified; they do not establish product-wide absence. Existing published
+judgments and negative results are preserved.
 
-Quo and Alloy re-enter with fresh 2026-12-08 live verification of every URL; their
-wave-10 proposals were withdrawn to accepted main and remain in commit
-`27fdb08b304215f867c90461a19a35630cd34cf7`. The alloy sandbox row leads with the
-vendor's no-data-boundary caveat per the PR #691 reframe precedent. The bentolabs
-api-machine-spec cell is untouched under the 2026-12-03 standing ruling (the
-docs-host openapi.json is a starter sample; re-confirmed at fetch: "OpenAPI Plant
-Store" with a sandbox.mintlify.com server).
+The replay script checks its explicit markers, HTTP statuses and POST response.
+It does not revalidate every excerpt clause or every historical observation.
+No judge or derive ran. The rejudge queue requires separate scoped approval and
+review of retained judgments before publication. The invalid Quo-only command
+has been removed because it cannot reconcile the retained Aircall judgment.
 
-Reachability recorded in the script and JSON ledger: www.canada.ca and
-developer.gst.gov.in wall the wave probe UA and are fetched with curl's default UA;
-api.canada.ca no longer resolves; einv-apisandbox.nic.in times out from this
-vantage; help.twilio.com and the dev.socrata.com foundry pages serve client-rendered
-shells.
+Original wave inputs remain in commit `e66e59c5beed3f4e6f8621c3f460c95e5c49735a`.
+Quo and Alloy wave-10 inputs remain in commit
+`27fdb08b304215f867c90461a19a35630cd34cf7`. The Alloy no-data-boundary caveat and
+the bentolabs starter-spec exclusion remain in force.
 
-| Product | Arena | Story | Disposition | Evidence / checked |
+| Product | Arena | Story | Disposition | Recorded evidence or checks |
 | --- | --- | --- | --- | --- |
-| authy | authenticator-apps | api-machine-spec | checked-still-absent | no spec; twilio-oai carries no Authy document |
-| authy | authenticator-apps | api-interactive-docs | checked-still-absent | static reference, no console |
-| authy | authenticator-apps | api-sandbox | checked-still-absent | no test credentials; production host probed (authy-api-live-20261208) |
-| authy | authenticator-apps | api-versioning-policy | evidence-appended | authy-api-eol-20261208 (EOL/deprecation notice; both readings carried) |
-| colorado-sos | government-services | api-machine-spec | evidence-appended | colorado-sos-soda-20261208 (live SODA API probe; no OpenAPI, platform caveat) |
-| colorado-sos | government-services | api-interactive-docs | checked-still-absent | foundry target is a client-rendered shell |
-| colorado-sos | government-services | api-sandbox | checked-still-absent | no sandbox (data.colorado.gov/sandbox 404) |
-| colorado-sos | government-services | api-versioning-policy | evidence-appended | colorado-sos-soda-versioning-20261208 (SODA endpoint versioning; platform caveat) |
-| cra | government-services | api-machine-spec | checked-still-absent | no public API; api.canada.ca NXDOMAIN |
-| cra | government-services | api-interactive-docs | checked-still-absent | portal services only; EFILE is certified-software-only |
-| cra | government-services | api-sandbox | checked-still-absent | no public test environment |
-| cra | government-services | api-versioning-policy | checked-still-absent | no public API to version (counter rows appended) |
-| gst-india | government-services | api-machine-spec | checked-still-absent | portal content client-rendered; no verifiable artifact (wall row appended) |
-| gst-india | government-services | api-interactive-docs | checked-still-absent | no console markup served |
-| gst-india | government-services | api-sandbox | checked-still-absent | einv-apisandbox.nic.in unreachable; nothing verifiable on the portal |
-| gst-india | government-services | api-versioning-policy | checked-still-absent | Releases Notes nav section exists; content unverifiable |
-| tx-comptroller | government-services | api-machine-spec | evidence-appended | tx-comptroller-soda-20261208 (live SODA API probe; no OpenAPI, platform caveat) |
-| tx-comptroller | government-services | api-interactive-docs | checked-still-absent | foundry target is a client-rendered shell |
-| tx-comptroller | government-services | api-sandbox | checked-still-absent | no sandbox |
-| tx-comptroller | government-services | api-versioning-policy | evidence-appended | tx-comptroller-soda-versioning-20261208 (platform caveat) |
-| shopify-pos | mobile-payments | api-machine-spec | evidence-appended | shopify-pos-admin-graphql-schema-20261208 (recorded keyless introspection POST) |
-| shopify-pos | mobile-payments | api-interactive-docs | evidence-appended | shopify-pos-graphiql-20261208 (GraphiQL explorer) |
-| shopify-pos | mobile-payments | api-sandbox | evidence-appended | shopify-pos-dev-stores-20261208 (dev stores) |
-| shopify-pos | mobile-payments | api-versioning-policy | evidence-appended | shopify-pos-versioning-20261208 (quarterly versions, 12-month support, POS listed) |
-| trello | project-management | api-machine-spec | evidence-appended | trello-openapi-20261208 (OpenAPI 3.0.0, 191 paths) |
-| trello | project-management | api-interactive-docs | checked-still-absent | 1.1 MB static reference, zero try-it markup |
-| trello | project-management | api-sandbox | checked-still-absent | no sandbox (/cloud/trello/sandbox 404, replayed) |
-| trello | project-management | api-versioning-policy | evidence-appended | trello-changelog-20261208 (source-of-truth changelog with deprecation notices) |
-| trello | project-management | interface-rate-limit-disclosure | evidence-appended | trello-rate-limits-20261208 (numeric limits and 429 semantics) |
-| bentolabs | llm-evals-observability | api-interactive-docs | checked-still-absent | /api-reference 404, replayed |
-| bentolabs | llm-evals-observability | api-sandbox | checked-still-absent | zero sandbox text outside the starter sample |
-| bentolabs | llm-evals-observability | api-versioning-policy | evidence-appended | bentolabs-sdk-changelog-20261208 (SemVer SDK notes; both readings carried) |
-| signoz | observability | api-machine-spec | evidence-appended | signoz-openapi-20261208 (OpenAPI 3.0.3 at a stable vendor URL) |
-| signoz | observability | api-interactive-docs | evidence-appended | signoz-api-reference-20261208 (per-release Scalar reference; caveat carried) |
-| signoz | observability | api-sandbox | checked-still-absent | no sandbox (signoz.io/sandbox 404, replayed) |
-| signoz | observability | api-versioning-policy | evidence-appended | signoz-versioned-apiref-20261208 (version-pinned references; caveats carried) |
-| convertio | file-converters | api-machine-spec | checked-still-absent | openapi.json 404 on both hosts, replayed |
-| convertio | file-converters | api-interactive-docs | checked-still-absent | static docs, zero try-it strings |
-| convertio | file-converters | api-sandbox | checked-still-absent | prepaid minutes only |
-| convertio | file-converters | api-versioning-policy | checked-still-absent | unversioned endpoint, /changelog 404, replayed |
-| libreoffice | file-converters | api-machine-spec | checked-still-absent | desktop UNO SDK, no hosted API (both readings carried) |
-| libreoffice | file-converters | api-interactive-docs | checked-still-absent | static SDK docs |
-| libreoffice | file-converters | api-sandbox | checked-still-absent | no hosted sandbox |
-| libreoffice | file-converters | api-versioning-policy | checked-still-absent | UNO compatibility statement quoted (both readings carried) |
-| cfo-ai | fp-a | api-machine-spec | checked-still-absent | MCP-only; /api-reference 404, replayed |
-| cfo-ai | fp-a | api-interactive-docs | checked-still-absent | static MCP tools reference |
-| cfo-ai | fp-a | api-sandbox | checked-still-absent | no sandbox or test workspace |
-| cfo-ai | fp-a | api-versioning-policy | checked-still-absent | /mcp/v2 path note carried (both readings carried) |
-| mastra-code | ai-coding | api-machine-spec | checked-still-absent | local library/CLI; openapi.json 404, replayed |
-| mastra-code | ai-coding | api-interactive-docs | checked-still-absent | static reference pages |
-| mastra-code | ai-coding | api-sandbox | checked-still-absent | no sandbox environment |
-| mastra-code | ai-coding | api-versioning-policy | checked-still-absent | /changelog 404, replayed |
-| mastra-knowledge | ai-memory | api-machine-spec | checked-still-absent | alpha framework component, no hosted API |
-| mastra-knowledge | ai-memory | api-interactive-docs | checked-still-absent | static docs |
-| mastra-knowledge | ai-memory | api-sandbox | checked-still-absent | no sandbox for Knowledge |
-| mastra-knowledge | ai-memory | api-versioning-policy | checked-still-absent | explicit alpha anti-commitment quoted (counter row) |
-| quo | business-phone | api-machine-spec | evidence-appended | quo-openapi-20261208 (vendor-domain OpenAPI 3.1.0 per dated version) |
-| quo | business-phone | api-interactive-docs | evidence-appended | quo-tryit-20261208 (per-endpoint Try it) |
-| quo | business-phone | api-sandbox | checked-still-absent | zero sandbox text in the 2 MB spec (counter row quo-no-sandbox-20261208) |
-| quo | business-phone | api-versioning-policy | evidence-appended | quo-versioning-20261208 (date-based policy with retirement commitment) |
-| alloy | compliance-screening | api-machine-spec | evidence-appended | alloy-openapi-20261208 (OpenAPI 3.0.0 at the docs origin) |
-| alloy | compliance-screening | api-interactive-docs | evidence-appended | alloy-tryit-20261208 (Try It! panel) |
-| alloy | compliance-screening | api-sandbox | evidence-appended | alloy-sandbox-mode-20261208 (isolation caveat first) |
-| alloy | compliance-screening | api-versioning-policy | evidence-appended | alloy-deprecations-20261208 (practiced deprecations; caveats carried) |
+| authy | authenticator-apps | api-machine-spec | needs-research | https://www.twilio.com/docs/authy (200, static reference, no spec download); https://api.github.com/repos/twilio/twilio-oai/contents/spec/json (200: 60 specs, twilio_verify_v2.json present, no authy document); https://api.authy.com/ (200, bare greeting body; recorded in authy-api-live-20261208) |
+| authy | authenticator-apps | api-interactive-docs | needs-research | https://www.twilio.com/docs/authy (200, static docs, no request console); https://help.twilio.com/articles/22771146070299-End-user-guide-End-of-Life-EOL-for-Twilio-Authy-Desktop-app (200 but client-rendered JS shell) |
+| authy | authenticator-apps | api-sandbox | needs-research | https://www.twilio.com/docs/authy (200, zero sandbox/test-credential text for the Authy API); https://api.authy.com/ (200, production host; no test host documented) |
+| authy | authenticator-apps | api-versioning-policy | evidence-appended | authy-api-eol-20261208 |
+| colorado-sos | government-services | api-machine-spec | withheld-insufficient-evidence | colorado-sos-soda-20261208 |
+| colorado-sos | government-services | api-interactive-docs | needs-research | https://dev.socrata.com/foundry/data.colorado.gov/4ykn-tg5h (200 but client-rendered shell, zero dataset content served); https://www.coloradosos.gov/ (no developer console) |
+| colorado-sos | government-services | api-sandbox | needs-research | https://data.colorado.gov/sandbox (404); https://dev.socrata.com/docs/endpoints.html (200, no sandbox/test environment for consumers) |
+| colorado-sos | government-services | api-versioning-policy | evidence-appended | colorado-sos-soda-versioning-20261208 |
+| cra | government-services | api-machine-spec | needs-research | https://www.canada.ca/en/revenue-agency/services/e-services.html (200, zero API/developer/web-service text; counter row cra-no-public-api-20261208); api.canada.ca (NXDOMAIN, curl exit 6) |
+| cra | government-services | api-interactive-docs | needs-research | https://www.canada.ca/en/revenue-agency/services/e-services.html (200, portal services only); https://www.canada.ca/en/revenue-agency/services/e-services/digital-services-businesses/efile-electronic-filers.html (200, certified-software channel; row cra-efile-certified-20261208) |
+| cra | government-services | api-sandbox | needs-research | https://www.canada.ca/en/revenue-agency/services/e-services.html (200, zero sandbox/test text); https://www.canada.ca/en/revenue-agency/services/e-services/digital-services-businesses/efile-electronic-filers.html (200, scheduled transmission windows, no public test environment) |
+| cra | government-services | api-versioning-policy | needs-research | https://www.canada.ca/en/revenue-agency/services/e-services.html (200); https://www.canada.ca/en/revenue-agency/services/e-services/digital-services-businesses/efile-electronic-filers.html (200, yearly program dates, no API versioning text) |
+| gst-india | government-services | api-machine-spec | needs-research | https://developer.gst.gov.in/apiportal/ (200 to plain curl UA: server-rendered shell with API doc sections; JS/captcha wall to browser-like bot UAs; preserved row gst-india-devportal-20261208); https://developer.gst.gov.in/uiassets/js/common/common1.2.js and /uiassets/javascripts/fwk/uiscriptsupgrd.js (200, no spec artifact or template routes) |
+| gst-india | government-services | api-interactive-docs | needs-research | https://developer.gst.gov.in/apiportal/ and section routes /apiportal/howToStart, /apiportal/taxpayer, /apiportal/newrelease (200, identical shell, no console markup) |
+| gst-india | government-services | api-sandbox | needs-research | https://einv-apisandbox.nic.in/ (curl exit 28, twice: unreachable from this vantage); https://developer.gst.gov.in/apiportal/ (200, no sandbox host in served HTML or fetched bundles) |
+| gst-india | government-services | api-versioning-policy | needs-research | https://developer.gst.gov.in/apiportal/newrelease (200, shell titled 'Release Notes', content client-rendered) |
+| tx-comptroller | government-services | api-machine-spec | withheld-insufficient-evidence | tx-comptroller-soda-20261208 |
+| tx-comptroller | government-services | api-interactive-docs | needs-research | https://dev.socrata.com/foundry/data.texas.gov/9cir-efmm (200 but client-rendered shell, zero dataset content served); https://comptroller.texas.gov/transparency/open-data/ (200, no developer console) |
+| tx-comptroller | government-services | api-sandbox | needs-research | https://comptroller.texas.gov/transparency/open-data/ (200, zero sandbox text); https://dev.socrata.com/docs/endpoints.html (200, no consumer test environment) |
+| tx-comptroller | government-services | api-versioning-policy | evidence-appended | tx-comptroller-soda-versioning-20261208 |
+| shopify-pos | mobile-payments | api-machine-spec | withheld-insufficient-evidence | shopify-pos-admin-graphql-schema-20261208 |
+| shopify-pos | mobile-payments | api-interactive-docs | evidence-appended | shopify-pos-graphiql-20261208 |
+| shopify-pos | mobile-payments | api-sandbox | evidence-appended | shopify-pos-dev-stores-20261208 |
+| shopify-pos | mobile-payments | api-versioning-policy | evidence-appended | shopify-pos-versioning-20261208 |
+| trello | project-management | api-machine-spec | evidence-appended | trello-openapi-20261208 |
+| trello | project-management | api-interactive-docs | needs-research | https://developer.atlassian.com/cloud/trello/rest/api-group-actions/ (200, 1.1 MB server-rendered reference, zero try-it markup) |
+| trello | project-management | api-sandbox | needs-research | https://developer.atlassian.com/cloud/trello/sandbox (404, replayed by the wave script); https://developer.atlassian.com/cloud/trello/rest/api-group-actions/ and /guides/rest-api/rate-limits/ (200, zero sandbox text) |
+| trello | project-management | api-versioning-policy | evidence-appended | trello-changelog-20261208 |
+| trello | project-management | interface-rate-limit-disclosure | evidence-appended | trello-rate-limits-20261208 |
+| bentolabs | llm-evals-observability | api-interactive-docs | needs-research | https://docs.bentolabs.ai/api-reference (404, replayed by the wave script); https://docs.bentolabs.ai/llms.txt (200, lists no API reference pages; the only OpenAPI entry is the ruled starter sample) |
+| bentolabs | llm-evals-observability | api-sandbox | needs-research | https://docs.bentolabs.ai/llms.txt (200, zero sandbox text); https://docs.bentolabs.ai/api-reference/openapi.json (200, the only 'sandbox' string in the docs corpus is the Mintlify starter sample's sandbox.mintlify.com server) |
+| bentolabs | llm-evals-observability | api-versioning-policy | evidence-appended | bentolabs-sdk-changelog-20261208 |
+| signoz | observability | api-machine-spec | evidence-appended | signoz-openapi-20261208 |
+| signoz | observability | api-interactive-docs | evidence-appended | signoz-api-reference-20261208 |
+| signoz | observability | api-sandbox | needs-research | https://signoz.io/sandbox (404, replayed by the wave script); https://signoz.io/llms.txt (200, zero sandbox/demo/trial text) |
+| signoz | observability | api-versioning-policy | evidence-appended | signoz-versioned-apiref-20261208 |
+| convertio | file-converters | api-machine-spec | needs-research | https://api.convertio.co/openapi.json (404, replayed by the wave script); https://developers.convertio.co/openapi.json (404, replayed) |
+| convertio | file-converters | api-interactive-docs | needs-research | https://developers.convertio.co/api/docs/ (200, static reference, zero Try/Run strings, curl samples only) |
+| convertio | file-converters | api-sandbox | needs-research | https://convertio.co/api/pricing/ (200, prepaid minutes only, '10 cents per minute'); https://developers.convertio.co/api/docs/ (200, zero sandbox/test-mode text) |
+| convertio | file-converters | api-versioning-policy | needs-research | https://developers.convertio.co/changelog (404, replayed by the wave script); https://developers.convertio.co/api/docs/ (200, unversioned endpoint paths, zero versioning/deprecation text) |
+| libreoffice | file-converters | api-machine-spec | needs-research | https://api.libreoffice.org/ (200, desktop UNO SDK docs; context row libreoffice-sdk-api-20261208) |
+| libreoffice | file-converters | api-interactive-docs | needs-research | https://api.libreoffice.org/ (200, static Doxygen-style SDK documentation, no console) |
+| libreoffice | file-converters | api-sandbox | needs-research | https://api.libreoffice.org/ (200, zero sandbox text) |
+| libreoffice | file-converters | api-versioning-policy | needs-research | https://api.libreoffice.org/ (200, UNO cross-version compatibility statement quoted in the context row) |
+| cfo-ai | fp-a | api-machine-spec | needs-research | https://docs.cfo.ai/api-reference (404, replayed by the wave script); https://docs.cfo.ai/guides/connect-an-ai-client.md (200: 'cfo.ai has no API keys.'; counter row cfo-ai-mcp-only-20261208) |
+| cfo-ai | fp-a | api-interactive-docs | needs-research | https://docs.cfo.ai/agents/mcp-tools.md (200, static MCP tools reference, no console) |
+| cfo-ai | fp-a | api-sandbox | needs-research | https://docs.cfo.ai/agents/mcp-tools.md and /guides/connect-an-ai-client.md (200, zero sandbox/test-workspace text) |
+| cfo-ai | fp-a | api-versioning-policy | needs-research | https://docs.cfo.ai/agents/mcp-tools.md (200: '/mcp/v2 serves the same tools; use /mcp for new connections.', carried in the counter row) |
+| mastra-code | ai-coding | api-machine-spec | needs-research | https://code.mastra.ai/openapi.json (404, replayed by the wave script); https://code.mastra.ai/reference (200, embeddable TypeScript API; counter row mastra-code-embed-api-20261208) |
+| mastra-code | ai-coding | api-interactive-docs | needs-research | https://code.mastra.ai/reference (200, static reference pages, no console) |
+| mastra-code | ai-coding | api-sandbox | needs-research | https://code.mastra.ai/headless (200, zero sandbox-environment text; headless mode is a local embedding surface) |
+| mastra-code | ai-coding | api-versioning-policy | needs-research | https://code.mastra.ai/changelog (404, replayed by the wave script) |
+| mastra-knowledge | ai-memory | api-machine-spec | needs-research | https://mastra.ai/docs/knowledge/overview (200, alpha framework component; counter row mastra-knowledge-alpha-20261208) |
+| mastra-knowledge | ai-memory | api-interactive-docs | needs-research | https://mastra.ai/docs/knowledge/overview (200, static docs, no console) |
+| mastra-knowledge | ai-memory | api-sandbox | needs-research | https://mastra.ai/docs/knowledge/overview (200, zero sandbox-environment text for Knowledge; the docs' 'Sandboxes' nav item is the framework's code-execution feature, not a test environment for Knowledge) |
+| mastra-knowledge | ai-memory | api-versioning-policy | needs-research | https://mastra.ai/docs/knowledge/overview (200: 'Knowledge is in alpha. Its API may change between releases.', preserved counter row) |
+| quo | business-phone | api-machine-spec | evidence-appended | quo-openapi-20261208 |
+| quo | business-phone | api-interactive-docs | evidence-appended | quo-tryit-20261208 |
+| quo | business-phone | api-sandbox | needs-research | https://www.quo.com/docs/2026-03-30/openapi.md (200, 2 MB spec: zero sandbox/test-mode/staging occurrences, production-only server list); https://www.quo.com/docs/llms.txt (200, the webhook test-event endpoint is the closest facility; preserved counter row quo-no-sandbox-20261208) |
+| quo | business-phone | api-versioning-policy | evidence-appended | quo-versioning-20261208 |
+| alloy | compliance-screening | api-machine-spec | evidence-appended | alloy-openapi-20261208 |
+| alloy | compliance-screening | api-interactive-docs | evidence-appended | alloy-tryit-20261208 |
+| alloy | compliance-screening | api-sandbox | evidence-appended | alloy-sandbox-mode-20261208 |
+| alloy | compliance-screening | api-versioning-policy | evidence-appended | alloy-deprecations-20261208 |
