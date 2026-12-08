@@ -1538,6 +1538,23 @@ function restateUnits(q: number, f: number, what: string): number {
  * units; an item dated on or after it is already in post-split units. Per-unit amounts divide
  * by the factor and unit counts multiply by it, so every grant's total cost is unchanged.
  */
+/** A copy of `o` with the listed number fields scaled by k: `div` per-unit amounts, `units`
+ * whole-unit counts, `mul` other counts. Absent fields stay absent (callers compile under
+ * exactOptionalPropertyTypes). */
+function rescale<T extends object>(o: T, k: number, what: string, f: { div?: (keyof T)[]; units?: (keyof T)[]; mul?: (keyof T)[] }): T {
+  const out = { ...o } as Record<string, unknown>
+  const each = (keys: (keyof T)[] | undefined, fn: (v: number) => number) => {
+    for (const key of keys ?? []) {
+      const v = out[key as string]
+      if (typeof v === 'number') out[key as string] = fn(v)
+    }
+  }
+  each(f.div, (v) => v / k)
+  each(f.units, (v) => restateUnits(v, k, what))
+  each(f.mul, (v) => v * k)
+  return out as T
+}
+
 export function restateForSplits(input: StockCompInput): { input: StockCompInput; splits: SplitRestatement[]; factors: Map<string, number> } {
   const splits = [...(input.splits ?? [])]
   const factors = new Map<string, number>()
@@ -1553,7 +1570,6 @@ export function restateForSplits(input: StockCompInput): { input: StockCompInput
   const factorFor = (g: StockCompGrant, on: string): number =>
     splits.reduce((f, sp) => (sp.date > g.grantDate && sp.date > on && !(sp.unadjustedGrantIds ?? []).includes(g.id) ? f * sp.ratio : f), 1)
   const byId = new Map(input.grants.map((g) => [g.id, g]))
-  const div = (x: number | undefined, f: number) => (x === undefined ? undefined : x / f)
   const touches = (g: StockCompGrant) => splits.some((sp) => sp.date > g.grantDate && !(sp.unadjustedGrantIds ?? []).includes(g.id))
   const grants = input.grants.map((g): StockCompGrant => {
     // Offsetting splits can leave the grant's factor at 1 while items dated between them
@@ -1562,68 +1578,44 @@ export function restateForSplits(input: StockCompInput): { input: StockCompInput
     const f = factorFor(g, g.grantDate)
     factors.set(g.id, f)
     const label = `grant ${g.id}`
-    const tranches = g.tranches.map((t) => ({ ...t, quantity: restateUnits(t.quantity, f, label), fairValuePerUnit: div(t.fairValuePerUnit, f) }))
-    return {
-      ...g,
-      // Restated on its own so a quantity that disagrees with the tranches still fails.
-      quantity: restateUnits(g.quantity, f, label),
-      exercisePrice: div(g.exercisePrice, f),
-      purchasePrice: div(g.purchasePrice, f),
-      fairValuePerUnit: div(g.fairValuePerUnit, f),
-      tranches,
-      // Valuation inputs stay in grant-date terms; valueGrant divides the modeled value.
-      performance: g.performance?.map((a) => {
-        const k = factorFor(g, a.asOf)
-        return a.quantity === undefined ? a : { ...a, quantity: restateUnits(a.quantity, k, `${label} performance`) }
-      }),
-      forfeitureEstimates: g.forfeitureEstimates?.map((e) => {
+    // Restated on its own so a quantity that disagrees with the tranches still fails.
+    // Valuation inputs stay in grant-date terms; valueGrant divides the modeled value.
+    const out = rescale(g, f, label, { div: ['exercisePrice', 'purchasePrice', 'fairValuePerUnit'], units: ['quantity'] })
+    out.tranches = g.tranches.map((t) => rescale(t, f, label, { div: ['fairValuePerUnit'], units: ['quantity'] }))
+    if (g.performance) out.performance = g.performance.map((a) => rescale(a, factorFor(g, a.asOf), `${label} performance`, { units: ['quantity'] }))
+    if (g.forfeitureEstimates)
+      out.forfeitureEstimates = g.forfeitureEstimates.map((e) => {
         const k = factorFor(g, e.asOf)
-        return {
-          ...e,
-          expectedToVest: e.expectedToVest === undefined ? undefined : e.expectedToVest * k,
-          expectedToVestByTranche: e.expectedToVestByTranche?.map((x) => x * k),
-        }
-      }),
-      remeasurements: g.remeasurements?.map((r) => ({ ...r, fairValuePerUnit: r.fairValuePerUnit / factorFor(g, r.date) })),
-    }
+        const r = rescale(e, k, label, { mul: ['expectedToVest'] })
+        if (e.expectedToVestByTranche) r.expectedToVestByTranche = e.expectedToVestByTranche.map((x) => x * k)
+        return r
+      })
+    if (g.remeasurements) out.remeasurements = g.remeasurements.map((r) => rescale(r, factorFor(g, r.date), label, { div: ['fairValuePerUnit'] }))
+    return out
   })
-  const scaleValuation = (v: ModificationValuation | undefined, k: number) =>
-    v && { ...v, sharePrice: v.sharePrice / k, exercisePrice: v.exercisePrice / k }
   const events = input.events?.map((e): StockCompEvent => {
     const g = byId.get(e.grantId)
     if (!g) return e
     const k = factorFor(g, e.date)
     if (k === 1) return e
     const label = `event ${e.type} on ${e.date} for grant ${e.grantId}`
-    const q = (x: number | undefined) => (x === undefined ? undefined : restateUnits(x, k, label))
-    switch (e.type) {
-      case 'exercise':
-        return { ...e, quantity: restateUnits(e.quantity, k, label), sharePrice: div(e.sharePrice, k) }
-      case 'modify':
-        return {
-          ...e,
-          quantity: q(e.quantity),
-          fairValueBefore: div(e.fairValueBefore, k),
-          fairValueAfter: div(e.fairValueAfter, k),
-          valuationBefore: scaleValuation(e.valuationBefore, k),
-          valuationAfter: scaleValuation(e.valuationAfter, k),
-          newExercisePrice: div(e.newExercisePrice, k),
-          newTranches: e.newTranches?.map((t) => ({ ...t, quantity: restateUnits(t.quantity, k, label) })),
-        }
-      default:
-        return { ...e, quantity: q(e.quantity) }
-    }
+    if (e.type !== 'modify') return rescale(e, k, label, { units: ['quantity'], div: ['sharePrice' as keyof typeof e] })
+    const out = rescale(e, k, label, { units: ['quantity'], div: ['fairValueBefore', 'fairValueAfter', 'newExercisePrice'] })
+    if (e.valuationBefore) out.valuationBefore = rescale(e.valuationBefore, k, label, { div: ['sharePrice', 'exercisePrice'] })
+    if (e.valuationAfter) out.valuationAfter = rescale(e.valuationAfter, k, label, { div: ['sharePrice', 'exercisePrice'] })
+    if (e.newTranches) out.newTranches = e.newTranches.map((t) => rescale(t, k, label, { units: ['quantity'] }))
+    return out
   })
-  // The report-end share price is restated for splits after `to` that adjust every grant.
+  // The report-end share price is restated for splits after `to`.
   const endFactor = splits.reduce((f, sp) => (sp.date > input.report.to ? f * sp.ratio : f), 1)
-  const report = { ...input.report, sharePriceAtEnd: div(input.report.sharePriceAtEnd, endFactor) }
+  const report = rescale(input.report, endFactor, 'report', { div: ['sharePriceAtEnd'] })
   const restated = splits.map((sp) => ({
     date: sp.date,
     ratio: sp.ratio,
     grantsRestated: input.grants.filter((g) => g.grantDate < sp.date && !(sp.unadjustedGrantIds ?? []).includes(g.id)).map((g) => g.id),
     grantsNotAdjusted: (sp.unadjustedGrantIds ?? []).filter((id) => byId.get(id)!.grantDate < sp.date),
   }))
-  return { input: { ...input, grants, events, report }, splits: restated, factors }
+  return { input: { ...input, grants, report, ...(events ? { events } : {}) }, splits: restated, factors }
 }
 
 /**
