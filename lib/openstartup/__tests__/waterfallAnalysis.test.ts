@@ -1017,3 +1017,12 @@ describe('invariants (seeded random structures)', () => {
     expect(waterfallSweep(HUSTLE, [1, 2]).needsReview).toBe(true)
   })
 })
+
+describe('erasable TypeScript', () => {
+  it('waterfall.ts loads under type stripping (no parameter properties, enums or namespaces)', async () => {
+    const { stripTypeScriptTypes } = await import('node:module')
+    const { readFileSync } = await import('node:fs')
+    const source = readFileSync(new URL('../waterfall.ts', import.meta.url), 'utf8')
+    expect(() => stripTypeScriptTypes(source)).not.toThrow()
+  })
+})
