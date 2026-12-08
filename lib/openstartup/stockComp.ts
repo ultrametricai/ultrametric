@@ -579,8 +579,20 @@ interface Piece {
   /** A Type III or IV modification discarded the original condition from this day: later
    * cost follows the modified condition only. */
   conditionReplacedAt?: number
-  /** Early-exercise lots (a negative lot moves units to a piece split off on that day). */
-  early: { day: number; units: number; price: number; sharePrice?: number | undefined }[]
+  /** Early-exercise entries, signed: a lot (positive), and the repurchases and transfers to a
+   * split-off piece that reduce it (negative, carrying the lot's prices). */
+  early: EarlyEntry[]
+}
+
+interface EarlyEntry {
+  day: number
+  units: number
+  price: number
+  sharePrice?: number | undefined
+  lot: number
+  /** 'lot' an early exercise; 'arrival' a lot moved in from a split piece; 'repurchase' and
+   * 'transfer' reduce a lot. */
+  kind: 'lot' | 'arrival' | 'repurchase' | 'transfer'
 }
 
 interface ModRecord {
@@ -611,6 +623,8 @@ interface GrantModel {
   expiryHistory: { from: number; day: number }[]
   mods: ModRecord[]
   grantedDay: number
+  /** Next early-exercise lot id. */
+  lotSeq: number
 }
 
 const sumUnits = (xs: readonly { day: number; units: number }[], k: number): number =>
@@ -920,6 +934,7 @@ function buildGrant(
     expiryHistory: [{ from: -Infinity, day: g.expirationDate ? day(g.expirationDate, `${label}.expirationDate`) : Infinity }],
     mods: [],
     grantedDay: grantDay,
+    lotSeq: 0,
   }
   const grantDateFairValue = round2(g.tranches.reduce((s, t, i) => s + t.quantity * val.fv[i]!, 0))
   return {
@@ -958,19 +973,33 @@ function splitPiece(m: GrantModel, p: Piece, units: number, d: number): Piece {
     vestHistory: [...p.vestHistory],
     layers: p.layers.map((l) => ({ ...l, tranche: [...l.tranche], award: [...l.award] })),
   }
+  // Early-exercised units stay with p as far as its surviving units allow; the rest move.
+  const move = Math.max(0, earlyUnits(p, d) - (baseUnits(p, d) - units))
   p.grantedHistory.push({ from: d, granted: current - units })
-  // Early-exercised units beyond what stays in p move to the new piece from d, last lots first.
-  let move = Math.max(0, earlyUnits(p, d) - (current - units))
-  for (const lot of [...p.early].reverse()) {
-    if (move <= 0) break
-    if (lot.units <= 0 || lot.day > d) continue
-    const take = Math.min(move, lot.units)
-    p.early.push({ ...lot, day: d, units: -take })
-    np.early.push({ ...lot, day: d, units: take })
-    move -= take
-  }
+  for (const x of takeEarly(p, move, d, 'transfer')) np.early.push({ ...x, units: -x.units, lot: m.lotSeq++, kind: 'arrival' })
   m.pieces.push(np)
   return np
+}
+
+/** Reduce p's early-exercise lots by `units` on day d, oldest lot first; returns the
+ * (negative) entries pushed. */
+function takeEarly(p: Piece, units: number, d: number, kind: 'repurchase' | 'transfer'): EarlyEntry[] {
+  const out: EarlyEntry[] = []
+  let left = units
+  const lots = [...new Set(p.early.map((x) => x.lot))].sort((a, b) => a - b)
+  for (const lot of lots) {
+    if (left <= 0) break
+    const entries = p.early.filter((x) => x.lot === lot && x.day <= d)
+    const remaining = entries.reduce((s, x) => s + x.units, 0)
+    const take = Math.min(left, remaining)
+    if (take <= 0) continue
+    const first = entries[0]!
+    const entry: EarlyEntry = { day: d, units: -take, price: first.price, sharePrice: first.sharePrice, lot, kind }
+    p.early.push(entry)
+    out.push(entry)
+    left -= take
+  }
+  return out
 }
 
 /** The piece's units finish attribution on day `at` (cancellation or acceleration). */
@@ -1019,26 +1048,31 @@ function outstandingVested(m: GrantModel, p: Piece, k: number): number {
 function earlyUnits(p: Piece, k: number): number {
   return p.early.reduce((s, x) => (x.day <= k ? s + x.units : s), 0)
 }
+/** Exercise prices received for the piece's early-exercised shares held at the end of day k. */
+function earlyValue(p: Piece, k: number): number {
+  return p.early.reduce((s, x) => (x.day <= k ? s + x.units * x.price : s), 0)
+}
+/** Intrinsic value at early exercise of the shares held at day k, lot by lot; null if a lot
+ * has no share price. */
+function earlyIntrinsic(p: Piece, k: number): number | null {
+  let out = 0
+  for (const x of p.early) {
+    if (x.day > k) continue
+    if (x.sharePrice === undefined) return null
+    out += x.units * Math.max(0, x.sharePrice - x.price)
+  }
+  return out
+}
 /** Early-exercised units still unvested (and not repurchased) at the end of day k. */
-function earlyUnvested(m: GrantModel, p: Piece, k: number): number {
+function earlyUnvested(_m: GrantModel, p: Piece, k: number): number {
   if (isVested(p, k)) return 0
-  return Math.min(earlyUnits(p, k), baseUnits(p, k))
+  return earlyUnits(p, k)
 }
 /** Early-exercised units that vested by day k: they count as exercised from their vest date. */
 function earlyAtVest(m: GrantModel, p: Piece, k: number): number {
   if (!isVested(p, k) || (p.closed && p.closed.day <= k)) return 0
   const e = earlyUnits(p, vestDayAt(p, k))
   return e > 0 ? Math.min(e, vestedUnits(m, p, k)) : 0
-}
-/** Early-exercised units repurchased by day k (forfeited or cancelled before vesting). */
-function earlyRepurchased(m: GrantModel, p: Piece, k: number): number {
-  return Math.max(0, earlyUnits(p, k) - earlyUnvested(m, p, k) - earlyAtVest(m, p, k))
-}
-/** Weighted-average exercise price paid for the piece's early-exercise lots. */
-function earlyPrice(p: Piece): number {
-  const pos = p.early.filter((x) => x.units > 0)
-  const n = pos.reduce((s, x) => s + x.units, 0)
-  return n === 0 ? 0 : pos.reduce((s, x) => s + x.units * x.price, 0) / n
 }
 function outstandingUnvested(_m: GrantModel, p: Piece, k: number): number {
   if (isVested(p, k)) return 0
@@ -1092,30 +1126,45 @@ function applyEvent(m: GrantModel, e: StockCompEvent, framework: Framework): voi
     const qty = e.quantity ?? available
     if (!Number.isInteger(qty) || qty < 0 || qty > available)
       throw new RangeError(`${label}: forfeit quantity must be an integer up to the ${available} unvested units`)
-    const takes: [Piece, number][] = []
-    if (e.allocation === 'latest-first') {
-      let left = qty
-      for (const p of [...unvested].sort((a, b) => vestDayAt(b, d) - vestDayAt(a, d))) {
-        const take = Math.min(left, outstandingUnvested(m, p, d))
-        if (take > 0) takes.push([p, take])
-        left -= take
+    // Units not early-exercised are forfeited first, across every tranche; early-exercised
+    // shares only then, as repurchases.
+    const allocate = (total: number, cap: (p: Piece) => number): number[] => {
+      if (e.allocation === 'latest-first') {
+        let left = total
+        const out = unvested.map(() => 0)
+        const order = unvested.map((p, i) => i).sort((a, b) => vestDayAt(unvested[b]!, d) - vestDayAt(unvested[a]!, d))
+        for (const i of order) {
+          const take = Math.min(left, cap(unvested[i]!))
+          out[i] = take
+          left -= take
+        }
+        return out
       }
-    } else {
-      const parts = splitInteger(qty, unvested.map((p) => outstandingUnvested(m, p, d)))
-      unvested.forEach((p, i) => parts[i]! > 0 && takes.push([p, parts[i]!]))
+      return splitInteger(total, unvested.map(cap))
     }
-    for (const [p, take] of takes) {
+    const earlyCap = (p: Piece) => earlyUnvested(m, p, d)
+    const plainCap = (p: Piece) => outstandingUnvested(m, p, d) - earlyCap(p)
+    const plainTotal = unvested.reduce((s, p) => s + plainCap(p), 0)
+    const plainParts = allocate(Math.min(qty, plainTotal), plainCap)
+    const earlyParts = allocate(qty - Math.min(qty, plainTotal), earlyCap)
+    unvested.forEach((p, i) => {
+      const take = plainParts[i]! + earlyParts[i]!
+      if (take === 0) return
       if (p.vestingChanged && p.vestHistory[0]!.vestDay <= d) {
         // Method 2: the units would have vested under the original schedule, so their
         // grant-date cost stays recognized and only the incremental cost reverses.
         const target = splitPiece(m, p, take, d)
         target.closed = { day: d, kind: 'forfeit', price: strikeNow }
+        takeEarly(target, earlyUnits(target, d), d, 'repurchase')
         for (const l of target.layers) {
           if (l.kind === 'original') rebaseAll(l, d)
           else if (l.endedAt === undefined) l.endedAt = d
         }
-      } else p.forfeits.push({ day: d, units: take, price: strikeNow })
-    }
+        return
+      }
+      p.forfeits.push({ day: d, units: take, price: strikeNow })
+      takeEarly(p, earlyParts[i]!, d, 'repurchase')
+    })
     if (e.exerciseDeadline !== undefined) {
       const deadline = day(e.exerciseDeadline, `${label}.exerciseDeadline`)
       if (deadline < d) throw new RangeError(`${label}: exerciseDeadline precedes the termination`)
@@ -1156,7 +1205,7 @@ function applyEvent(m: GrantModel, e: StockCompEvent, framework: Framework): voi
     let left = e.quantity
     for (const p of unvested) {
       const take = Math.min(left, open(p))
-      if (take > 0) p.early.push({ day: d, units: take, price: strikeNow, sharePrice: e.sharePrice })
+      if (take > 0) p.early.push({ day: d, units: take, price: strikeNow, sharePrice: e.sharePrice, lot: m.lotSeq++, kind: 'lot' })
       left -= take
       if (left === 0) break
     }
@@ -1189,6 +1238,7 @@ function applyEvent(m: GrantModel, e: StockCompEvent, framework: Framework): voi
       const take = Math.min(left, outstandingUnvested(m, p, d))
       const target = splitPiece(m, p, take, d)
       target.closed = { day: d, kind: 'cancel', price: strikeNow }
+      takeEarly(target, earlyUnits(target, d), d, 'repurchase')
       for (const l of target.layers) rebaseAll(l, d)
       left -= take
     }
@@ -1249,7 +1299,8 @@ function applyEvent(m: GrantModel, e: StockCompEvent, framework: Framework): voi
   if (e.kind === 'change-vesting') changeVesting(m, e, d, label, !replace)
   let affected = 0
   for (const p of targets ?? live()) {
-    const vestedUnits = outstandingVested(m, p, d)
+    // Early-exercised shares vesting today (an acceleration) are modified with the award.
+    const vestedUnits = outstandingVested(m, p, d) + (vestDayAt(p, d) === d ? earlyAtVest(m, p, d) : 0)
     const unvestedUnits = outstandingUnvested(m, p, d)
     if (vestedUnits + unvestedUnits === 0) continue
     affected += vestedUnits + unvestedUnits
@@ -1547,7 +1598,7 @@ function optionRollForward(models: GrantModel[], type: 'option' | 'sar', from: n
       if (short > 0) forfeited.push({ units: short, value: price(m, vd) })
       // Early-exercised units count as exercised when they vest, at the price paid.
       const early = inRange(vd) ? earlyAtVest(m, p, vd) : 0
-      if (early > 0) exercised.push({ units: early, value: earlyPrice(p) })
+      if (early > 0) exercised.push({ units: early, value: earlyValue(p, vd) / earlyUnits(p, vd) })
     }
     for (const h of m.priceHistory)
       if (h.from >= from && h.from <= to) repriced += m.pieces.reduce((s, p) => s + outstandingAll(m, p, h.from), 0)
@@ -1828,23 +1879,26 @@ export function stockCompensationReport(rawInput: StockCompInput): StockCompRepo
       repurchasedUnits: 0,
       liabilityReleased: 0,
     }
+    const liability = (p: Piece, k: number) => (isVested(p, k) ? 0 : earlyValue(p, k))
     for (const p of ps) {
-      const px = earlyPrice(p)
-      for (const x of p.early)
-        if (x.day >= from && x.day <= to) {
+      for (const x of p.early) {
+        if (x.day < from || x.day > to) continue
+        if (x.kind === 'lot') {
           row.exercisedUnits += x.units
           row.cashReceived += x.units * x.price
         }
-      row.liabilityBeginning += earlyUnvested(m, p, from - 1) * px
-      row.liabilityEnding += earlyUnvested(m, p, to) * px
+        if (x.kind === 'repurchase') {
+          row.repurchasedUnits -= x.units
+          row.liabilityReleased -= x.units * x.price
+        }
+      }
+      row.liabilityBeginning += liability(p, from - 1)
+      row.liabilityEnding += liability(p, to)
       row.unvestedSharesEnding += earlyUnvested(m, p, to)
       const vd = vestDayAt(p, to)
       const vestedNow = vd >= from && vd <= to ? earlyAtVest(m, p, vd) : 0
       row.vestedUnits += vestedNow
-      row.reclassifiedToEquity += vestedNow * px
-      const rep = earlyRepurchased(m, p, to) - earlyRepurchased(m, p, from - 1)
-      row.repurchasedUnits += rep
-      row.liabilityReleased += rep * px
+      if (vestedNow > 0) row.reclassifiedToEquity += earlyValue(p, vd)
     }
     for (const k of ['cashReceived', 'liabilityBeginning', 'liabilityEnding', 'reclassifiedToEquity', 'liabilityReleased'] as const) row[k] = round2(row[k])
     earlyRows.push(row)
@@ -1868,13 +1922,9 @@ export function stockCompensationReport(rawInput: StockCompInput): StockCompRepo
       if (!(p.closed && p.closed.day <= to) && inRange(vd)) fairValueVested += vestedUnits(m, p, vd) * m.fvByTranche[p.origin]!
       const early = inRange(vd) ? earlyAtVest(m, p, vd) : 0
       if (early > 0) {
-        const lots = p.early.filter((x) => x.units > 0)
-        if (lots.some((x) => x.sharePrice === undefined)) intrinsicKnown = false
-        else {
-          const n = lots.reduce((s, x) => s + x.units, 0)
-          const spot = lots.reduce((s, x) => s + x.units * x.sharePrice!, 0) / n
-          intrinsicExercised += early * Math.max(0, spot - earlyPrice(p))
-        }
+        const value = earlyIntrinsic(p, vd)
+        if (value === null) intrinsicKnown = false
+        else intrinsicExercised += value
       }
       for (const x of p.exercises) {
         if (!inRange(x.day)) continue
