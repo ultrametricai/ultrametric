@@ -131,8 +131,9 @@ jobs:
           INPUT_BRING_UP: ${{ github.event.inputs.bring_up }}
         run: |
           # rankings-engine/seeds is in both path lists for the bring-up move (the staged
-          # record leaves the seeds file in the same commit that rosters it).
-          if git diff --quiet -- open-rankings rankings-engine/cache rankings-engine/seeds; then
+          # record leaves the seeds file in the same commit that rosters it), and public/logos
+          # for the bring-up logos stage (the fetched logo ships with the roster row).
+          if git diff --quiet -- open-rankings rankings-engine/cache rankings-engine/seeds public/logos; then
             echo "No changes — done."
             exit 0
           fi
@@ -141,7 +142,7 @@ jobs:
           git config user.name "ultrametric-spike-engine"
           git config user.email "noreply@ultrametric.ai"
           git checkout -b "$BRANCH"
-          git add open-rankings rankings-engine/cache rankings-engine/seeds README.md
+          git add open-rankings rankings-engine/cache rankings-engine/seeds public/logos README.md
           if [ "$INPUT_BRING_UP" = "true" ]; then
             git commit -m "feat(spike-engine): bring up $INPUT_CATEGORY/$INPUT_PRODUCT from the approved-products seed file"
             TITLE="spike-engine: bring-up $INPUT_CATEGORY/$INPUT_PRODUCT"

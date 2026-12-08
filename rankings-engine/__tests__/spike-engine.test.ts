@@ -319,11 +319,13 @@ describe('spike-engine bring-up', () => {
     expect(() => parseArgs(['--process', '--bring-up'])).toThrow(/--category/)
   })
 
-  it('the workflow stages the seeds file alongside the arena data in the PR step', () => {
+  it('the workflow stages the seeds file and the fetched logo alongside the arena data in the PR step', () => {
     const workflow = fs.readFileSync(path.resolve(__dirname, '../../.github/workflows/spike-engine.yml'), 'utf8')
     const lines = workflow.split('\n').map((l) => l.trim())
-    expect(lines).toContain('if git diff --quiet -- open-rankings rankings-engine/cache rankings-engine/seeds; then')
-    expect(lines).toContain('git add open-rankings rankings-engine/cache rankings-engine/seeds README.md')
+    expect(lines).toContain(
+      'if git diff --quiet -- open-rankings rankings-engine/cache rankings-engine/seeds public/logos; then',
+    )
+    expect(lines).toContain('git add open-rankings rankings-engine/cache rankings-engine/seeds public/logos README.md')
     expect(workflow).toContain('--process --bring-up --category "$INPUT_CATEGORY" --product "$INPUT_PRODUCT"')
   })
 })
