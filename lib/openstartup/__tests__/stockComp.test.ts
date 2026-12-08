@@ -297,6 +297,61 @@ describe('Example 14: modifications of performance awards (ASC 718-20-55-109 to 
     within(r.totalExpense, 146_900)
     expect(r.optionRollForwards[0].exercisableEnding.units).toBe(10_000)
   })
+  const modII = (extra: Partial<Extract<StockCompEvent, { type: 'modify' }>> = {}): StockCompEvent => ({
+    type: 'modify',
+    grantId: 'sales',
+    date: '2027-01-01',
+    kind: 'other',
+    probability: 'probable-to-improbable',
+    fairValueBefore: 8,
+    fairValueAfter: 8,
+    modifiedConditionId: 'raised',
+    ...extra,
+  })
+  const runModII = (performance: StockCompGrant['performance'], events: StockCompEvent[]) =>
+    stockCompensationReport({
+      policy: { attribution: 'graded', forfeitures: 'as-occur' },
+      grants: [{ ...sales, performance }],
+      events,
+      report: years('2025-01-01', '2028-12-31'),
+    })
+  it('grant-date cost stays when the modified condition succeeds and the original fails', () => {
+    const r = runModII(
+      [
+        { asOf: '2025-01-01', probable: true },
+        { asOf: '2027-12-31', probable: false },
+        { asOf: '2027-12-31', conditionId: 'raised', probable: true },
+      ],
+      [modII()],
+    )
+    within(r.totalExpense, 146_900)
+    expect(r.optionRollForwards[0].exercisableEnding.units).toBe(10_000)
+  })
+  it('a later condition change leaves earlier periods unchanged', () => {
+    const performance: StockCompGrant['performance'] = [
+      { asOf: '2025-01-01', probable: true },
+      { asOf: '2027-01-01', conditionId: 'raised', probable: true },
+      { asOf: '2027-06-01', conditionId: 'again', probable: true },
+    ]
+    const one = runModII(performance.slice(0, 2), [modII({ fairValueAfter: 9 })])
+    const two = runModII(performance, [modII({ fairValueAfter: 9 }), modII({ date: '2027-06-01', modifiedConditionId: 'again' })])
+    // 2025 and 2026, and the first half of 2027 under the first change, are unchanged.
+    expect(two.periods.slice(0, 2)).toEqual(one.periods.slice(0, 2))
+    expect(two.totalExpense).toBe(one.totalExpense)
+  })
+  it('an acceleration with a modified condition that is not met does not vest the units', () => {
+    const r = runModII(
+      [
+        { asOf: '2025-01-01', probable: true },
+        { asOf: '2027-01-01', conditionId: 'raised', probable: false },
+      ],
+      [modII({ kind: 'accelerate' })],
+    )
+    expect(r.optionRollForwards[0].exercisableEnding.units).toBe(0)
+  })
+  it("a modified condition's quantity cannot exceed the grant", () => {
+    expect(() => runModII([{ asOf: '2027-01-01', conditionId: 'raised', probable: true, quantity: 20_000 }], [modII()])).toThrow(/performance quantity must be in \[0, 10000\]/)
+  })
   it('Case B, outcome 3: neither target met, cumulative cost $0', () => {
     const r = typeII([
       { asOf: '2025-01-01', probable: true },

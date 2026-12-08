@@ -560,7 +560,7 @@ interface Piece {
   /** Set by a probable-to-probable or probable-to-improbable vesting change. */
   vestingChanged?: boolean
   /** A modified performance condition that decides vesting from `from`. */
-  vestCondition?: { from: number; conditionId: string }
+  vestConditions: { from: number; conditionId: string }[]
 }
 
 interface ModRecord {
@@ -638,12 +638,26 @@ function baseUnits(p: Piece, k: number): number {
   return grantedAt(p, k) - sumUnits(p.forfeits, k)
 }
 
-/** 'cost' reads the original condition (grant-date cost); 'vest' reads the condition that
- * decides whether units vest, which a modification may have replaced. */
+/** 'vest' reads the condition that decides whether units vest, which a modification may
+ * have replaced; 'cost' is the grant-date cost of Types I and II, kept when the award vests
+ * under either the original or the modified condition (ASC 718-20-55-112, 55-115). */
 type Mode = 'cost' | 'vest'
 
+/** The modified condition in force on day k, if any. */
+function vestConditionAt(p: Piece, k: number): string | undefined {
+  let out: string | undefined
+  for (const c of p.vestConditions) if (c.from <= k) out = c.conditionId
+  return out
+}
+
 function performanceFactor(m: GrantModel, p: Piece, k: number, mode: Mode = 'cost'): number {
-  const cond = mode === 'vest' && p.vestCondition && p.vestCondition.from <= k ? p.vestCondition.conditionId : p.conditionId
+  const modified = vestConditionAt(p, k)
+  if (modified === undefined) return conditionFactor(m, p, k, p.conditionId)
+  const vest = conditionFactor(m, p, k, modified)
+  return mode === 'vest' ? vest : Math.max(vest, conditionFactor(m, p, k, p.conditionId))
+}
+
+function conditionFactor(m: GrantModel, p: Piece, k: number, cond: string | undefined): number {
   const list = (m.g.performance ?? []).filter((a) => a.conditionId === cond)
   const conditioned = cond !== undefined || list.length > 0
   if (!conditioned) return 1
@@ -654,7 +668,7 @@ function performanceFactor(m: GrantModel, p: Piece, k: number, mode: Mode = 'cos
     p.conditionId === undefined
       ? m.g.quantity
       : m.g.tranches.filter((t) => t.conditionId === p.conditionId).reduce((s, t) => s + t.quantity, 0)
-  return a.quantity / denom
+  return Math.min(1, a.quantity / denom)
 }
 
 function estimatedUnits(m: GrantModel, p: Piece, factor: number, k: number): number | null {
@@ -831,10 +845,14 @@ function buildGrant(
     day(a.asOf, `${label}.performance.asOf`)
     const denom =
       a.conditionId === undefined ? g.quantity : g.tranches.filter((t) => t.conditionId === a.conditionId).reduce((s, t) => s + t.quantity, 0)
-    if (denom === 0 && !(a.conditionId !== undefined && modifiedConditions.has(a.conditionId)))
+    const modified = denom === 0 && a.conditionId !== undefined && modifiedConditions.has(a.conditionId)
+    if (denom === 0 && !modified)
       throw new RangeError(`${label}: performance conditionId ${a.conditionId} matches no tranche or modified condition`)
-    if (a.quantity !== undefined && denom > 0 && !(a.quantity >= 0 && a.quantity <= denom))
-      throw new RangeError(`${label}: performance quantity must be in [0, ${denom}]`)
+    // A modified condition's quantity is in units of the original condition it replaces, at
+    // most the grant.
+    const bound = modified ? g.quantity : denom
+    if (a.quantity !== undefined && !(a.quantity >= 0 && a.quantity <= bound))
+      throw new RangeError(`${label}: performance quantity must be in [0, ${bound}]`)
   }
   for (const r of g.remeasurements ?? []) {
     day(r.date, `${label}.remeasurements.date`)
@@ -855,6 +873,7 @@ function buildGrant(
     exercises: [],
     expiries: [],
     cancelledVested: [],
+    vestConditions: [],
     layers: [
       {
         kind: 'original',
@@ -912,6 +931,7 @@ function splitPiece(m: GrantModel, p: Piece, units: number, d: number): Piece {
     exercises: [],
     expiries: [],
     cancelledVested: [],
+    vestConditions: [...p.vestConditions],
     vestHistory: [...p.vestHistory],
     layers: p.layers.map((l) => ({ ...l, tranche: [...l.tranche], award: [...l.award] })),
   }
@@ -1120,6 +1140,9 @@ function applyEvent(m: GrantModel, e: StockCompEvent, framework: Framework): voi
   }
   if (e.newExpirationDate !== undefined) m.expiryHistory.push({ from: d, day: day(e.newExpirationDate, `${label}.newExpirationDate`) })
   if (e.newTranches !== undefined && e.kind !== 'change-vesting') throw new RangeError(`${label}: newTranches apply only to kind 'change-vesting'`)
+  // A modified condition reaches the units not yet vested, before any vest date moves.
+  if (e.modifiedConditionId !== undefined)
+    for (const p of live()) if (!isVested(p, d)) p.vestConditions.push({ from: d, conditionId: e.modifiedConditionId })
   // An acceleration modifies only the units it accelerates; other modifications reach every
   // outstanding unit.
   let targets: Piece[] | null = null
@@ -1147,7 +1170,6 @@ function applyEvent(m: GrantModel, e: StockCompEvent, framework: Framework): voi
     const unvestedUnits = outstandingUnvested(m, p, d)
     if (vestedUnits + unvestedUnits === 0) continue
     affected += vestedUnits + unvestedUnits
-    if (e.modifiedConditionId !== undefined && !isVested(p, d)) p.vestCondition = { from: d, conditionId: e.modifiedConditionId }
     if (replace) for (const l of p.layers) if (l.endedAt === undefined) l.endedAt = d
     if (incremental === 0) continue
     const vd = vestDayAt(p, d)
@@ -1157,7 +1179,10 @@ function applyEvent(m: GrantModel, e: StockCompEvent, framework: Framework): voi
       fv: incremental,
       start: d,
       fixedUnits: vestedNow ? vestedUnits : undefined,
-      condition: p.vestCondition ? 'vest' : undefined,
+      // Types III and IV: the replacement follows the modified condition alone. Types I and II:
+      // the incremental value is measured on the greater of the units qualifying under either
+      // condition (55-114), which is the cost mode.
+      condition: replace && vestConditionAt(p, d) !== undefined ? 'vest' : undefined,
       tranche: [{ from: d, fromFrac: 0, end: vestedNow ? d : vd }],
       award: [{ from: d, fromFrac: 0, end: vestedNow ? d : Math.max(m.awardEnd, d) }],
     })
