@@ -1,0 +1,37 @@
+{
+  "hash": "d2dc6d330ee7cc87c2ba556ab60b45a03185c41c49a6652e54848e926fb5f255",
+  "keyVersion": "v2",
+  "verdict": {
+    "verdict": "full",
+    "quality": 7,
+    "confidence": "medium",
+    "rationale": "The CLI import with `--save` writes holders and securities from a spreadsheet or Pulley/Carta export in bulk, after `reconcile_cap_table` in import mode proposes the new ledger. `apply` can also preview and save multiple cap events in one batch. The bulk path has real constraints: rows with missing values or unmapped names are skipped, classes and pools must be saved separately and the import re-run with maps, and `apply` is capped at ten records per batch. Missing for 10: single-pass bulk issuance without the class/pool mapping round-trip, batches of historical transactions larger than ten records, and independent or hands-on corroboration of the import flow.",
+    "evidenceIds": [
+      "ultrametric-cap-table-supp-3",
+      "ultrametric-cap-table-supp-11",
+      "ultrametric-cap-table-supp-4",
+      "ultrametric-cap-table-docs-1"
+    ],
+    "support": {
+      "relation": "direct",
+      "coverage": "complete",
+      "subject": "As an ops user, I can upload or issue securities in bulk — a batch of grants or historical transactions — instead of entering them one at a time",
+      "citations": [
+        {
+          "evidenceId": "ultrametric-cap-table-supp-3",
+          "quote": "With `--save`, it saves the holders and securities that have no missing values or unmapped names, after an interactive confirmation or `--yes`."
+        },
+        {
+          "evidenceId": "ultrametric-cap-table-supp-11",
+          "quote": "`reconcile_cap_table` with `mode: \"import\"` to propose a new ledger"
+        },
+        {
+          "evidenceId": "ultrametric-cap-table-supp-4",
+          "quote": "`apply` previews up to ten `cap_event` or `cap_correction` records, asks for confirmation, then saves them with the previewed ledger revision."
+        }
+      ]
+    },
+    "productId": "ultrametric-cap-table",
+    "storyId": "bulk-security-issuance"
+  }
+}
