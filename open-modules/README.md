@@ -324,7 +324,7 @@ A holder of unknown kind, an LLP or another non-company holder that may own more
 half, and any non-individual
 holder of rights to acquire shares, are review findings. Indirect ownership, control by
 another company and arrangements are stated facts, and an employee-ownership trust meets
-the requirement.
+the requirement from 1 October 2014.
 
 `checkBspceGrant` tests the issuer's legal form, registration age (under fifteen years),
 corporate-tax liability, individual holding (15% from 1 January 2026, 25% before), listed

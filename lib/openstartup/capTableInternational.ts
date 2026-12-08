@@ -185,6 +185,7 @@ const EMI_PARA5_FROM = "2012-06-16";
 const EMI_SIX_MILLION_FROM = "2026-04-06";
 const CSOP_SIXTY_FROM = "2023-04-06";
 const EMI_JULY_DEADLINE_FROM = "2024-04-06";
+const EMI_EOT_FROM = "2014-10-01";
 const ANNOUNCED_CHANGES_FROM = "2027-04-06";
 
 /** £250,000 under ITEPA 2003 Sch 5 para 5(1) for grants from 16 June 2012. */
@@ -581,7 +582,8 @@ export function checkEmiIndependence(facts: EmiIndependenceFacts): {
     if (!kinds.has(h.holderId)) fail(`holdings: unknown holder ${h.holderId}`);
   }
   for (const r of facts.rights ?? []) if (!kinds.has(r.holderId)) fail(`rights: unknown holder ${r.holderId}`);
-  if (facts.employeeOwnershipTrust)
+  // Para 9(5) was inserted from 1 October 2014 (FA 2014 Sch 37 para 22).
+  if (facts.employeeOwnershipTrust && facts.date >= EMI_EOT_FROM)
     return { status: "conditions_met", findings: [], holdings: [], ruleIds, needsReview: true };
 
   const findings: EmiIndependenceFinding[] = [];
@@ -589,11 +591,15 @@ export function checkEmiIndependence(facts: EmiIndependenceFacts): {
     findings.push({ code, ruleId, outcome: "needs_review", message });
   const failed = (code: string, ruleId: string, message: string) =>
     findings.push({ code, ruleId, outcome: "fails", message });
-  const eot = " Sch 5 para 9(5) treats the requirement as met for a company subject to an employee-ownership trust.";
+  const eot = facts.date >= EMI_EOT_FROM ? " Sch 5 para 9(5) treats the requirement as met for a company subject to an employee-ownership trust." : "";
 
-  // Weight each share by its class's nominal value. With one class the proportions are the
-  // same by count; with several, a missing nominal value leaves the measure unknown.
-  const held = facts.holdings.filter((h) => dec(h.shares).gt(0));
+  // Classes known to carry only a fixed-rate dividend are not ordinary share capital and drop
+  // out. Weight each remaining share by its class's nominal value: with one class the
+  // proportions are the same by count; with several, a missing nominal value leaves the
+  // measure unknown.
+  const held = facts.holdings.filter(
+    (h) => dec(h.shares).gt(0) && classes.get(h.classId)?.fixedRateDividendOnly !== true,
+  );
   const heldClasses = [...new Set(held.map((h) => h.classId))];
   const nominalKnown = heldClasses.every((id) => classes.get(id)?.nominalValue !== undefined);
   const measured = heldClasses.length <= 1 || nominalKnown;
@@ -602,18 +608,24 @@ export function checkEmiIndependence(facts: EmiIndependenceFacts): {
   const weight = (classId: string) =>
     heldClasses.length > 1 && nominalKnown ? dec(classes.get(classId)?.nominalValue) : dec(1);
   const classTotal = new Map<string, Decimal>();
-  for (const h of held) classTotal.set(h.classId, (classTotal.get(h.classId) ?? dec(0)).plus(dec(h.shares).times(weight(h.classId))));
+  // Each holder's weighted holding by class, built once.
+  const owned = new Map<string, Map<string, Decimal>>();
+  for (const h of held) {
+    const value = dec(h.shares).times(weight(h.classId));
+    classTotal.set(h.classId, (classTotal.get(h.classId) ?? dec(0)).plus(value));
+    const byClass = owned.get(h.holderId) ?? new Map<string, Decimal>();
+    byClass.set(h.classId, (byClass.get(h.classId) ?? dec(0)).plus(value));
+    owned.set(h.holderId, byClass);
+  }
   const certain = heldClasses.filter((id) => classes.get(id)?.fixedRateDividendOnly === false);
   const uncertain = heldClasses.filter((id) => classes.get(id)?.fixedRateDividendOnly === undefined);
   const certainTotal = certain.reduce((n, id) => n.plus(classTotal.get(id) ?? 0), dec(0));
 
-  const holderIds = [...new Set(held.map((h) => h.holderId))];
   const holdings: { holderId: string; kind: EmiHolderKind | null; pct: string | null }[] = [];
-  for (const holderId of holderIds) {
+  for (const [holderId, byClass] of owned) {
     const kind = kinds.get(holderId);
     if (kind === "individual") continue;
-    const own = (classId: string) =>
-      held.filter((h) => h.holderId === holderId && h.classId === classId).reduce((n, h) => n.plus(dec(h.shares).times(weight(h.classId))), dec(0));
+    const own = (classId: string) => byClass.get(classId) ?? dec(0);
     // Owning more than half is linear in each unknown class's inclusion: the holder's excess
     // over half its total ranges between including only the classes that lower it and only
     // those that raise it.
@@ -623,8 +635,7 @@ export function checkEmiIndependence(facts: EmiIndependenceFacts): {
     const low = deltas.reduce((n, d) => n.plus(D.min(d, 0)), base);
     const ownCertain = certain.reduce((n, id) => n.plus(own(id)), dec(0));
     const pct = measured && uncertain.length === 0 && certainTotal.gt(0) ? ownCertain.div(certainTotal).times(100).toDecimalPlaces(6).toFixed() : null;
-    const owns = [...certain, ...uncertain].some((id) => own(id).gt(0));
-    if (owns) holdings.push({ holderId, kind: kind ?? null, pct });
+    holdings.push({ holderId, kind: kind ?? null, pct });
     // Without a common measure the NOMINAL_VALUE_UNKNOWN finding stands for every holder.
     if (!measured || !high.gt(0)) continue;
     const share = pct === null ? "more than half" : `${pct}%`;

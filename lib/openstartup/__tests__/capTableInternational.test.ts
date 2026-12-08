@@ -241,6 +241,9 @@ describe('checkEmiIndependence', () => {
     expect(checkEmiIndependence(facts(true))).toMatchObject({ status: 'conditions_met', holdings: [{ pct: '45' }] })
     expect(codes(checkEmiIndependence(facts(false)))).toEqual(['SUBSIDIARY_51'])
     expect(codes(checkEmiIndependence(facts()))).toEqual(['FIXED_RATE_UNKNOWN'])
+    // A known fixed-rate class drops out before nominal values are needed.
+    const mixed = facts(true)
+    expect(codes(checkEmiIndependence({ ...mixed, holdings: [...mixed.holdings.slice(0, 2), { holderId: 'investor-co', classId: 'ordinary', shares: '200' }, mixed.holdings[2]!], classes: [{ id: 'ordinary', fixedRateDividendOnly: false }, { id: 'preference', fixedRateDividendOnly: true }] }))).toEqual(['SUBSIDIARY_51'])
   })
   it('reviews a majority holder of unknown kind or an LLP and any non-individual rights', () => {
     const base = single('700', '300')
@@ -258,6 +261,8 @@ describe('checkEmiIndependence', () => {
     expect(codes(checkEmiIndependence({ ...bare, ...stated, arrangements: true }))).toEqual(['ARRANGEMENTS'])
     expect(codes(checkEmiIndependence({ ...bare, ...stated, subsidiaryOfCompany: true }))).toEqual(['SUBSIDIARY_OF_COMPANY'])
     expect(checkEmiIndependence({ ...single('900', '100'), employeeOwnershipTrust: true })).toMatchObject({ status: 'conditions_met', findings: [] })
+    // Para 9(5) applies from 1 October 2014.
+    expect(codes(checkEmiIndependence({ ...single('900', '100'), date: '2014-09-30', employeeOwnershipTrust: true }))).toEqual(['SUBSIDIARY_51'])
   })
   it('rejects unknown classes and holders', () => {
     expect(() => checkEmiIndependence({ ...single('1', '1'), classes: [] })).toThrow(RangeError)
