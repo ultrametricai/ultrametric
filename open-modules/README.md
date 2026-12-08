@@ -611,7 +611,7 @@ convention); a strict §C.1 recomputation excluding cashed-out safes is not perf
 
 Each safe records its form. A YC standard form (post-money Valuation Cap Only, Discount Only
 or MFN Only, or the 2016 pre-money Valuation Cap or Discount form) keeps that form's §1(b)
-Liquidity Event terms. YC publishes no form with both a cap and a discount, so such a safe is
+Liquidity Event terms. The YC forms modeled here do not combine a cap and a discount, so this model treats such a safe as
 custom. A custom safe states its sale treatment: the cash-out multiple of the Purchase Amount
 and the conversion route (cap, discount, the greater of the two, or none). `safeSaleTreatment`
 and `safeTreatmentReview` return `needs_review` for a custom safe with no stated treatment and

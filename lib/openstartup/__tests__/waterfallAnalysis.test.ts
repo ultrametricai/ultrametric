@@ -490,9 +490,9 @@ describe('safe form and stated sale treatment', () => {
     safes: [{ name: 'S', amount: 1 * M, preMoneyCap: 10 * M, discountPct: 20, ...(form ? { form } : {}), ...(saleTreatment ? { saleTreatment } : {}) }],
   })
 
-  it('a cap plus a discount with no stated form matches no YC form and returns needs_review', () => {
+  it('a cap plus a discount with no stated form matches no modeled YC form and returns needs_review', () => {
     const inputs = capAndDiscount()
-    expect(safeTreatmentReview(inputs)).toEqual({ status: 'needs_review', items: [{ safe: 'S', reason: expect.stringMatching(/no YC standard form/) }] })
+    expect(safeTreatmentReview(inputs)).toEqual({ status: 'needs_review', items: [{ safe: 'S', reason: expect.stringMatching(/no modeled YC form/) }] })
     expect(() => waterfallAnalysis(inputs, 5 * M)).toThrow(SafeTreatmentNeedsReview)
   })
 

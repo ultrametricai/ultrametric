@@ -531,7 +531,7 @@ export function liquidityWaterfall(inputs: WaterfallInputs, price: number): Wate
 //   Amount divided by the Liquidity Price", where "'Liquidity Price' means the price per share
 //   equal to the Post-Money Valuation Cap divided by the Liquidity Capitalization". The page lists
 //   three post-money forms (Valuation Cap Only, Discount Only, MFN Only) and none with both a cap
-//   and a discount, so a capped safe with a discount is a custom instrument (SafeFormName).
+//   and a discount, so this model requires stated sale terms for a capped safe with a discount (SafeFormName).
 // - YC "Post-Money Safe - MFN Only" (linked from https://www.ycombinator.com/documents, verified
 //   2026-12-02), §1(b): an MFN safe's Liquidity Event payment is "equal to the Purchase Amount
 //   (the 'Cash-Out Amount')".
@@ -644,7 +644,7 @@ export interface AnalysisOption {
  * - 'yc-pre-money-cap' and 'yc-pre-money-discount': the 2016 pre-money "Safe: Valuation Cap" and
  *   "Safe: Discount" forms, §1(b) and their Liquidity Price definitions.
  * - 'custom': any other instrument; its sale terms come from `saleTreatment`.
- * No YC form carries both a cap and a discount, so such a SAFE is 'custom'.
+ * The YC forms modeled here do not combine a cap and a discount; use 'custom' with stated terms for other forms.
  */
 export type SafeFormName =
   | 'yc-post-money-cap'
@@ -672,7 +672,7 @@ export interface AnalysisSafe {
   amount: number
   /** The form (SafeFormName). When omitted, the YC form matching the terms applies and the
    * report names the SAFE (a discount alone reports 'yc-post-money-discount'; the pre-money
-   * discount form has the same Liquidity Event terms); a cap plus a discount matches no YC form
+   * discount form has the same Liquidity Event terms); a cap plus a discount matches no modeled YC form
    * and needs a stated form. */
   form?: SafeFormName
   /** Required for form 'custom'; a custom SAFE without it returns needs_review. */
@@ -1365,7 +1365,7 @@ const ycTerms: Record<Exclude<SafeFormName, 'custom'>, { has: 'postMoneyCap' | '
  * discount or MFN) and keeps YC's treatment: a 1x Cash-Out Amount and conversion by the form's
  * Liquidity Price (SafeFormName cites each section). A custom safe uses its stated
  * saleTreatment and returns needs_review without one. With no form stated, a safe whose terms
- * match one YC form takes that form (inferred: true); a cap plus a discount matches none and
+ * match one YC form takes that form (inferred: true); a cap plus a discount matches none of the modeled forms and
  * returns needs_review. Inconsistent terms throw a RangeError.
  */
 export function safeSaleTreatment(safe: AnalysisSafe): SafeTreatmentResult {
@@ -1410,7 +1410,7 @@ export function safeSaleTreatment(safe: AnalysisSafe): SafeTreatmentResult {
   const inferred = form === undefined
   if (form === undefined) {
     if (present.length === 2 && present.includes('discountPct') && capBasis !== null) {
-      return { status: 'needs_review', reason: `${what} has a cap and a discount, which no YC standard form carries: state form 'custom' with a saleTreatment from the instrument.` }
+      return { status: 'needs_review', reason: `${what} has a cap and a discount, which no modeled YC form carries: state form 'custom' with a saleTreatment from the instrument.` }
     }
     if (present.length !== 1) throw new RangeError(`${what}: give exactly one of postMoneyCap, preMoneyCap or mfn: true, or a discountPct alone`)
     const only = present[0]!
