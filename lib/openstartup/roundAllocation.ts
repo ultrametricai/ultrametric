@@ -49,6 +49,16 @@
 //   readjusted to give effect to all such issuances as if they occurred on the date of the
 //   first such issuance". The adjustment itself is antiDilution.ts's; this module only
 //   reports each closing's cumulative issuance for it.
+// - The same NVCA Model Certificate of Incorporation, Fall 2026 edition
+//   (https://nvca.org/wp-content/uploads/2026/11/NVCA-Model-COI-Fall-2026.docx, read
+//   2026-12-08), §5A.1 Trigger Event: a holder that does not buy "in such Qualified
+//   Financing and within the time period specified by the Corporation ... such holder's Pro
+//   Rata Amount" has its preferred converted; §5A.3 "Pro Rata Amount" is the lesser of the
+//   preferred-share fraction of the Offered Securities and "(b) the maximum number of Offered
+//   Securities that such holder is permitted by the Corporation to purchase in such Qualified
+//   Financing, after giving effect to any cutbacks or limitations established by the Board of
+//   Directors and applied on a pro rata basis to all holders of Preferred Stock".
+//   payToPlayParticipation measures both across closings; antiDilution.ts applies §5A.
 // - Holloway Guide to Raising Venture Capital, "Pro Rata Rights"
 //   (https://holloway.com/g/venture-capital/sections/pro-rata-rights, read 2026-12-02):
 //   a super pro rata right "grants investors the right to buy a larger percentage of a
@@ -522,4 +532,175 @@ export function planClosings(input: ClosingPlanInput): ClosingPlan {
   if (rest.length)
     notes.push('Anti-dilution: an NVCA charter with the Multiple Closing Dates clause readjusts once, upon the final closing, as if every closing occurred on the date of the first; check the charter window.')
   return { closings, final: closings[closings.length - 1]!, needsReview: true, notes }
+}
+
+// ---------------------------------------------------------------------------
+// Pay-to-play participation across closings
+// ---------------------------------------------------------------------------
+
+export interface ParticipationInput {
+  /** The round's closings in date order, initial first. */
+  closings: { id: string; date: string }[]
+  /** Last day of the purchase window the company set in its pay-to-play notice. Purchases at
+   * closings dated on or before it count. Default: the initial closing's date. */
+  windowEnds?: string
+  /** allocateProRata's shares offered and rights, when the round allocated pro rata rights.
+   * Each right buys its allocatedShares at `closingId` (default: the initial closing). */
+  offeredShares?: string
+  rights?: (ProRataAllocation['rights'][number] & {
+    closingId?: string
+    /** Corporation's documented permitted maximum; required for a partial or declined
+     * election when total elections exceed the offering. */
+    maxPermittedShares?: string
+  })[]
+  /** Every new-money request, with the closing it buys at: the holder buys allocatedShares. */
+  newMoney?: { holderId: string; closingId: string; requestedShares: string; allocatedShares: string }[]
+}
+
+export const ParticipationInputSchema = z.object({
+  closings: z.array(z.object({ id, date: z.string() })).min(1).max(50),
+  windowEnds: z.string().optional(),
+  offeredShares: quantity.optional(),
+  rights: z.array(z.object({
+    holderId: id,
+    source: z.enum(['safe_side_letter', 'investors_rights', 'other']),
+    entitlementShares: quantity,
+    electedShares: quantity,
+    cutbackShares: quantity,
+    oversubscriptionShares: quantity,
+    allocatedShares: quantity,
+    proRataPct: z.string(),
+    closingId: id.optional(),
+    maxPermittedShares: quantity.optional(),
+  })).max(1000).optional(),
+  newMoney: z.array(z.object({
+    holderId: id, closingId: id, requestedShares: quantity, allocatedShares: quantity,
+  })).max(1000).optional(),
+})
+
+export const payToPlayParticipationEntry = entrySpec('payToPlayParticipation', [
+  { name: 'input', schema: ParticipationInputSchema },
+])
+
+export interface Participation {
+  /** The last closing inside the purchase window: the special mandatory conversion is
+   * recorded there. */
+  windowClosingId: string
+  holders: {
+    holderId: string
+    /** Shares bought at closings inside the window. */
+    purchasedShares: string
+    byClosing: { closingId: string; shares: string }[]
+    /** The most the holder was permitted to buy after cutbacks (clause (b) of the NVCA
+     * "Pro Rata Amount"); absent when nothing capped the holder. */
+    maxPermittedShares?: string
+  }[]
+  needsReview: true
+  notes: string[]
+}
+
+/**
+ * What each holder bought inside a pay-to-play purchase window, and the most it was permitted
+ * to buy after cutbacks, for antiDilution.ts applyPayToPlay (offeredSecuritiesPurchased and
+ * maxPermitted). The NVCA charter's §5A.1 counts Offered Securities a holder buys "in such
+ * Qualified Financing and within the time period specified by the Corporation", so purchases
+ * at every closing dated on or before `windowEnds` count and later closings do not. Each
+ * purchase is a right's or a new-money request's allocated shares at its own closing.
+ *
+ * Clause (b) of "Pro Rata Amount" caps it at "the maximum number of Offered Securities that
+ * such holder is permitted by the Corporation to purchase ... after giving effect to any
+ * cutbacks or limitations". A holder is capped only when every way it could buy was capped:
+ * - a pro rata right is capped when elections exceeded the shares offered and were cut back
+ *   in proportion: a full take-up at the shares its election kept (allocated less any
+ *   oversubscription); a partial or no take-up requires the corporation's documented
+ *   maxPermittedShares, since its actual election does not establish that maximum;
+ * - a new-money request inside the window is capped when the allocation cut it back: at the
+ *   shares allocated, which may be zero.
+ * A holder with an uncapped right or an uncut request inside the window has no cap; nor does
+ * a holder with neither. Whether the charter treats a new-money carve-out as a cutback
+ * "applied on a pro rata basis to all holders of Preferred Stock" is the charter's question:
+ * needsReview.
+ */
+export function payToPlayParticipation(input: ParticipationInput): Participation {
+  payToPlayParticipationEntry.validate(input)
+  if (new Set(input.closings.map((c) => c.id)).size !== input.closings.length) fail('Closing ids must be unique.')
+  for (const c of input.closings) parseIso(c.date, `closing ${c.id} date`)
+  input.closings.forEach((c, i) => {
+    if (i > 0 && c.date < input.closings[i - 1]!.date) fail(`Closing ${c.id} is dated before the closing it follows.`)
+  })
+  const first = input.closings[0]!
+  const windowEnds = input.windowEnds ?? first.date
+  parseIso(windowEnds, 'windowEnds')
+  if (windowEnds < first.date) fail('The pay-to-play window ends before the initial closing.')
+  if ((input.rights === undefined) !== (input.offeredShares === undefined))
+    fail('Pass offeredShares together with rights.')
+  const inWindow = input.closings.filter((c) => c.date <= windowEnds)
+  const windowIds = new Set(inWindow.map((c) => c.id))
+  const known = new Set(input.closings.map((c) => c.id))
+  const rights = (input.rights ?? []).map((r) => ({ ...r, closingId: r.closingId ?? first.id }))
+  if (new Set(rights.map((r) => r.holderId)).size !== rights.length) fail('Each holder may hold one pro rata right.')
+  for (const x of [...rights, ...(input.newMoney ?? [])])
+    if (!known.has(x.closingId)) fail(`${x.holderId}: unknown closing ${x.closingId}.`)
+  for (const n of input.newMoney ?? [])
+    if (big(n.allocatedShares) > big(n.requestedShares)) fail(`${n.holderId}: allocatedShares exceed requestedShares.`)
+
+  const order: string[] = []
+  const caps = new Map<string, (bigint | null)[]>()
+  const bought = new Map<string, Map<string, bigint>>()
+  const holder = (holderId: string) => {
+    if (!caps.has(holderId)) {
+      caps.set(holderId, [])
+      bought.set(holderId, new Map())
+      order.push(holderId)
+    }
+  }
+  const buy = (holderId: string, closingId: string, shares: bigint) => {
+    if (!windowIds.has(closingId)) return
+    const m = bought.get(holderId)!
+    m.set(closingId, (m.get(closingId) ?? ZERO) + shares)
+  }
+  const elected = total(rights.map((r) => big(r.electedShares)))
+  const offered = big(input.offeredShares ?? '0')
+  for (const r of rights) {
+    if (!windowIds.has(r.closingId)) continue
+    if (r.maxPermittedShares !== undefined && big(r.maxPermittedShares) < big(r.allocatedShares))
+      fail(`${r.holderId}: maxPermittedShares is below allocatedShares.`)
+    holder(r.holderId)
+    buy(r.holderId, r.closingId, big(r.allocatedShares))
+    const full = r.electedShares === r.entitlementShares
+    if (elected > offered && !full && r.maxPermittedShares === undefined)
+      fail(`${r.holderId}: a partial or declined election requires documented maxPermittedShares when elections exceed offeredShares.`)
+    caps.get(r.holderId)!.push(
+      r.maxPermittedShares !== undefined ? big(r.maxPermittedShares)
+      : elected <= offered ? null
+      : full ? big(r.allocatedShares) - big(r.oversubscriptionShares)
+      : null,
+    )
+  }
+  for (const n of input.newMoney ?? []) {
+    if (!windowIds.has(n.closingId)) continue
+    holder(n.holderId)
+    buy(n.holderId, n.closingId, big(n.allocatedShares))
+    caps.get(n.holderId)!.push(big(n.allocatedShares) < big(n.requestedShares) ? big(n.allocatedShares) : null)
+  }
+
+  const holders = order.map((holderId) => {
+    const m = bought.get(holderId)!
+    const values = caps.get(holderId)!
+    const capped = values.length > 0 && values.every((v) => v !== null)
+    return {
+      holderId,
+      purchasedShares: total([...m.values()]).toString(),
+      byClosing: [...m].filter(([, shares]) => shares > ZERO).map(([closingId, shares]) => ({ closingId, shares: shares.toString() })),
+      ...(capped ? { maxPermittedShares: total(values as bigint[]).toString() } : {}),
+    }
+  })
+  const notes = [
+    inWindow.length === input.closings.length
+      ? 'Every closing is inside the pay-to-play purchase window.'
+      : `Purchases at closings after ${windowEnds} fall outside the pay-to-play purchase window and do not count (NVCA charter §5A.1 "within the time period specified by the Corporation").`,
+  ]
+  if (holders.some((h) => h.maxPermittedShares !== undefined))
+    notes.push('A holder whose every purchase was cut back is capped at what it was permitted to buy (clause (b) of "Pro Rata Amount"); the charter decides which cutbacks count.')
+  return { windowClosingId: inWindow[inWindow.length - 1]!.id, holders, needsReview: true, notes }
 }

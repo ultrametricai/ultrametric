@@ -285,7 +285,7 @@ export const REGISTRY_ENTRIES: readonly RegistryEntryDef[] = [
     entry: roundAllocation.allocateProRataEntry,
     title: 'Decimal pro rata allocation and multiple closings',
     anchor: 'decimal-pro-rata-allocation-and-multiple-closings',
-    note: 'Decimal-string companion of round.ts: pro rata entitlements on the NVCA IRA, outstanding or YC side letter basis, super pro rata multiples, partial take-up, oversubscription and cutbacks (allocateProRata; proRataBasisShares builds the basis), and per-closing pro formas for initial and additional closings at one price (planClosings).',
+    note: 'Decimal-string companion of round.ts: pro rata entitlements on the NVCA IRA, outstanding or YC side letter basis, super pro rata multiples, partial take-up, oversubscription and cutbacks (allocateProRata; proRataBasisShares builds the basis), per-closing pro formas for initial and additional closings at one price (planClosings), and pay-to-play participation across closings with cutback caps (payToPlayParticipation).',
     exampleArgs: [{
       offeredShares: '4486719',
       rights: [{ holderId: 'investor-b', source: 'safe_side_letter', heldShares: '1176470', basisShares: '11764705', takeUp: 'full' }],
