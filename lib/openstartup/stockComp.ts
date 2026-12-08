@@ -561,6 +561,9 @@ interface Piece {
   vestingChanged?: boolean
   /** A modified performance condition that decides vesting from `from`. */
   vestConditions: { from: number; conditionId: string }[]
+  /** A Type III or IV modification discarded the original condition from this day: later
+   * cost follows the modified condition only. */
+  conditionReplacedAt?: number
 }
 
 interface ModRecord {
@@ -654,7 +657,8 @@ function performanceFactor(m: GrantModel, p: Piece, k: number, mode: Mode = 'cos
   const modified = vestConditionAt(p, k)
   if (modified === undefined) return conditionFactor(m, p, k, p.conditionId)
   const vest = conditionFactor(m, p, k, modified)
-  return mode === 'vest' ? vest : Math.max(vest, conditionFactor(m, p, k, p.conditionId))
+  if (mode === 'vest' || (p.conditionReplacedAt !== undefined && p.conditionReplacedAt <= k)) return vest
+  return Math.max(vest, conditionFactor(m, p, k, p.conditionId))
 }
 
 function conditionFactor(m: GrantModel, p: Piece, k: number, cond: string | undefined): number {
@@ -1140,9 +1144,14 @@ function applyEvent(m: GrantModel, e: StockCompEvent, framework: Framework): voi
   }
   if (e.newExpirationDate !== undefined) m.expiryHistory.push({ from: d, day: day(e.newExpirationDate, `${label}.newExpirationDate`) })
   if (e.newTranches !== undefined && e.kind !== 'change-vesting') throw new RangeError(`${label}: newTranches apply only to kind 'change-vesting'`)
-  // A modified condition reaches the units not yet vested, before any vest date moves.
-  if (e.modifiedConditionId !== undefined)
-    for (const p of live()) if (!isVested(p, d)) p.vestConditions.push({ from: d, conditionId: e.modifiedConditionId })
+  // A modified condition reaches the units the modification covers that have not vested,
+  // before any vest date moves (an acceleration covers only the units it accelerates).
+  const condition = (p: Piece) => {
+    if (e.modifiedConditionId === undefined || isVested(p, d)) return
+    p.vestConditions.push({ from: d, conditionId: e.modifiedConditionId })
+    if (originalImprobable) p.conditionReplacedAt = d
+  }
+  if (e.kind !== 'accelerate') for (const p of live()) condition(p)
   // An acceleration modifies only the units it accelerates; other modifications reach every
   // outstanding unit.
   let targets: Piece[] | null = null
@@ -1157,6 +1166,7 @@ function applyEvent(m: GrantModel, e: StockCompEvent, framework: Framework): voi
       if (left === 0) break
       const take = Math.min(left, outstandingUnvested(m, p, d))
       const target = splitPiece(m, p, take, d)
+      condition(target)
       target.vestHistory.push({ from: d, vestDay: d })
       for (const l of target.layers) rebaseAll(l, d)
       targets.push(target)

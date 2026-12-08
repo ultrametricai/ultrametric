@@ -349,6 +349,32 @@ describe('Example 14: modifications of performance awards (ASC 718-20-55-109 to 
     )
     expect(r.optionRollForwards[0].exercisableEnding.units).toBe(0)
   })
+  it('a partial acceleration applies its condition only to the accelerated units', () => {
+    const r = runModII(
+      [
+        { asOf: '2025-01-01', probable: true },
+        { asOf: '2027-01-01', conditionId: 'raised', probable: false },
+      ],
+      [modII({ kind: 'accelerate', quantity: 2_000 })],
+    )
+    // The 8,000 untouched options still vest on the original condition.
+    expect(r.optionRollForwards[0].exercisableEnding.units).toBe(8_000)
+  })
+  it('after a Type III replacement, later cost follows the replacement condition only', () => {
+    const r = runModII(
+      [
+        { asOf: '2025-01-01', probable: true },
+        { asOf: '2026-01-01', conditionId: 'new', probable: true },
+        { asOf: '2027-06-01', conditionId: 'new', probable: false },
+      ],
+      [
+        modII({ date: '2026-01-01', probability: 'improbable-to-probable', modifiedConditionId: 'new' }),
+        { type: 'modify', grantId: 'sales', date: '2027-01-01', kind: 'reprice', fairValueBefore: 8, fairValueAfter: 9, newExercisePrice: 20 },
+      ],
+    )
+    // The replacement condition fails, so neither the replacement nor the repricing costs anything.
+    expect(r.totalExpense).toBe(0)
+  })
   it("a modified condition's quantity cannot exceed the grant", () => {
     expect(() => runModII([{ asOf: '2027-01-01', conditionId: 'raised', probable: true, quantity: 20_000 }], [modII()])).toThrow(/performance quantity must be in \[0, 10000\]/)
   })
