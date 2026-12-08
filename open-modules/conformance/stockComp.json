@@ -3,7 +3,7 @@
   "entrypoint": "stockCompensationReport",
   "implementation": {
     "file": "lib/openstartup/stockComp.ts",
-    "sha256": "9ffd747301f5faa9f1c8104fe5394fe52bf4bdb2709eebb740a7ebb256d451f6"
+    "sha256": "881a3d089e571fbe0652987c13c1ea6f247555d3ac252f68b29511c4be9aee6c"
   },
   "readme": "open-modules/conformance/README.md",
   "cases": [
@@ -437,6 +437,268 @@
         "modifications": [
           {
             "incrementalCost": 80000
+          }
+        ]
+      }
+    },
+    {
+      "name": "asc718-example14-case-b-type-ii-modification",
+      "description": "10,000 options whose sales target is probable; on Jan 1, 20X7 the target is raised to one that is not probable while the original stays probable. No incremental cost; the original target is met, so the $146,900 grant-date cost stands.",
+      "source": "Grant Thornton, \"Share-based payments: Navigating the guidance in ASC 718\" (June 2019, https://grantthornton.com/-/media/content-page-files/audit/pdfs/2019/share-based-payments-navigating-guidance-in-ASC-718.ashx), reproducing ASC 718-20-55-113 to 55-115",
+      "tolerance": 1,
+      "inputs": [
+        {
+          "policy": {
+            "attribution": "graded",
+            "forfeitures": "as-occur"
+          },
+          "grants": [
+            {
+              "id": "sales",
+              "type": "option",
+              "grantDate": "2025-01-01",
+              "quantity": 10000,
+              "exercisePrice": 30,
+              "expirationDate": "2035-01-01",
+              "fairValuePerUnit": 14.69,
+              "tranches": [
+                {
+                  "vestDate": "2028-01-01",
+                  "quantity": 10000
+                }
+              ],
+              "performance": [
+                {
+                  "asOf": "2025-01-01",
+                  "probable": true
+                }
+              ]
+            }
+          ],
+          "events": [
+            {
+              "type": "modify",
+              "grantId": "sales",
+              "date": "2027-01-01",
+              "kind": "other",
+              "probability": "probable-to-improbable",
+              "fairValueBefore": 8,
+              "fairValueAfter": 8
+            }
+          ],
+          "report": {
+            "from": "2025-01-01",
+            "to": "2027-12-31",
+            "frequency": "year"
+          }
+        }
+      ],
+      "expected": {
+        "totalExpense": 146900,
+        "modifications": [
+          {
+            "modificationType": "II",
+            "incrementalCost": 0
+          }
+        ]
+      }
+    },
+    {
+      "name": "asc718-example14-case-d-type-iv-modification",
+      "description": "10,000 options whose sales target is not probable; on Jan 1, 20X7 the target is lowered and is still not probable. No incremental cost at the modification date; when the modified target is met, cost is the $8 modification-date fair value: $80,000.",
+      "source": "Grant Thornton, \"Share-based payments: Navigating the guidance in ASC 718\" (June 2019, https://grantthornton.com/-/media/content-page-files/audit/pdfs/2019/share-based-payments-navigating-guidance-in-ASC-718.ashx), reproducing ASC 718-20-55-118 to 55-119",
+      "inputs": [
+        {
+          "policy": {
+            "attribution": "graded",
+            "forfeitures": "as-occur"
+          },
+          "grants": [
+            {
+              "id": "sales",
+              "type": "option",
+              "grantDate": "2025-01-01",
+              "quantity": 10000,
+              "exercisePrice": 30,
+              "expirationDate": "2035-01-01",
+              "fairValuePerUnit": 14.69,
+              "tranches": [
+                {
+                  "vestDate": "2028-01-01",
+                  "quantity": 10000
+                }
+              ],
+              "performance": [
+                {
+                  "asOf": "2025-01-01",
+                  "probable": false
+                },
+                {
+                  "asOf": "2027-12-31",
+                  "probable": true
+                }
+              ]
+            }
+          ],
+          "events": [
+            {
+              "type": "modify",
+              "grantId": "sales",
+              "date": "2027-01-01",
+              "kind": "other",
+              "probability": "improbable-to-improbable",
+              "fairValueBefore": 8,
+              "fairValueAfter": 8
+            }
+          ],
+          "report": {
+            "from": "2025-01-01",
+            "to": "2027-12-31",
+            "frequency": "year"
+          }
+        }
+      ],
+      "expected": {
+        "periods": [
+          {
+            "expense": 0
+          },
+          {
+            "expense": 0
+          },
+          {
+            "expense": 80000
+          }
+        ],
+        "modifications": [
+          {
+            "modificationType": "IV",
+            "incrementalCost": 0
+          }
+        ]
+      }
+    },
+    {
+      "name": "asc718-vesting-change-resource-group-method-2",
+      "description": "1,000 options at $8 with four-year cliff vesting; after two years repriced ($3 before, $5 after) and extended to five years. Total cost is the $8,000 grant-date value plus $2,000 incremental; a holder of 100 options who leaves after the original vest date keeps the $800 grant-date cost and reverses $200 of incremental cost.",
+      "source": "Grant Thornton, \"Share-based payments: Navigating the guidance in ASC 718\" (June 2019), §8.10.1, describing the FASB Statement 123R Resource Group meeting of May 26, 2005 (Method 2)",
+      "inputs": [
+        {
+          "policy": {
+            "attribution": "graded",
+            "forfeitures": "as-occur"
+          },
+          "grants": [
+            {
+              "id": "rg",
+              "type": "option",
+              "grantDate": "2025-01-01",
+              "quantity": 1000,
+              "exercisePrice": 10,
+              "expirationDate": "2035-01-01",
+              "fairValuePerUnit": 8,
+              "tranches": [
+                {
+                  "vestDate": "2029-01-01",
+                  "quantity": 1000
+                }
+              ]
+            }
+          ],
+          "events": [
+            {
+              "type": "modify",
+              "grantId": "rg",
+              "date": "2027-01-01",
+              "kind": "change-vesting",
+              "fairValueBefore": 3,
+              "fairValueAfter": 5,
+              "newExercisePrice": 5,
+              "newTranches": [
+                {
+                  "vestDate": "2030-01-01",
+                  "quantity": 1000
+                }
+              ]
+            },
+            {
+              "type": "forfeit",
+              "grantId": "rg",
+              "date": "2029-06-01",
+              "quantity": 100
+            }
+          ],
+          "report": {
+            "from": "2025-01-01",
+            "to": "2029-12-31",
+            "frequency": "year"
+          }
+        }
+      ],
+      "expected": {
+        "totalExpense": 9800,
+        "modifications": [
+          {
+            "incrementalPerUnit": 2
+          }
+        ]
+      }
+    },
+    {
+      "name": "asc718-share-split-after-grant",
+      "description": "900,000 options at $30 with a $14.69 grant-date fair value and a 2-for-1 split a year after grant under antidilution terms: units, exercise price and fair value are restated (1,800,000 at $15, $7.345) and total cost is unchanged.",
+      "source": "ASC 718-20-35-2A and 718-20-55-104 (Example 13, Case A) as reproduced in Grant Thornton (June 2019) §8.5; SEC Staff Accounting Bulletin Topic 4C (https://www.sec.gov/interps/account/sabcodet4.htm); arithmetic in lib/openstartup/__tests__/stockComp.test.ts",
+      "inputs": [
+        {
+          "policy": {
+            "attribution": "graded",
+            "forfeitures": "as-occur"
+          },
+          "grants": [
+            {
+              "id": "split",
+              "type": "option",
+              "grantDate": "2025-01-01",
+              "quantity": 900000,
+              "exercisePrice": 30,
+              "expirationDate": "2035-01-01",
+              "fairValuePerUnit": 14.69,
+              "tranches": [
+                {
+                  "vestDate": "2028-01-01",
+                  "quantity": 900000
+                }
+              ]
+            }
+          ],
+          "splits": [
+            {
+              "date": "2026-01-15",
+              "ratio": 2
+            }
+          ],
+          "report": {
+            "from": "2025-01-01",
+            "to": "2028-12-31",
+            "frequency": "year"
+          }
+        }
+      ],
+      "expected": {
+        "totalExpense": 13221000,
+        "valuations": [
+          {
+            "fairValuePerUnit": [
+              7.345
+            ]
+          }
+        ],
+        "optionRollForwards": [
+          {
+            "granted": {
+              "units": 1800000,
+              "weightedAverageExercisePrice": 15
+            }
           }
         ]
       }

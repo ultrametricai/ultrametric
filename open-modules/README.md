@@ -1432,7 +1432,8 @@ https://docs.stripe.com/revenue-recognition/examples/subscriptions · Stripe Doc
 
 `lib/openstartup/stockComp.ts` — computes ASC 718 stock-based compensation from grant
 records and their dated events (forfeitures, exercises, expirations, cancellations,
-modifications): grant-date fair value per unit, expense by month, quarter or fiscal year,
+modifications, vesting-schedule changes) and share splits recorded after grant: grant-date
+fair value per unit, expense by month, quarter or fiscal year,
 the option and SAR roll-forward, the nonvested-shares table, and the ASC 718-10-50-2
 disclosure items. Options and stock-settled SARs are valued with the Black-Scholes call
 from the 409A module; RSUs at the share price; restricted stock at the share price less the
@@ -1440,7 +1441,7 @@ purchase price; a stated fair value (an appraiser's or lattice figure) overrides
 
 | Function | Inputs | Returns |
 | --- | --- | --- |
-| `stockCompensationReport` | framework (`us-gaap` or `ifrs`), policy (attribution `graded` or `straight-line`; forfeitures `as-occur` or `estimate`), grants with tranches and valuation inputs, events, report period and frequency | per-grant fair values and expected terms, period expense and cumulative, per-grant period expense, modifications with incremental cost, option and SAR roll-forwards (weighted-average exercise price, remaining term, aggregate intrinsic value), the nonvested table, unrecognized cost with its weighted-average recognition period, the disclosure items with their paragraph, `needsReview` |
+| `stockCompensationReport` | framework (`us-gaap` or `ifrs`), policy (attribution `graded` or `straight-line`; forfeitures `as-occur` or `estimate`), grants with tranches and valuation inputs, events, share splits after grant, report period and frequency | per-grant fair values and expected terms, period expense and cumulative, per-grant period expense, modifications with their Type (I to IV) and incremental cost, the splits restated, option and SAR roll-forwards (weighted-average exercise price, remaining term, aggregate intrinsic value), the nonvested table, unrecognized cost with its weighted-average recognition period, the disclosure items with their paragraph, `needsReview` |
 | `tranchesFromSchedule` | quantity, start, months, cliff months, frequency months | vesting tranches under the ledger's cliff and cumulative-floor convention |
 | `simplifiedExpectedTerm` | tranche vesting years and quantities, contractual term | the SAB Topic 14 simplified expected term |
 
@@ -1451,8 +1452,16 @@ Question 6 as amended by SAB 110) or the nonpublic practical expedient (ASC
 718-10-30-20A(a), for awards meeting 30-20B); the graded-vesting attribution election with
 the vested-portion floor (ASC 718-10-35-8); the forfeiture election (ASC 718-10-35-3);
 performance conditions accrued at the probable outcome (ASC 718-10-25-20); modification
-incremental cost (ASC 718-20-35-3(a)) and improbable-to-probable modifications (ASC
-718-20-55-116 to 55-117); cancellation without replacement (ASC 718-20-35-9);
+incremental cost (ASC 718-20-35-3(a)) and the four modification types by probability of
+vesting before and after (ASC 718-20-55-109 to 55-119): Types I and II keep the grant-date
+cost and add any incremental value, Types III and IV measure the modified award at its
+modification-date fair value, which accrues once the modified condition is probable;
+vesting-schedule changes spread the remaining and incremental cost over the new service
+period, keeping grant-date cost for units forfeited after their original vest date (Method 2
+of the Statement 123R Resource Group, May 26, 2005); share splits after grant restate units,
+exercise prices and per-unit fair values retroactively with no modification accounting when
+antidilution terms keep fair value, vesting and classification unchanged (ASC 718-20-35-2A,
+35-6; Example 13, ASC 718-20-55-104 to 55-106; SAB Topic 4C; ASC 260-10-55-12); cancellation without replacement (ASC 718-20-35-9);
 cash-settled SARs remeasured each reporting date (ASC 718-30-35-4); exercises drawn
 first-vested, first-exercised (ASC 718-20-55-34).
 
@@ -1470,7 +1479,10 @@ replay Case A (821,406 options expected to vest at a 3% estimate, $4,022,151 a y
 747,526 vested and $10,981,157 after the estimate moves to 6%), Example 2's performance
 condition ($447,066, $813,826, $2,441,478 cumulative), Example 12's repricings ($2,593,915
 at once for vested options; $3.23 incremental plus $9.79 unrecognized over the remaining
-two years), Example 14's improbable-to-probable modification ($80,000), the cash-settled
+two years), Example 14's four modification types (Case A and B keep $146,900 when the original target
+is met; Cases C and D recognize the $80,000 modification-date value when the modified target
+is met), the Resource Group's Method 2 vesting change ($4 remaining plus $2 incremental over
+three years), the cash-settled
 SAR liability of $2,738,020, and SAB 110's 6.25-year simplified term. The Codification
 prints whole dollars, so dollar figures are asserted within $1.
 
@@ -1482,8 +1494,10 @@ probabilities and modification-date fair values are the preparer's inputs, and e
 is `needsReview`. The module values with Black-Scholes only; lattice values enter as a
 stated fair value. Not modeled: income tax effects and deferred taxes, EPS dilution,
 liability awards other than cash-settled SARs, intrinsic-value measurement of liabilities,
-market conditions, early exercise, modifications of cash-settled SARs, and the IFRS 2
-treatment of improbable-to-probable modifications (refused under `ifrs`). Under `ifrs` the
+market conditions, early exercise, modifications of cash-settled SARs, Method 1 of the
+Resource Group vesting-change election, and the IFRS 2 treatment of modifications of awards
+not expected to vest (Types III and IV, refused under `ifrs`). A split that leaves fractional
+units is refused; record the rounded post-split award instead. Under `ifrs` the
 module requires graded attribution and estimated forfeitures. The Example 9 disclosure
 illustration prints a $47 ending weighted-average exercise price that its own rows do not
 produce ($46.34); the test asserts the computed figure. The FASB Codification and the IFRS 2
@@ -1498,7 +1512,10 @@ https://www.sec.gov/interps/account/sab110.htm · EY, "US GAAP versus IFRS Accou
 Standards: The basics" (January 2026), Share-based payments —
 https://www.ey.com/content/dam/ey-unified-site/ey-com/en-us/technical/accountinglink/documents/ey-ifrs29540-261us-01-21-2026.pdf
 · Black and Scholes (1973) and Hull's printed example, as cited in the 409A prototype
-allocation section.
+allocation section · SEC Staff Accounting Bulletin Topic 4C, change in capital structure —
+https://www.sec.gov/interps/account/sabcodet4.htm · PwC, "Financial statement presentation"
+guide, §7.6, change in capital structure (ASC 260-10-55-12) —
+https://viewpoint.pwc.com/dt/us/en/pwc/accounting_guides/financial_statement_/financial_statement___18_US/chapter_7_earnings_p_US/76_change_in_capital_US.html
 
 ## How the modules connect to the processes
 
