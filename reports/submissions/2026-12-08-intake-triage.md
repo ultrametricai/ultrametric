@@ -14,7 +14,7 @@ remains pending affiliation review; an unanswered disclosure is not a negative f
 | #835 | Impact Relay | model-gateways | accepted | Hosted multi-model gateway (one key, one balance, OpenAI/Anthropic/Gemini formats, MCP, CLI); keyless GET of api.impact-relay.com/v1/models returned 46 models live. Disclosed vendor self-submission |
 | #827 | Cloudbrowser | browser-agents | accepted | Persistent cloud Chrome for agents: CDP/WSS, pause/resume/fork, Live View grants, OpenAPI 3.1 with 40 paths, Go CLI, MCP, free tier. Disclosed vendor self-submission |
 | #784 | BetterPPT | none proposed | parked | Shipped AI deck-redesign product with live pricing and llms.txt, pending the unanswered affiliation disclosure; the planned ai-presentation entry supplies the arena-creation route |
-| #779 | CrossBorderHK | none live | skipped | Consumer chauffeur-booking site; no live arena ranks it, and the planned travel-apis arena ranks booking APIs, which this does not expose |
+| #779 | CrossBorderHK | none live | skipped | Consumer chauffeur-booking site; no live arena ranks it, and the planned travel-apis arena ranks booking APIs, which the cited description does not document |
 | #774 | Geekflare Web Scraping API | web-scraping | accepted | Hosted scraping API at api.geekflare.com with free tier, OpenAPI on the docs host, MCP page, and llms.txt on both hosts. Disclosed vendor self-submission |
 | #769 | Anansi Haven | ai-memory | parked | Live MCP hub, but memory is one utility of an agent hub, not a memory layer; mcp-infrastructure is a possible scope for separate review; the small beta footprint is context, not a minimum eligibility test |
 | #768 | Scrapfly | web-scraping | accepted | Scraping API with unblocker, proxies, and Crawler/Extraction/Screenshot/Cloud Browser APIs; pricing.md for agents, hosted MCP (401 keyless, auth-gated as documented), official MCP repo. Disclosed vendor self-submission |
@@ -94,7 +94,7 @@ remains parked for arena-fit review, with the maintainer self-submission disclos
 in the Greater Bay Area, with a 33276-byte llms.txt. No live arena ranks consumer travel
 services, and the submitter's suggestion names no existing arena. The planned travel-apis
 arena ranks bookable-inventory APIs (Duffel, Amadeus Self-Service, Sabre, Kiwi Tequila);
-CrossBorderHK exposes no API, so it is not a roadmap candidate either. Skipped on
+The cited booking description does not establish an API surface for that roadmap arena. Skipped on
 ranking fit with the probes recorded.
 
 ## Disclosure summary
