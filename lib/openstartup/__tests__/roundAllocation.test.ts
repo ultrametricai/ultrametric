@@ -521,6 +521,28 @@ describe('payToPlayParticipation', () => {
       .toEqual([['small', '0', '0'], ['large', '2', '2']])
   })
 
+  it('excludes later rights from the purchase-window caps', () => {
+    const allocation = allocateProRata({
+      offeredShares: '100',
+      rights: [{ holderId: 'a', source: 'investors_rights', heldShares: '50', basisShares: '100', takeUp: 'full' }],
+      newInvestors: [],
+    })
+    const result = payToPlayParticipation({
+      closings,
+      offeredShares: '100',
+      rights: allocation.rights.map((r) => ({ ...r, closingId: 'second' })),
+      newMoney: [request('a', 'initial', '100', '50')],
+    })
+    // Only the initial 50-share allocation is available inside this purchase window.
+    // The later uncapped right must not erase its cap or contribute a purchase.
+    expect(result.holders).toEqual([{
+      holderId: 'a', purchasedShares: '50', byClosing: [{ closingId: 'initial', shares: '50' }], maxPermittedShares: '50',
+    }])
+    expect(payToPlayParticipation({ closings, offeredShares: '100',
+      rights: allocation.rights.map((r) => ({ ...r, closingId: 'second' })),
+    }).holders).toEqual([])
+  })
+
   it('caps a request cut to zero, and leaves a holder uncapped when any request was not cut back', () => {
     const r = payToPlayParticipation({
       closings,

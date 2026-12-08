@@ -662,6 +662,7 @@ export function payToPlayParticipation(input: ParticipationInput): Participation
   const elected = total(rights.map((r) => big(r.electedShares)))
   const offered = big(input.offeredShares ?? '0')
   for (const r of rights) {
+    if (!windowIds.has(r.closingId)) continue
     if (r.maxPermittedShares !== undefined && big(r.maxPermittedShares) < big(r.allocatedShares))
       fail(`${r.holderId}: maxPermittedShares is below allocatedShares.`)
     holder(r.holderId)
