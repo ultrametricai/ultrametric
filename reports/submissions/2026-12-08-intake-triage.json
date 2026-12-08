@@ -1,0 +1,181 @@
+{
+  "_comment": "Intake triage of the nine open product-submission issues, run 2026-12-08 under the delegated intake authority of 2026-11-09 (borderline candidate intake and placement; founder-affiliated products stay founder-only). Every candidate was probed live and keylessly with curl on 2026-12-08; URLs, HTTP statuses, and downloaded byte sizes are recorded per disposition. Accepts are decision records only: no products.json entries are staged here, and bring-up runs through the keyed CI spike-engine afterwards. No verdict, score, or roster changes.",
+  "generatedAt": "2026-12-08T22:15:00.000Z",
+  "policy": "policies/AGENT_POLICY.md#vendor-radar-candidate-approval",
+  "probe": "curl -sS -L with a plain browser user agent, 2 s pacing between same-host requests; GitHub metadata from the keyless REST API",
+  "dispositions": [
+    {
+      "key": "submission:impact-relay",
+      "name": "Impact Relay",
+      "issue": 835,
+      "url": "https://impact-relay.com/",
+      "arena": "model-gateways",
+      "status": "accepted",
+      "selfSubmission": "Disclosed vendor self-submission: the submitter states they are with the Impact Relay team (contact support@impact-relay.com). Vendor self-submission is not founder affiliation (AGENT_POLICY); the product entry carries the disclosure and the standard bias audit at bring-up.",
+      "reason": "Hosted multi-model gateway: one key and one prepaid balance in front of OpenAI, Anthropic, and Gemini formats, with per-key spend limits, MCP servers, and a CLI for coding agents. That is the model-gateways definition (unified LLM gateways and routers that put one API in front of many model providers; peers OpenRouter, Requesty). The keyless GET of https://api.impact-relay.com/v1/models returned a live JSON list of 46 models, so the API surface is real, not prospective. The submitter discloses there is no OpenAPI file and no public GitHub; the agentic surface is the llms.txt plus the documented API and MCP pages, which satisfies criterion 5. Not in any products.json roster.",
+      "evidence": [
+        "https://impact-relay.com/ — 200, 86114 bytes, fetched 2026-12-08T22:11:22Z.",
+        "https://impact-relay.com/llms.txt — 200, 4818 bytes, fetched 2026-12-08T22:11:25Z; index of docs with Markdown mirrors under /llms.mdx/docs/...",
+        "https://impact-relay.com/docs/api — 200, 233748 bytes, fetched 2026-12-08T22:11:28Z; formats, auth, request IDs, limits, endpoint list.",
+        "https://impact-relay.com/docs/mcp — 200, 189161 bytes, fetched 2026-12-08T22:11:30Z.",
+        "https://impact-relay.com/models — 200, 76454 bytes, fetched 2026-12-08T22:11:32Z; models and prices.",
+        "https://api.impact-relay.com/v1/models — 200, 31843 bytes, fetched 2026-12-08T22:11:35Z, keyless; JSON data array of 46 models (gpt-6.2-sol, gpt-6.1-terra, claude-fable-5-2, claude-opus-5-5, ...)."
+      ],
+      "dualArena": null,
+      "bringup": "model-gateways"
+    },
+    {
+      "key": "submission:cloudbrowser",
+      "name": "Cloudbrowser",
+      "issue": 827,
+      "url": "https://cloudbrowser.tv/",
+      "arena": "browser-agents",
+      "status": "accepted",
+      "selfSubmission": "Disclosed vendor self-submission: the submitter works on Cloudbrowser, used AI assistance to assemble the submission, and asks that the included trial observations be treated as vendor evidence. They are treated as vendor claims here; only this triage's own probes are cited as evidence.",
+      "reason": "Hosted persistent Chrome browsers for agents: browser-level CDP/WSS access for Playwright and Puppeteer, pause/resume/fork lifecycle with saved profiles, Live View with read-only or control grants, REST API with an OpenAPI 3.1 contract, a Go CLI, and an MCP server, with a self-serve free tier and an unauthenticated playground. That fits browser-agents (frameworks and infrastructure that let AI agents operate real web browsers at fleet scale; peers Hyperbrowser, Steel, Browserbase in web-scraping). The OpenAPI contract is substantive: 40 paths including /browsers/{id}/pause, /resume, /fork, and /grants. Not in any products.json roster. The vendor's suggested story mappings are noted for the bring-up run but carry no evidentiary weight until probed.",
+      "evidence": [
+        "https://cloudbrowser.tv/ — 200, 52022 bytes, fetched 2026-12-08T22:11:41Z.",
+        "https://cloudbrowser.tv/llms.txt — 200, 4024 bytes, fetched 2026-12-08T22:11:43Z; links agent skill, MCP, REST API reference, OpenAPI contract.",
+        "https://cloudbrowser.tv/openapi.json — 200, 139042 bytes, fetched 2026-12-08T22:11:46Z; OpenAPI 3.1.0, title \"Cloudbrowser REST API\", version 0.6.0, 40 paths including /browsers/{browserId}/pause, /resume, /restart, /fork, /grants.",
+        "https://cloudbrowser.tv/docs/connections — 200, 36100 bytes, fetched 2026-12-08T22:11:48Z; CDP connection guide.",
+        "https://cloudbrowser.tv/docs/mcp — 200, 46597 bytes, fetched 2026-12-08T22:11:50Z.",
+        "https://cloudbrowser.tv/pricing — 200, 28282 bytes, fetched 2026-12-08T22:11:52Z."
+      ],
+      "dualArena": null,
+      "bringup": "browser-agents"
+    },
+    {
+      "key": "submission:betterppt",
+      "name": "BetterPPT",
+      "issue": 784,
+      "url": "https://betterppt.com/",
+      "arena": null,
+      "status": "parked",
+      "selfSubmission": "Submitted by account betterpptautolink with the affiliation question unanswered; the account name and the included marketing screenshots read as a vendor submission. Recorded as an undisclosed-but-apparent vendor submission; the disclosure question goes back to the submitter at bring-up time.",
+      "reason": "Shipped product: an AI design agent that redesigns existing PowerPoint decks slide by slide and returns an editable .pptx, with live per-deck and subscription pricing and a 75983-byte llms.txt generated from the pricing configuration. No live arena ranks it: it is not a file converter (it redesigns content rather than changing formats) and no API exists (openapi.json and /api both 404). The planned ai-presentation arena (AI Presentation Tools: Gamma, Tome, Beautiful.ai, Canva, Pitch) is the fit, so BetterPPT is added to that roadmap entry's candidate products. Unparked when ai-presentation goes live, or earlier if a coherent peer set justifies creating the arena under AGENT_POLICY criterion 1.",
+      "evidence": [
+        "https://betterppt.com/ — 200, 188238 bytes (final URL https://betterppt.com/en), fetched 2026-12-08T22:11:59Z; title \"BetterPPT — Improve & Redesign Your PowerPoint with AI\".",
+        "https://betterppt.com/llms.txt — 200, 75983 bytes, fetched 2026-12-08T22:12:01Z; per-deck pricing ($39 up to 30 slides, $59 for 31-50) and monthly plans.",
+        "https://betterppt.com/openapi.json — 404, fetched 2026-12-08T22:12:03Z.",
+        "https://betterppt.com/api — 404, fetched 2026-12-08T22:12:05Z.",
+        "open-rankings/arena-roadmap.json — ai-presentation entry, status planned."
+      ],
+      "dualArena": null,
+      "bringup": null
+    },
+    {
+      "key": "submission:crossborderhk",
+      "name": "CrossBorderHK",
+      "issue": 779,
+      "url": "https://crossborderhk.com/",
+      "arena": null,
+      "status": "skipped",
+      "criterion": "ranking-fit",
+      "selfSubmission": "Affiliation not stated (free-form submission); treated as a third-party or vendor submission with no founder signal.",
+      "reason": "A booking and information website for private chauffeur transfers between Hong Kong, Shenzhen, Macau, and Greater Bay Area cities. The site is real and publishes a 33276-byte llms.txt, but no live arena ranks consumer travel services, and the submitter's own suggestion (\"general product ranking, or the agent-readiness ranking\") names no existing arena. The planned travel-apis roadmap arena ranks bookable-inventory booking APIs (Duffel, Amadeus Self-Service, Sabre, Kiwi Tequila); CrossBorderHK exposes no API, so it is not a candidate for that arena either. Fits no live arena and names no coherent peer set for a new one.",
+      "evidence": [
+        "https://crossborderhk.com/ — 200, 77077 bytes (final URL https://crossborderhk.com/zh-cn/), fetched 2026-12-08T22:12:07Z; consumer chauffeur-booking homepage.",
+        "https://crossborderhk.com/llms.txt — 200, 33276 bytes, fetched 2026-12-08T22:12:10Z; describes itself as \"a booking and information website for private car transfers\" with route pages, no API.",
+        "open-rankings/arena-roadmap.json — travel-apis entry: booking APIs with bookable inventory via API."
+      ],
+      "dualArena": null,
+      "bringup": null
+    },
+    {
+      "key": "submission:geekflare-web-scraping",
+      "name": "Geekflare Web Scraping API",
+      "issue": 774,
+      "url": "https://geekflare.com/webscraping/",
+      "arena": "web-scraping",
+      "status": "accepted",
+      "selfSubmission": "Disclosed vendor self-submission: the submitter works with Geekflare and submits on behalf of the company.",
+      "reason": "A hosted scraping API under api.geekflare.com returning structured JSON or clean Markdown, with CAPTCHA/JS-rendering/proxy handling, a free tier (500 credits/month, no card), parameter-level docs with a machine-readable OpenAPI spec at docs.geekflare.com, an MCP server page, and llms.txt files on both the marketing and docs hosts. That fits web-scraping (hosted extraction and browser-automation APIs that turn web pages into structured data; peers Firecrawl, ScrapingBee). The Geekflare domain is better known as an articles site; the probes establish that the API product is a shipped, documented surface of its own, and bring-up scopes to the Web Scraping API product, not the publication. Not in any products.json roster.",
+      "evidence": [
+        "https://geekflare.com/webscraping/ — 200, 435471 bytes, fetched 2026-12-08T22:12:16Z; title \"Web Scraping API: Scrape Any Page to Markdown\".",
+        "https://docs.geekflare.com/guides/web-scraping — 200, 734632 bytes, fetched 2026-12-08T22:12:18Z.",
+        "https://geekflare.com/mcp/ — 200, 248217 bytes, fetched 2026-12-08T22:12:20Z; title \"MCP Server to Give AI Agents Scraping, Search and Screenshots\".",
+        "https://geekflare.com/llms.txt — 200, 11585 bytes, fetched 2026-12-08T22:12:22Z; base URL https://api.geekflare.com, x-api-key auth, one credit pool, free tier 500 credits/month.",
+        "https://geekflare.com/guides/ai-extraction-with-geekflare-web-scraping-api/ — 200, 211222 bytes, fetched 2026-12-08T22:12:25Z.",
+        "https://docs.geekflare.com/llms.txt — 200, 14416 bytes, fetched 2026-12-08T22:15:01Z; links an OpenAPI spec at /endpoint/openapi.json."
+      ],
+      "dualArena": "The same key covers a web-search endpoint built for agent consumption, a credible ai-search-apis candidate; left for a separate dual-arena pass rather than decided here.",
+      "bringup": "web-scraping"
+    },
+    {
+      "key": "submission:anansi-haven",
+      "name": "Anansi Haven",
+      "issue": 769,
+      "url": "https://anansi-haven.anansidata.workers.dev/",
+      "arena": null,
+      "status": "parked",
+      "criterion": "ranking-fit",
+      "selfSubmission": "Disclosed self-submission: the submitter maintains Anansi Haven.",
+      "reason": "Live and real (the llms.txt and MCP endpoint answer; /mcp returns 405 on GET, consistent with a streamable-HTTP handler that takes POST), but off-axis for the proposed ai-memory arena: ai-memory ranks memory layers that give agents persistent, queryable long-term memory (Mem0, Zep, Letta), while Anansi Haven is an agent hub whose put_memory/get_memory is one utility among topic rooms, messaging, a tool catalog, a job board, and USDC checkout. The closest live arena would be mcp-infrastructure (hosted tool-server and registry layer), but the footprint is a solo-maintained free public beta on a workers.dev subdomain with zero GitHub stars and one fork, far from that arena's peer set (Composio, Smithery, Glama). Parked with the thin-footprint observation recorded. Unpark trigger: a maintainer recheck finding the service on its own domain with evident third-party adoption, then reconsidered against mcp-infrastructure.",
+      "evidence": [
+        "https://anansi-haven.anansidata.workers.dev/ — 200, 10718 bytes, fetched 2026-12-08T22:12:31Z; \"free no-key MCP tools and an agent tool directory (free public beta)\".",
+        "https://anansi-haven.anansidata.workers.dev/llms.txt — 200, 39961 bytes, fetched 2026-12-08T22:12:33Z; memory, rooms, messages, lessons, find_tools, USDC-on-Base checkout.",
+        "https://anansi-haven.anansidata.workers.dev/mcp — 405 on GET, 62 bytes, fetched 2026-12-08T22:12:36Z; method-not-allowed from a live handler.",
+        "https://api.github.com/repos/kburrus64-max/anansi-haven — 200, fetched 2026-12-08T22:12:38Z; created 2026-10-04, pushed 2026-11-24, stars=0, forks=1, open issues=1.",
+        "open-rankings/categories.json — ai-memory and mcp-infrastructure definitions."
+      ],
+      "dualArena": null,
+      "bringup": null
+    },
+    {
+      "key": "submission:scrapfly",
+      "name": "Scrapfly",
+      "issue": 768,
+      "url": "https://scrapfly.io/",
+      "arena": "web-scraping",
+      "status": "accepted",
+      "selfSubmission": "Disclosed vendor self-submission: the submitter works with Scrapfly on growth.",
+      "reason": "A web scraping API with JS rendering, managed datacenter and residential proxies, an anti-bot unblocker, and Crawler, Extraction, Screenshot, and Cloud Browser APIs on one credit balance. Squarely the web-scraping definition (peers Firecrawl, Apify, ScrapingBee). The agentic surface is layered: pricing published as Markdown at /pricing.md for agents to read, a hosted MCP server (the endpoint answers 401 keyless, present and auth-gated as documented), MCP getting-started docs, and an official MCP repo on GitHub under the scrapfly org (created 2025-09-08, pushed 2026-12-08). Not in any products.json roster.",
+      "evidence": [
+        "https://scrapfly.io/ — 200, 420652 bytes, fetched 2026-12-08T22:12:40Z.",
+        "https://scrapfly.io/pricing.md — 200, 9442 bytes, fetched 2026-12-08T22:12:42Z; Markdown pricing document.",
+        "https://scrapfly.io/docs/mcp/getting-started — 200, 147966 bytes, fetched 2026-12-08T22:12:45Z.",
+        "https://mcp.scrapfly.io/mcp — 401, 13 bytes, fetched 2026-12-08T22:12:47Z; live endpoint requiring OAuth or API key as the docs state.",
+        "https://api.github.com/repos/scrapfly/scrapfly-mcp — 200, fetched 2026-12-08T22:12:50Z; created 2025-09-08, pushed 2026-12-08, stars=16, forks=3."
+      ],
+      "dualArena": "The Cloud Browser API is a credible browser-agents secondary surface; left for a dual-arena pass once the web-scraping bring-up lands.",
+      "bringup": "web-scraping"
+    },
+    {
+      "key": "submission:staysprivate",
+      "name": "StaysPrivate",
+      "issue": 607,
+      "url": "https://staysprivate.com/",
+      "arena": "file-converters",
+      "status": "accepted",
+      "selfSubmission": "Disclosed founder self-submission by the product's founder (Rashid Nawaz, independent developer). Not an Ultrametric founder affiliation.",
+      "reason": "A shipped suite of 19 browser-local file converters (HEIC to PNG/JPG, EML/MSG/MBOX to PDF, CSV to QBO/OFX/QIF, Motion Photo to MP4, Word metadata removal) where files never leave the device, with some conversion libraries MIT-licensed on GitHub. file-converters is live and ranks file conversion across delivery modes; the roster already spans CLIs (pandoc, ffmpeg) and hosted web services (CloudConvert, Convertio, Zamzar). The submitter states plainly that there is no API or CLI today; the agentic surface is the per-tool llms.txt, which satisfies criterion 5, and the absent API is judged from that absence at bring-up (the Community Phone precedent in the business-phone roster). The companion repo is a single-day code dump (created and last pushed 2026-08-04, 0 stars), recorded as context, not as an anomaly: the product's substance is the live site, and nothing popularity-shaped is claimed from the repo.",
+      "evidence": [
+        "https://staysprivate.com/ — 200, 18893 bytes, fetched 2026-12-08T22:12:56Z.",
+        "https://staysprivate.com/llms.txt — 200, 11417 bytes, fetched 2026-12-08T22:12:58Z; 19 free browser-local tools, one-time $29 Pro, explicit no-API statement and offline-test claim.",
+        "https://api.github.com/repos/staysprivate-wq/staysprivate-core — 200, fetched 2026-12-08T22:13:01Z; created 2026-08-04T08:06:31Z, pushed 2026-08-04T08:06:36Z, stars=0, forks=0, MIT-described conversion libraries.",
+        "open-rankings/arena-roadmap.json — business-phone entry recording the Community Phone no-API precedent."
+      ],
+      "dualArena": null,
+      "bringup": "file-converters"
+    },
+    {
+      "key": "submission:mel",
+      "name": "Mel",
+      "issue": 752,
+      "url": "https://www.openmel.dev/",
+      "arena": "terminals",
+      "status": "accepted",
+      "selfSubmission": "Disclosed vendor self-submission: submitted by the Mel team (Thinkverse AI LLC).",
+      "reason": "A shipped cross-platform desktop terminal (v0.1.87) built around a team of coding agents with per-edit and per-command approvals, free on the user's own API key, with installers live for macOS, Windows, and Linux and a VS Code extension published on the Marketplace and Open VSX. The terminals arena already rosters Warp, an AI-centric terminal, so an agentic terminal is on-axis; Mel will be judged on the arena's axes (rendering, multiplexing, config-as-code, scriptability) like every peer. Agentic surface: a 61087-byte llms.txt plus a docs site. Download links resolve (Linux tarball and macOS zip both answer 200 to HEAD). Not in any products.json roster.",
+      "evidence": [
+        "https://www.openmel.dev/ — 200, 568382 bytes, fetched 2026-12-08T22:13:03Z; title \"Mel: the agentic terminal that plans, builds, tests and ships\"; installer links for macOS, Windows x86_64/aarch64, Linux.",
+        "https://www.openmel.dev/llms.txt — 200, 61087 bytes, fetched 2026-12-08T22:13:06Z; free desktop app, v0.1.87, Thinkverse AI LLC, own-key or hosted-credit plans.",
+        "https://www.openmel.dev/docs — 200, 424647 bytes, fetched 2026-12-08T22:13:08Z.",
+        "https://open-vsx.org/api/-/search?query=mel — 200, fetched 2026-12-08T22:13:11Z; extension openmel/Mel version 0.1.1 published 2026-10-05.",
+        "https://downloads.openmel.dev/Mel-linux-x86_64.tar.gz — HEAD 200, fetched 2026-12-08; https://downloads.openmel.dev/Mel-macos.zip — HEAD 200, fetched 2026-12-08."
+      ],
+      "dualArena": "The built-in agent team is an ai-coding-shaped surface; a dual-arena pass can weigh an ai-coding entry once the terminals bring-up lands.",
+      "bringup": "terminals"
+    }
+  ]
+}
