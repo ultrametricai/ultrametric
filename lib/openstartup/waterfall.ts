@@ -1887,7 +1887,9 @@ export interface AnalysisRow {
   decision: AnalysisDecision | 'carve-out'
   /** Net proceeds in dollars (cents; rows sum to the equity value plus the carve-out). */
   total: number
-  /** Escrow split of `total` (atClosing + escrow = total). */
+  /** Escrow split of `total` (atClosing + escrow = total). A cash-exercised preferred
+   * warrant's atClosing is net of its exercise cost and is negative when the cost exceeds its
+   * closing payment. */
   atClosing: number
   escrow: number
   /** Options/warrants only: gross mode adds the exercise cost back (gross − cost = total);
@@ -2219,6 +2221,13 @@ interface WarrantPlan {
 
 function warrantPlans(inputs: WaterfallAnalysisInputs): WarrantPlan[] {
   const seriesByName = new Map((inputs.series ?? []).map((s) => [s.name, s]))
+  const { preferredWarrants: _omit, ...base } = inputs
+  void _omit
+  const names = new Set(resolveSecurities(base).securities.map((s) => s.id))
+  for (const w of inputs.preferredWarrants ?? []) {
+    if (names.has(w.name)) throw new RangeError(`duplicate security name ${w.name}`)
+    names.add(w.name)
+  }
   return (inputs.preferredWarrants ?? []).map((w) => {
     const what = `preferred warrant ${w.name}`
     if (!(w.shares > 0) || !Number.isFinite(w.shares)) throw new RangeError(`${what}: shares must be > 0`)
@@ -2261,7 +2270,7 @@ function warrantStructure(inputs: WaterfallAnalysisInputs, plans: readonly Warra
   }
   const outstanding = plans.reduce((a, p, i) => a + (p.decision !== 'expired' && !(received[i]! > 0) ? p.warrant.shares * (p.terms.conversionRatio ?? 1) : 0), 0)
   unexercisedWarrantShares.set(structure, outstanding)
-  const paidIn = exercised.reduce((a, { p }) => a + (p.warrant.exercise === 'cash' ? p.warrant.shares * p.warrant.exercisePrice : 0), 0)
+  const paidIn = exercised.reduce((a, { p }) => round2(a + (p.warrant.exercise === 'cash' ? round2(p.warrant.shares * p.warrant.exercisePrice) : 0)), 0)
   return { structure, paidIn }
 }
 
@@ -2298,17 +2307,34 @@ function resolvePreferredWarrants(inputs: WaterfallAnalysisInputs, exitValue: nu
   }
   const received = plans.map((p, i) => (on[i] ? p.warrant.shares : 0))
   const net = plans.flatMap((p, i) => (on[i] && p.warrant.exercise === 'net' ? [i] : []))
-  for (let iter = 0; iter < 200 && net.length > 0; iter++) {
-    const { structure, paidIn } = warrantStructure(inputs, plans, received)
+  // Each net warrant's x solves x = shares x (1 − K ÷ FMV(x)) with the others held fixed:
+  // h(x) = x − shares x max(0, 1 − K ÷ FMV(x)) is positive at x = shares and negative near 0
+  // when the warrant is in the money there, so bisection finds the root.
+  for (let sweep = 0; sweep < 20 && net.length > 0; sweep++) {
     let moved = 0
     for (const i of net) {
       const w = plans[i]!.warrant
-      const fmv = warrantShareValue(structure, paidIn, exitValue, w.name, received[i]!)
-      const x = fmv > w.exercisePrice ? w.shares * (1 - w.exercisePrice / fmv) : 0
+      const h = (x: number) => {
+        const trial = received.map((r, j) => (j === i ? x : r))
+        const { structure, paidIn } = warrantStructure(inputs, plans, trial)
+        const fmv = warrantShareValue(structure, paidIn, exitValue, w.name, x)
+        return x - w.shares * Math.max(0, 1 - w.exercisePrice / fmv)
+      }
+      let lo = w.shares * 1e-9
+      let hi = w.shares
+      let x = 0
+      if (h(lo) < 0) {
+        for (let k = 0; k < 60; k++) {
+          const mid = (lo + hi) / 2
+          if (h(mid) < 0) lo = mid
+          else hi = mid
+        }
+        x = (lo + hi) / 2
+      }
       moved = Math.max(moved, Math.abs(x - received[i]!) / w.shares)
       received[i] = x
     }
-    if (moved < 1e-12) break
+    if (moved < 1e-9) break
   }
   plans.forEach((p, i) => {
     p.received = received[i]!
@@ -2338,8 +2364,7 @@ function analyzeWithWarrants(inputs: WaterfallAnalysisInputs, exitValue: number)
       out.exerciseCost = cost
       out.grossProceeds = row.total
       out.total = round2(row.total - cost)
-      out.atClosing = round2(Math.max(0, row.atClosing - cost))
-      out.escrow = round2(out.total - out.atClosing)
+      out.atClosing = round2(row.atClosing - cost)
     } else out.sharesWithheld = w.shares - p.received
     return out
   })
@@ -2349,7 +2374,7 @@ function analyzeWithWarrants(inputs: WaterfallAnalysisInputs, exitValue: number)
   }
   const classes = [...report.classes]
   for (const c of new Set(plans.map((p) => p.terms.class as string))) {
-    const rs = rows.filter((r) => r.class === c && r.kind === 'preferred-warrant')
+    const rs = rows.filter((r) => r.class === c && r.kind !== 'carve-out')
     const shares = rs.reduce((a, r) => a + r.shares, 0)
     const total = round2(rs.reduce((a, r) => a + r.total, 0))
     const row = { class: c, shares, total, perShare: shares > 0 ? roundPrice(total / shares) : 0 }
@@ -2362,7 +2387,6 @@ function analyzeWithWarrants(inputs: WaterfallAnalysisInputs, exitValue: number)
     reconciliation: {
       ...report.reconciliation,
       equityValue: round2(report.reconciliation.equityValue - paidInCents),
-      escrowHeld: round2(rows.reduce((a, r) => a + r.escrow, 0)),
       warrantExerciseCash: paidInCents,
     },
     rows,
@@ -2375,7 +2399,7 @@ function analyzeWithWarrants(inputs: WaterfallAnalysisInputs, exitValue: number)
 function sweepWithWarrants(inputs: WaterfallAnalysisInputs, exits: readonly number[]): { points: SweepPoint[]; schedule: BreakpointSchedule; needsReview: true } {
   const reports = exits.map((x) => analyzeWithWarrants(inputs, x))
   const classes = [...new Set(reports.flatMap((r) => r.classes.map((c) => c.class)))]
-  const top = reports[exits.indexOf(Math.max(...exits))]!
+  const top = reports.length > 0 ? reports[exits.indexOf(Math.max(...exits))]! : analyzeWithWarrants(inputs, 0)
   return {
     points: reports.map((r) => ({
       exitValue: r.exitValue,
