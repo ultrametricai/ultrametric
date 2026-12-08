@@ -505,6 +505,22 @@ describe('payToPlayParticipation', () => {
     })).toThrow(/below allocatedShares/)
   })
 
+  it('accepts a full election whose entitlement rounded to zero', () => {
+    const allocation = allocateProRata({
+      offeredShares: '2',
+      rights: [
+        { holderId: 'small', source: 'investors_rights', heldShares: '1', basisShares: '10', takeUp: 'full' },
+        { holderId: 'large', source: 'investors_rights', heldShares: '1', basisShares: '1', multiple: '2', takeUp: 'full' },
+      ],
+      newInvestors: [],
+    })
+    // floor(2 × 1/10) = 0; the other right elects 4 and is allocated the 2 offered.
+    expect(allocation.rights.map((r) => [r.entitlementShares, r.allocatedShares])).toEqual([['0', '0'], ['4', '2']])
+    const result = payToPlayParticipation({ closings, offeredShares: '2', rights: allocation.rights })
+    expect(result.holders.map((h) => [h.holderId, h.purchasedShares, h.maxPermittedShares]))
+      .toEqual([['small', '0', '0'], ['large', '2', '2']])
+  })
+
   it('caps a request cut to zero, and leaves a holder uncapped when any request was not cut back', () => {
     const r = payToPlayParticipation({
       closings,

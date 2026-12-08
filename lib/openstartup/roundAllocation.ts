@@ -666,7 +666,7 @@ export function payToPlayParticipation(input: ParticipationInput): Participation
       fail(`${r.holderId}: maxPermittedShares is below allocatedShares.`)
     holder(r.holderId)
     buy(r.holderId, r.closingId, big(r.allocatedShares))
-    const full = r.electedShares === r.entitlementShares && r.electedShares !== '0'
+    const full = r.electedShares === r.entitlementShares
     if (elected > offered && !full && r.maxPermittedShares === undefined)
       fail(`${r.holderId}: a partial or declined election requires documented maxPermittedShares when elections exceed offeredShares.`)
     caps.get(r.holderId)!.push(
