@@ -22,9 +22,16 @@
 // - EMI notification deadline, Sch 5 para 44(1) (rule uk.emi-notification-deadline): 6 July
 //   after the end of the tax year of grant for grants on or after 6 April 2024 (FA 2024
 //   s 13(4)); 92 days after the grant for earlier grants.
-// The para 6 three-year rule, the qualifying-company tests, the employee working-time and
-// material-interest tests and disqualifying events are facts this module does not test; the
-// result names them as review items. Grants before 16 June 2012 return needs_review.
+// - EMI independence, Sch 5 para 9 (rule uk.emi-independence): the company must not be a 51%
+//   subsidiary of another company (ITA 2007 s 989, CTA 2010 s 1154: more than 50% of its
+//   ordinary share capital owned directly or indirectly) or under the control of another
+//   company, alone or with connected persons (ITEPA 2003 s 719, ITA 2007 s 995), and no
+//   arrangements may exist by which it could become so (para 9(3)); "arrangements" and
+//   "company" are defined in para 58. checkEmiIndependence tests direct ownership from the
+//   holdings; indirect ownership, control and arrangements are stated facts.
+// The para 6 three-year rule, the other qualifying-company tests, the employee working-time
+// and material-interest tests and disqualifying events are facts this module does not test;
+// the result names them as review items. Grants before 16 June 2012 return needs_review.
 //
 // France BSPCE (rules fr.bspce-*): conditions from CGI art. 163 bis G as stated in the
 // French tax administration's BOFiP commentary BOI-RSA-ES-20-40-10 and BOI-RSA-ES-20-40-20
@@ -53,6 +60,12 @@ export const INTERNATIONAL_RULE_IDS = {
   emiCompanyQualifying: { ruleId: "uk.emi-company-qualifying-limits", jurisdiction: "UK" },
   emiValuationAgreement: { ruleId: "uk.emi-valuation-agreement", jurisdiction: "UK" },
   csopIndividualLimit: { ruleId: "uk.csop-individual-limit", jurisdiction: "UK" },
+  emiIndependence: { ruleId: "uk.emi-independence", jurisdiction: "UK" },
+  emiSubsidiary: { ruleId: "uk.51-percent-subsidiary", jurisdiction: "UK" },
+  emiOrdinaryShareCapital: { ruleId: "uk.ordinary-share-capital", jurisdiction: "UK" },
+  emiControl: { ruleId: "uk.control-of-company", jurisdiction: "UK" },
+  emiCompanyMeaning: { ruleId: "uk.emi-company-meaning", jurisdiction: "UK" },
+  emiArrangements: { ruleId: "uk.emi-arrangements", jurisdiction: "UK" },
   bspceCompany: { ruleId: "fr.bspce-issuing-company", jurisdiction: "FR" },
   bspceBeneficiaries: { ruleId: "fr.bspce-beneficiaries", jurisdiction: "FR" },
   bspceExercisePrice: { ruleId: "fr.bspce-exercise-price", jurisdiction: "FR" },
@@ -150,6 +163,7 @@ export const PLAN_TYPES: Record<
       "uk.emi-working-time",
       "uk.emi-material-interest",
       "uk.emi-company-qualifying-limits",
+      "uk.emi-independence",
     ],
   },
   csop: { jurisdiction: "UK", taxFavoured: true, ruleIds: ["uk.csop-individual-limit"] },
@@ -268,7 +282,7 @@ export const checkUkPlanLimitsEntry = entrySpec("checkUkPlanLimits", [
 const EMI_REVIEW = [
   "The three-year rule after £250,000 of grants (Sch 5 para 6) is not tested.",
   "Options granted at the same time are applied in input order; Sch 5 para 7(4) governs simultaneous grants over the company limit.",
-  "Company qualifying conditions, employee working time and material interest are facts to confirm (rules uk.emi-company-qualifying-limits, uk.emi-working-time, uk.emi-material-interest).",
+  "Company qualifying conditions, employee working time and material interest are facts to confirm (rules uk.emi-company-qualifying-limits, uk.emi-working-time, uk.emi-material-interest); checkEmiIndependence tests the independence requirement (rule uk.emi-independence).",
 ];
 
 /**
@@ -461,6 +475,193 @@ export function checkUkPlanLimits(
     ),
   ];
   return { grants: grants.map((g) => results.get(g.id) as UkGrantResult), needsReview: true, ruleIds };
+}
+
+// ---------------------------------------------------------------------------
+// UK EMI independence requirement
+// ---------------------------------------------------------------------------
+
+/** A holder's legal kind. "company" is a body corporate (ITEPA 2003 Sch 5 para 58); HMRC
+ * does not treat an LLP as a company for Schedule 5 (ETASSUM52030). "other" is a holder that
+ * is not an individual, company or LLP, such as a partnership or trust. */
+export type EmiHolderKind = "individual" | "company" | "llp" | "other";
+export type EmiIndependenceFacts = {
+  /** The date tested, normally the grant date. */
+  date: string;
+  /** Issued shares at `date` by holder and class. Options and convertibles are not issued
+   * share capital; list them under `rights`. */
+  holdings: { holderId: string; classId: string; shares: string }[];
+  /** Per class: the nominal value per share, and whether the holders' only right to profits
+   * is a dividend at a fixed rate (such capital is not ordinary share capital, ITA 2007
+   * s 989). Each is omitted when unknown. */
+  classes: { id: string; nominalValue?: string; fixedRateDividendOnly?: boolean }[];
+  /** Holder kinds; a holder without a kind is unknown. */
+  holders: { id: string; kind?: EmiHolderKind }[];
+  /** Unissued shares a holder has a right to acquire (options, warrants, convertibles). */
+  rights?: { holderId: string; shares: string }[];
+  /** Stated: more than 50% of the ordinary share capital is owned, directly or through other
+   * companies, by another company (a 51% subsidiary). */
+  subsidiaryOfCompany?: boolean;
+  /** Stated: another company, alone or with persons connected with it, can secure that the
+   * company's affairs are conducted in accordance with its wishes through shares, voting
+   * power, the articles or another document (ITA 2007 s 995). */
+  controlledByCompany?: boolean;
+  /** Stated: arrangements exist (any scheme, agreement or understanding, enforceable or not)
+   * by which the company could become a 51% subsidiary of, or controlled by, another
+   * company. Arrangements with a view to a qualifying exchange of shares do not count. */
+  arrangements?: boolean;
+  /** Stated: the company is subject to an employee-ownership trust (Sch 5 para 9(5)). */
+  employeeOwnershipTrust?: boolean;
+};
+export type EmiIndependenceFinding = {
+  code: string;
+  ruleId: string;
+  outcome: "fails" | "needs_review";
+  message: string;
+};
+
+const emiHolderKind = z.enum(["individual", "company", "llp", "other"]);
+export const emiIndependenceFactsSchema = z.object({
+  date: isoDate,
+  holdings: z.array(z.object({ holderId: z.string().min(1).max(256), classId: z.string().min(1).max(256), shares })).max(100_000),
+  classes: z
+    .array(
+      z.object({
+        id: z.string().min(1).max(256),
+        nominalValue: decimal.optional(),
+        fixedRateDividendOnly: z.boolean().optional(),
+      }),
+    )
+    .max(1000),
+  holders: z.array(z.object({ id: z.string().min(1).max(256), kind: emiHolderKind.optional() })).max(10_000),
+  rights: z.array(z.object({ holderId: z.string().min(1).max(256), shares })).max(100_000).optional(),
+  subsidiaryOfCompany: z.boolean().optional(),
+  controlledByCompany: z.boolean().optional(),
+  arrangements: z.boolean().optional(),
+  employeeOwnershipTrust: z.boolean().optional(),
+});
+export const checkEmiIndependenceEntry = entrySpec("checkEmiIndependence", [
+  { name: "facts", schema: emiIndependenceFactsSchema },
+]);
+
+/**
+ * Tests the EMI independence requirement (ITEPA 2003 Sch 5 para 9) at `facts.date`. From the
+ * holdings it tests whether a company holder directly owns more than 50% of the ordinary
+ * share capital, measured by nominal value (by share count when only one class is held). A
+ * class whose fixed-rate status is unknown makes the result needs_review only when it
+ * decides the outcome. Indirect ownership, control and arrangements are stated facts; each
+ * unknown fact is a needs_review finding.
+ */
+export function checkEmiIndependence(facts: EmiIndependenceFacts): {
+  status: "conditions_met" | "conditions_not_met" | "needs_review";
+  findings: EmiIndependenceFinding[];
+  /** Direct holdings of ordinary share capital by holders that are, or may be, companies.
+   * The percentage is null when a class's fixed-rate status is unknown. */
+  holdings: { holderId: string; kind: EmiHolderKind | null; pct: string | null }[];
+  ruleIds: string[];
+  needsReview: true;
+} {
+  checkEmiIndependenceEntry.validate(facts);
+  parseIso(facts.date, "date");
+  const R = INTERNATIONAL_RULE_IDS;
+  const ruleIds = [R.emiIndependence.ruleId, R.emiSubsidiary.ruleId, R.emiOrdinaryShareCapital.ruleId, R.emiControl.ruleId, R.emiCompanyMeaning.ruleId, R.emiArrangements.ruleId];
+  const classes = new Map<string, EmiIndependenceFacts["classes"][number]>();
+  for (const c of facts.classes) {
+    if (classes.has(c.id)) fail(`classes: duplicate id ${c.id}`);
+    classes.set(c.id, c);
+  }
+  const kinds = new Map<string, EmiHolderKind | undefined>();
+  for (const h of facts.holders) {
+    if (kinds.has(h.id)) fail(`holders: duplicate id ${h.id}`);
+    kinds.set(h.id, h.kind);
+  }
+  for (const h of facts.holdings) {
+    if (!classes.has(h.classId)) fail(`holdings: unknown class ${h.classId}`);
+    if (!kinds.has(h.holderId)) fail(`holdings: unknown holder ${h.holderId}`);
+  }
+  for (const r of facts.rights ?? []) if (!kinds.has(r.holderId)) fail(`rights: unknown holder ${r.holderId}`);
+  if (facts.employeeOwnershipTrust)
+    return { status: "conditions_met", findings: [], holdings: [], ruleIds, needsReview: true };
+
+  const findings: EmiIndependenceFinding[] = [];
+  const review = (code: string, ruleId: string, message: string) =>
+    findings.push({ code, ruleId, outcome: "needs_review", message });
+  const failed = (code: string, ruleId: string, message: string) =>
+    findings.push({ code, ruleId, outcome: "fails", message });
+  const eot = " Sch 5 para 9(5) treats the requirement as met for a company subject to an employee-ownership trust.";
+
+  // Weight each share by its class's nominal value. With one class the proportions are the
+  // same by count; with several, a missing nominal value leaves the measure unknown.
+  const held = facts.holdings.filter((h) => dec(h.shares).gt(0));
+  const heldClasses = [...new Set(held.map((h) => h.classId))];
+  const nominalKnown = heldClasses.every((id) => classes.get(id)?.nominalValue !== undefined);
+  const measured = heldClasses.length <= 1 || nominalKnown;
+  if (!measured && held.some((h) => kinds.get(h.holderId) !== "individual"))
+    review("NOMINAL_VALUE_UNKNOWN", R.emiOrdinaryShareCapital.ruleId, "Record each class's nominal value per share; ordinary share capital is measured by nominal value and the classes held differ.");
+  const weight = (classId: string) =>
+    heldClasses.length > 1 && nominalKnown ? dec(classes.get(classId)?.nominalValue) : dec(1);
+  const classTotal = new Map<string, Decimal>();
+  for (const h of held) classTotal.set(h.classId, (classTotal.get(h.classId) ?? dec(0)).plus(dec(h.shares).times(weight(h.classId))));
+  const certain = heldClasses.filter((id) => classes.get(id)?.fixedRateDividendOnly === false);
+  const uncertain = heldClasses.filter((id) => classes.get(id)?.fixedRateDividendOnly === undefined);
+  const certainTotal = certain.reduce((n, id) => n.plus(classTotal.get(id) ?? 0), dec(0));
+
+  const holderIds = [...new Set(held.map((h) => h.holderId))];
+  const holdings: { holderId: string; kind: EmiHolderKind | null; pct: string | null }[] = [];
+  for (const holderId of holderIds) {
+    const kind = kinds.get(holderId);
+    if (kind === "individual") continue;
+    const own = (classId: string) =>
+      held.filter((h) => h.holderId === holderId && h.classId === classId).reduce((n, h) => n.plus(dec(h.shares).times(weight(h.classId))), dec(0));
+    // Owning more than half is linear in each unknown class's inclusion: the holder's excess
+    // over half its total ranges between including only the classes that lower it and only
+    // those that raise it.
+    const base = certain.reduce((n, id) => n.plus(own(id)), dec(0)).minus(certainTotal.div(2));
+    const deltas = uncertain.map((id) => own(id).minus((classTotal.get(id) ?? dec(0)).div(2)));
+    const high = deltas.reduce((n, d) => n.plus(D.max(d, 0)), base);
+    const low = deltas.reduce((n, d) => n.plus(D.min(d, 0)), base);
+    const ownCertain = certain.reduce((n, id) => n.plus(own(id)), dec(0));
+    const pct = measured && uncertain.length === 0 && certainTotal.gt(0) ? ownCertain.div(certainTotal).times(100).toDecimalPlaces(6).toFixed() : null;
+    const owns = [...certain, ...uncertain].some((id) => own(id).gt(0));
+    if (owns) holdings.push({ holderId, kind: kind ?? null, pct });
+    // Without a common measure the NOMINAL_VALUE_UNKNOWN finding stands for every holder.
+    if (!measured || !high.gt(0)) continue;
+    const share = pct === null ? "more than half" : `${pct}%`;
+    if (kind === "company") {
+      if (low.gt(0)) failed("SUBSIDIARY_51", R.emiSubsidiary.ruleId, `Company holder ${holderId} owns ${share} of the ordinary share capital directly, so the company is its 51% subsidiary.${eot}`);
+      else for (const id of uncertain) review("FIXED_RATE_UNKNOWN", R.emiOrdinaryShareCapital.ruleId, `Company holder ${holderId} may own more than half the ordinary share capital depending on class ${id}. Record whether that class's holders have only a right to a dividend at a fixed rate.`);
+    } else if (kind === "llp")
+      review("LLP_HOLDER", R.emiCompanyMeaning.ruleId, `LLP holder ${holderId} may own more than half the ordinary share capital. HMRC does not treat an LLP as a company for Schedule 5, but a partnership controlling the company with a corporate partner fails the control test; confirm the LLP's members.`);
+    else if (kind === "other")
+      review("OTHER_HOLDER", R.emiControl.ruleId, `Holder ${holderId}, which is not a company, may own more than half the ordinary share capital. A partnership with a corporate partner, or a company acting through the holder, can control the company; confirm who controls it.`);
+    else review("HOLDER_KIND_UNKNOWN", R.emiCompanyMeaning.ruleId, `Holder ${holderId} may own more than half the ordinary share capital. Record whether it is a body corporate.`);
+  }
+
+  for (const holderId of new Set((facts.rights ?? []).filter((r) => dec(r.shares).gt(0)).map((r) => r.holderId))) {
+    const kind = kinds.get(holderId);
+    if (kind === "individual") continue;
+    review("RIGHTS_TO_SHARES", R.emiArrangements.ruleId, `Holder ${holderId}${kind === "company" ? ", a company," : ""} has rights to acquire shares. Confirm whether exercising or converting them could make the company a 51% subsidiary of, or controlled by, another company (Sch 5 para 9(3)).`);
+  }
+
+  if (facts.subsidiaryOfCompany === undefined)
+    review("SUBSIDIARY_UNKNOWN", R.emiSubsidiary.ruleId, "Record whether another company owns more than 50% of the ordinary share capital, directly or through other companies.");
+  else if (facts.subsidiaryOfCompany && !findings.some((f) => f.code === "SUBSIDIARY_51"))
+    failed("SUBSIDIARY_OF_COMPANY", R.emiSubsidiary.ruleId, `The company is stated to be a 51% subsidiary of another company.${eot}`);
+  if (facts.controlledByCompany === undefined)
+    review("CONTROL_UNKNOWN", R.emiControl.ruleId, "Record whether another company, alone or with persons connected with it, controls the company through shares, voting power, the articles or another document.");
+  else if (facts.controlledByCompany)
+    failed("CONTROLLED_BY_COMPANY", R.emiControl.ruleId, `The company is stated to be under the control of another company.${eot}`);
+  if (facts.arrangements === undefined)
+    review("ARRANGEMENTS_UNKNOWN", R.emiArrangements.ruleId, "Record whether any scheme, agreement or understanding exists by which the company could become a 51% subsidiary of, or controlled by, another company, other than one with a view to a qualifying exchange of shares.");
+  else if (facts.arrangements)
+    failed("ARRANGEMENTS", R.emiArrangements.ruleId, `Arrangements are stated to exist by which the company could become a 51% subsidiary of, or controlled by, another company.${eot}`);
+
+  const status = findings.some((f) => f.outcome === "fails")
+    ? "conditions_not_met"
+    : findings.length
+      ? "needs_review"
+      : "conditions_met";
+  return { status, findings, holdings, ruleIds, needsReview: true };
 }
 
 // ---------------------------------------------------------------------------

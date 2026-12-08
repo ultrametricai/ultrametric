@@ -293,6 +293,7 @@ in `open-law/UK` or `open-law/FR`. Results are `needsReview: true`.
 | `convertAmount` | `amount`, `from`, `to`, optional `rate` (`base`, `quote`, `rate`, `date`, `source`) and `asOf` | the converted amount rounded half-up to 18 places with the rate used, or `needs_review` with the reason |
 | `checkUkPlanLimits` | `grants` (`id`, `holderId`, `plan` of `emi` or `csop`, `grantDate`, `shares`, optional `marketValueGbp` and `reductions`), optional `specifiedNorthernIrelandCompany` | per grant: `within_limits`, `over_limit` or `needs_review`, whole qualifying shares, limit findings with the value and excess in GBP, and the EMI notification deadline |
 | `emiNotificationDeadline` | `grantDate` | 6 July after the tax year of grant from 6 April 2024; 92 days after grant before then |
+| `checkEmiIndependence` | `date`, `holdings` (`holderId`, `classId`, `shares`), `classes` (`id`, optional `nominalValue` and `fixedRateDividendOnly`), `holders` (`id`, optional `kind`), optional `rights` and the stated `subsidiaryOfCompany`, `controlledByCompany`, `arrangements` and `employeeOwnershipTrust` | `conditions_met`, `conditions_not_met` or `needs_review`, with a finding per failed or unknown condition and each company holder's direct percentage of ordinary share capital |
 | `checkBspceGrant` | `grantDate` and the known company, beneficiary and price facts | `conditions_met`, `conditions_not_met` or `needs_review`, with a finding per failed or unknown condition |
 
 A rate of `base` to `quote` means one unit of `base` equals `rate` units of `quote`. The
@@ -311,8 +312,19 @@ prohibited and reports zero qualifying shares with the largest grant that would 
 A missing market value returns `needs_review` for that grant and for later grants whose
 totals depend on it. CSOP grants from 6 April 2027 return `needs_review`, because HMRC has
 announced changes from that date that are not yet law. The paragraph 6 three-year rule,
-company qualifying conditions, employee working time and material interest are listed as
-review items, not tested.
+other company qualifying conditions, employee working time and material interest are
+listed as review items, not tested.
+
+`checkEmiIndependence` applies ITEPA 2003 Sch 5 para 9. From the holdings it fails a
+company holder that directly owns more than 50% of the ordinary share capital (a 51%
+subsidiary), measured by nominal value, or by share count when one class is held. A class
+whose holders have only a fixed-rate dividend right is not ordinary share capital; a class
+with that fact unknown makes the result `needs_review` only when it decides the outcome.
+A holder of unknown kind, an LLP or another non-company holder that may own more than
+half, and any non-individual
+holder of rights to acquire shares, are review findings. Indirect ownership, control by
+another company and arrangements are stated facts, and an employee-ownership trust meets
+the requirement.
 
 `checkBspceGrant` tests the issuer's legal form, registration age (under fifteen years),
 corporate-tax liability, individual holding (15% from 1 January 2026, 25% before), listed
@@ -324,9 +336,10 @@ German virtual share plans (VSOP) and other plan types have no cited rules here;
 consumer records them with a jurisdiction and a tax-favoured flag and treats them as
 `needs_review`.
 
-**Sources and tests.** ITEPA 2003 Sch 5 paras 5, 7, 26, 28-29 and 44, Sch 4 para 6,
+**Sources and tests.** ITEPA 2003 Sch 5 paras 5, 7, 9, 26, 28-29, 44 and 58, ss 718-719,
+Sch 4 para 6, ITA 2007 ss 989 and 995, CTA 2010 s 1154,
 Finance Act 2026 s 13, Finance (No. 2) Act 2023 s 16, Finance Act 2024 s 13, HMRC manual
-pages ETASSUM51020, ETASSUM41230, ETASSUM56010 and SVM110050, and the BOFiP commentary
+pages ETASSUM51020, ETASSUM41230, ETASSUM52030, ETASSUM52031, ETASSUM56010 and SVM110050, and the BOFiP commentary
 BOI-RSA-ES-20-40-10 and BOI-RSA-ES-20-40-20 on CGI art. 163 bis G (versions of 28 May
 2026). `capTableInternational.test.ts` replays the ETASSUM41230 example (a £60,000 CSOP
 option leaves £190,000 of EMI headroom) and the BOFiP fifteen-year registration example.
