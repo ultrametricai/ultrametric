@@ -87,9 +87,10 @@ agent-runnable · ~45 min
 
 The existing preferred's anti-dilution clause resets conversion prices at the new round's lower price. Run the charter's actual formula: the open anti-dilution module computes the NVCA broad-based weighted-average adjustment from the real share counts, and a full ratchet is modeled as what it is, a reset to the new price.
 
-- Vendor options: Carta, Pulley
+- Vendor options: Carta, Pulley, Ultrametric Cap Table (ours)
 - Ranked market: [equity-management](../../open-rankings/equity-management)
 - Do it yourself: [NVCA model legal documents](https://nvca.org/model-legal-documents/)
+- Ultrametric Cap Table is built by Ultrametric Inc, which publishes these processes. Its `model_cap_table_round` tool applies the anti-dilution terms recorded on the ledger when it previews a round, and saves nothing. Check the recorded terms against the charter's formula before relying on the result.
 
 <a id="step-4"></a>
 

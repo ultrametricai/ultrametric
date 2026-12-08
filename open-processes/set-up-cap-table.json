@@ -15,7 +15,27 @@
       "when": null,
       "ref": null,
       "options": [],
-      "notes": [],
+      "notes": [
+        {
+          "text": "Ultrametric Cap Table is built by Ultrametric Inc, which publishes these processes. An agent works its ledger through the hosted API, the MCP server at https://api.ultrametric.ai/mcp, or the ultrametric CLI. Cap table access is open to signed-in organization members with the required workspace permissions.",
+          "references": [
+            {
+              "kind": "url",
+              "url": "https://github.com/ultrametricai/ultrametric-plugin/blob/8c310049b888cb7835d043691f3f3726a35e7c4c/skills/ultrametric/SKILL.md",
+              "title": "Ultrametric plugin skill: cap table tools",
+              "description": "The plugin's cap table section names each MCP tool, what it reads or previews, and which calls save ledger records.",
+              "role": "source"
+            },
+            {
+              "kind": "url",
+              "url": "https://unpkg.com/ultrametric@0.5.5/README.md",
+              "title": "Ultrametric CLI 0.5.5 README: cap tables",
+              "description": "The CLI's cap-table commands, which call the same API operations as the MCP tools, and which of them save nothing.",
+              "role": "source"
+            }
+          ]
+        }
+      ],
       "references": [
         {
           "kind": "vendor",
@@ -25,6 +45,11 @@
         {
           "kind": "vendor",
           "id": "pulley",
+          "role": "candidate"
+        },
+        {
+          "kind": "vendor",
+          "id": "ultrametric_cap_table",
           "role": "candidate"
         },
         {
@@ -224,7 +249,27 @@
           }
         }
       ],
-      "notes": [],
+      "notes": [
+        {
+          "text": "With Ultrametric Cap Table, `reconcile_cap_table` in `import` mode turns a founder's spreadsheet or a Pulley or Carta CSV export into a proposed ledger and saves nothing (CLI: `ultrametric cap-table import holders.csv --company <company-id>`). It lists missing fields and unresolved rows; take those values from the executed documents. After the equity administrator confirms, `preview_cap_table_update` checks each batch and `save_update` records it against the previewed ledger revision.",
+          "references": [
+            {
+              "kind": "url",
+              "url": "https://github.com/ultrametricai/ultrametric-plugin/blob/8c310049b888cb7835d043691f3f3726a35e7c4c/skills/ultrametric/SKILL.md",
+              "title": "Ultrametric plugin skill: cap table tools",
+              "description": "The plugin's cap table section names each MCP tool, what it reads or previews, and which calls save ledger records.",
+              "role": "source"
+            },
+            {
+              "kind": "url",
+              "url": "https://unpkg.com/ultrametric@0.5.5/README.md",
+              "title": "Ultrametric CLI 0.5.5 README: cap tables",
+              "description": "The CLI's cap-table commands, which call the same API operations as the MCP tools, and which of them save nothing.",
+              "role": "source"
+            }
+          ]
+        }
+      ],
       "references": [],
       "metadata": {}
     },
@@ -236,7 +281,27 @@
       "when": null,
       "ref": null,
       "options": [],
-      "notes": [],
+      "notes": [
+        {
+          "text": "In Ultrametric Cap Table, SAFEs and notes are recorded as ledger events through the same preview and save calls. `get_cap_table` with `convertibles` (CLI: `cap-table show --as-converted` or `--price-per-share`) adds a fully diluted view with the instruments converted and lists the conversion assumptions and any instrument left unconverted. Label that view a projection.",
+          "references": [
+            {
+              "kind": "url",
+              "url": "https://github.com/ultrametricai/ultrametric-plugin/blob/8c310049b888cb7835d043691f3f3726a35e7c4c/skills/ultrametric/SKILL.md",
+              "title": "Ultrametric plugin skill: cap table tools",
+              "description": "The plugin's cap table section names each MCP tool, what it reads or previews, and which calls save ledger records.",
+              "role": "source"
+            },
+            {
+              "kind": "url",
+              "url": "https://unpkg.com/ultrametric@0.5.5/README.md",
+              "title": "Ultrametric CLI 0.5.5 README: cap tables",
+              "description": "The CLI's cap-table commands, which call the same API operations as the MCP tools, and which of them save nothing.",
+              "role": "source"
+            }
+          ]
+        }
+      ],
       "references": [],
       "metadata": {
         "route": "form",
@@ -266,7 +331,27 @@
       "when": null,
       "ref": null,
       "options": [],
-      "notes": [],
+      "notes": [
+        {
+          "text": "`get_cap_table` in Ultrametric Cap Table returns integrity errors and warnings with event IDs, and its `approvals` collection lists each issuance with its linked approval document. Integrity findings do not block saves, so the reviewer resolves each one before approving the table.",
+          "references": [
+            {
+              "kind": "url",
+              "url": "https://github.com/ultrametricai/ultrametric-plugin/blob/8c310049b888cb7835d043691f3f3726a35e7c4c/skills/ultrametric/SKILL.md",
+              "title": "Ultrametric plugin skill: cap table tools",
+              "description": "The plugin's cap table section names each MCP tool, what it reads or previews, and which calls save ledger records.",
+              "role": "source"
+            },
+            {
+              "kind": "url",
+              "url": "https://unpkg.com/ultrametric@0.5.5/README.md",
+              "title": "Ultrametric CLI 0.5.5 README: cap tables",
+              "description": "The CLI's cap-table commands, which call the same API operations as the MCP tools, and which of them save nothing.",
+              "role": "source"
+            }
+          ]
+        }
+      ],
       "references": [],
       "metadata": {
         "route": "person",
@@ -320,6 +405,11 @@
       "kind": "vendor",
       "id": "pulley",
       "role": "involves"
+    },
+    {
+      "kind": "vendor",
+      "id": "ultrametric_cap_table",
+      "role": "involves"
     }
   ],
   "notes": [],
@@ -361,7 +451,7 @@
     "reversibility": "reversible",
     "category": "quick_start",
     "supportLevel": "partial",
-    "supportReason": "Carta integration is planned. Cap table setup requires manual data entry or document upload.",
+    "supportReason": "Cap table tools with an API or MCP server can propose a ledger from a spreadsheet or vendor export and record founding shares and SAFEs. Tracing each entry to executed documents and approvals stays with the equity owner and counsel.",
     "contextNeeded": [
       {
         "tool": "company.get",

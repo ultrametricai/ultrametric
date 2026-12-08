@@ -500,8 +500,13 @@ describe('corpus', () => {
   it('contains no scrubbed vendor names and no AFK-app-legacy framing', () => {
     // Primary-source URLs in assessments are evidence, not vendor names in prose.
     // The execution tests separately validate their local source references.
-    const raw = JSON.stringify(loadProcesses(DATA_DIR), (key, value) =>
+    // A disclosed founder-affiliated vendor key (labeled "(ours)" in the vendor registry) is a
+    // candidate chip beside the other vendors, not legacy app framing; it is removed from the
+    // scan so the ban still catches the name anywhere else in the corpus.
+    const disclosedVendorKeys = ['ultrametric_cap_table']
+    let raw = JSON.stringify(loadProcesses(DATA_DIR), (key, value) =>
       key === 'execution' ? { ...value, evidence: [] } : value).toLowerCase()
+    for (const key of disclosedVendorKeys) raw = raw.replaceAll(`"${key}"`, '""')
     for (const banned of [
       'searchmarq', 'domscan', 'daytona', 'linear.app',
       // The corpus is a general startup-operations map, not the original AFK app's task list.
@@ -587,6 +592,9 @@ describe('vendor -> arena mapping', () => {
       // vendor_011 "Compare on evidence": our own surface, labeled '(ours)' — honest
       // affiliation, never passed off as an independently judged product.
       'productarena',
+      // Ultrametric Cap Table, labeled '(ours)': an unlinked chip until its equity-management
+      // bring-up (extract, judge, bias audit, derive) lands and the registry gains its arenaId.
+      'ultrametric_cap_table',
       // 2026-09-22 corpus expansion — real suppliers with no arena yet, shown as honest
       // unlinked chips: R&D-credit study shops, pen-test firms, 401(k) providers, MDMs,
       // EOR/status-page/questionnaire vendors, and mobile build/submit tooling.
