@@ -78,6 +78,22 @@
 //   presentation guide §7.4.3.5), so the report gives their count for the reconciliation of
 //   issued shares to basic EPS shares. Early exercise draws on the earliest-vesting units, and
 //   a forfeiture takes units not early-exercised before early-exercised ones (a repurchase).
+// - Income tax effects (input.tax), with the enacted rate as an input: the cumulative cost of
+//   an award that ordinarily yields a deduction is a deductible temporary difference, so a
+//   deferred tax asset of rate × cumulative cost is recognized with the cost and reverses with
+//   forfeitures (ASC 718-740-25-2, 25-4, 30-1). When the deduction arises (an NSO or SAR
+//   exercise at the spread, an RSU settlement at the share value, a restricted-stock vesting at
+//   the stated deduction) the asset for those units is written off and the current benefit is
+//   rate × deduction; the difference, an excess benefit or a deficiency, goes to income tax
+//   expense (ASC 718-740-35-2 as amended by ASU 2016-09). An expiry or a cancellation of vested
+//   units writes the asset off with no deduction (ASC 718-20-55-23). Exercised units take the
+//   cost of the units they draw on, first-vested first (ASC 718-20-55-34). ISOs ordinarily give
+//   no deduction, so no asset is recognized; a disqualifying disposition's deduction is
+//   recognized when it occurs (ASC 718-740-25-3). That deduction is the lesser of the spread at
+//   exercise and the gain on sale (26 U.S.C. §422(c)(2), §421(b)); a disposition within two
+//   years of grant or one year of exercise is disqualifying (26 U.S.C. §422(a)(1)). Valuation
+//   allowances and deduction limits (such as 26 U.S.C. §162(m)) are the preparer's: the
+//   report computes the gross asset (ASC 718-740-30-2).
 // - Disclosure tables: ASC 718-10-50-2(c) through (i) and (m).
 //
 // Published examples replayed in lib/openstartup/__tests__/stockComp.test.ts (ASC text as
@@ -350,7 +366,25 @@ export interface StockCompInput {
   grants: StockCompGrant[]
   events?: StockCompEvent[]
   splits?: StockSplit[]
+  tax?: TaxInputs
   report: StockCompReportSpec
+}
+
+export type TaxTreatment = 'deductible' | 'iso' | 'nondeductible'
+
+export interface TaxInputs {
+  /** Enacted income tax rate (decimal) expected to apply when the deductions are taken. */
+  rate?: number
+  /** Per-grant treatment. Options need one ('deductible' for an NSO, 'iso' for an incentive
+   * stock option); RSUs, SARs and restricted stock default to 'deductible'. Restricted stock
+   * with a section 83(b) election has no later deduction: mark it 'nondeductible'. */
+  treatments?: { grantId: string; treatment: TaxTreatment }[]
+  /** Deductions stated by the preparer. When a grant has any, they replace the deductions
+   * derived from its exercise and settlement events. Restricted stock needs them for each
+   * vesting, and early-exercised options for the shares as they vest. */
+  deductions?: { grantId: string; date: string; amount: number }[]
+  /** ISO disqualifying dispositions: shares sold before the holding periods end. */
+  dispositions?: { grantId: string; date: string; exerciseDate: string; units: number; fairValueAtExercise: number; salePrice: number; exercisePrice?: number }[]
 }
 
 // Structural schemas: the registry entry contract (value rules stay in the functions).
@@ -462,6 +496,26 @@ export const StockCompInputSchema = z.object({
   grants: z.array(StockCompGrantSchema),
   events: z.array(StockCompEventSchema).optional(),
   splits: z.array(StockSplitSchema).optional(),
+  tax: z
+    .object({
+      rate: z.number().optional(),
+      treatments: z.array(z.object({ grantId: z.string(), treatment: z.enum(['deductible', 'iso', 'nondeductible']) })).optional(),
+      deductions: z.array(z.object({ grantId: z.string(), date: z.string(), amount: z.number() })).optional(),
+      dispositions: z
+        .array(
+          z.object({
+            grantId: z.string(),
+            date: z.string(),
+            exerciseDate: z.string(),
+            units: z.number(),
+            fairValueAtExercise: z.number(),
+            salePrice: z.number(),
+            exercisePrice: z.number().optional(),
+          }),
+        )
+        .optional(),
+    })
+    .optional(),
   report: z.object({
     from: z.string(),
     to: z.string(),
@@ -1511,6 +1565,35 @@ export interface EarlyExerciseRow {
   liabilityReleased: number
 }
 
+export interface TaxPeriod {
+  label: string
+  /** Deferred tax benefit from cost recognized (negative when forfeitures reverse cost). */
+  deferredTaxBenefit: number
+  /** Deferred tax asset written off for units exercised, settled, vested (restricted stock),
+   * expired or cancelled. */
+  deferredTaxAssetWrittenOff: number
+  /** Current tax benefit of the deductions taken. */
+  currentTaxBenefit: number
+  /** currentTaxBenefit − deferredTaxAssetWrittenOff for deductible awards: an excess benefit
+   * (positive) or a deficiency (negative), in income tax expense. */
+  excessTaxBenefit: number
+  /** ISO disqualifying dispositions, recognized when they occur. */
+  disqualifyingDispositionBenefit: number
+  /** Total income tax benefit in the income statement from these awards. */
+  incomeTaxBenefit: number
+}
+export interface TaxEffects {
+  status: 'computed' | 'needs_review'
+  /** Inputs the computation needs; a grant missing one is left out of the totals. */
+  missing: string[]
+  rate: number | null
+  periods: TaxPeriod[]
+  deferredTaxAssetBeginning: number
+  deferredTaxAssetEnding: number
+  grants: { grantId: string; treatment: TaxTreatment; deferredTaxAssetEnding: number; deductions: number; excessTaxBenefit: number }[]
+  needsReview: true
+}
+
 export interface StockCompReport {
   framework: Framework
   policy: StockCompPolicy
@@ -1523,6 +1606,7 @@ export interface StockCompReport {
   splits: SplitRestatement[]
   /** Early exercises of unvested options, per grant (only grants with any). */
   earlyExercise: EarlyExerciseRow[]
+  taxEffects: TaxEffects
   optionRollForwards: OptionRollForward[]
   nonvestedRollForward: NonvestedRollForward | null
   disclosures: {
@@ -1689,6 +1773,196 @@ function nonvestedRollForward(models: GrantModel[], from: number, to: number): N
 }
 
 // ---------------------------------------------------------------------------
+// Income tax effects
+// ---------------------------------------------------------------------------
+
+interface TaxRecord {
+  day: number
+  /** Recognized cost of the units leaving the temporary difference. */
+  cost: number
+  /** The deduction they give; null when the inputs do not state it. */
+  deduction: number | null
+  what: string
+}
+
+/** Grant-date value per unit of a piece on day k: every live cost layer's fair value. */
+function unitValue(p: Piece, k: number): number {
+  return p.layers.reduce((s, l) => (l.start <= k && !(l.endedAt !== undefined && l.endedAt <= k) ? s + l.fv : s), 0)
+}
+
+/** The units leaving a deductible grant's temporary difference, with their deductions. */
+function taxRecords(m: GrantModel): TaxRecord[] {
+  const out: TaxRecord[] = []
+  const iso_ = (d: number) => iso(d)
+  for (const p of m.pieces) {
+    for (const x of p.exercises) {
+      if (m.liability) {
+        out.push({ day: x.day, cost: x.units * x.payout, deduction: x.units * x.payout, what: `exercise on ${iso_(x.day)}` })
+        continue
+      }
+      const strike = m.g.type === 'rsu' || m.g.type === 'rsa' ? 0 : (x.price ?? latestAt(m.priceHistory, x.day).price)
+      out.push({
+        day: x.day,
+        cost: x.units * unitValue(p, x.day),
+        deduction: x.sharePrice === undefined ? null : x.units * Math.max(0, x.sharePrice - strike),
+        what: `${m.g.type === 'rsu' ? 'settlement' : 'exercise'} on ${iso_(x.day)} (sharePrice)`,
+      })
+    }
+    if (m.liability) continue
+    for (const x of [...p.expiries, ...p.cancelledVested]) out.push({ day: x.day, cost: x.units * unitValue(p, x.day), deduction: 0, what: '' })
+    const vd = vestDayAt(p, Infinity)
+    if (!(p.closed && p.closed.day <= vd)) {
+      const early = earlyAtVest(m, p, vd)
+      if (early > 0) out.push({ day: vd, cost: early * unitValue(p, vd), deduction: null, what: `early-exercised shares vesting on ${iso_(vd)}` })
+      // Restricted stock is deductible when it vests (26 U.S.C. §83(a), (h)).
+      if (m.g.type === 'rsa') {
+        const units = vestedUnits(m, p, vd)
+        if (units > 0) out.push({ day: vd, cost: units * unitValue(p, vd), deduction: null, what: `restricted stock vesting on ${iso_(vd)}` })
+      }
+    }
+  }
+  return out
+}
+
+function computeTaxEffects(
+  models: GrantModel[],
+  bounds: { label: string; start: number; end: number }[],
+  cum: (m: GrantModel, t: number) => number,
+  tax: TaxInputs | undefined,
+  to: number,
+  framework: Framework,
+): TaxEffects {
+  if (framework === 'ifrs')
+    return {
+      status: 'needs_review',
+      missing: ['IAS 12 measures the deferred tax asset on the estimated future deduction at each reporting date; not modeled under framework ifrs'],
+      rate: tax?.rate ?? null,
+      periods: [],
+      deferredTaxAssetBeginning: 0,
+      deferredTaxAssetEnding: 0,
+      grants: [],
+      needsReview: true,
+    }
+  const missing: string[] = []
+  const rate = tax?.rate
+  if (rate !== undefined && !(rate >= 0 && rate < 1)) throw new RangeError('tax.rate must be in [0, 1)')
+  if (rate === undefined) missing.push('tax.rate: the enacted rate expected to apply when the deductions are taken')
+  const treatments = new Map((tax?.treatments ?? []).map((t) => [t.grantId, t.treatment]))
+  const ids = new Set(models.map((m) => m.g.id))
+  for (const id of [...treatments.keys(), ...(tax?.deductions ?? []).map((x) => x.grantId), ...(tax?.dispositions ?? []).map((x) => x.grantId)])
+    if (!ids.has(id)) throw new RangeError(`tax inputs name unknown grant ${id}`)
+  for (const x of tax?.deductions ?? []) {
+    day(x.date, 'tax.deductions.date')
+    if (!(x.amount >= 0)) throw new RangeError(`tax deduction on ${x.date} for grant ${x.grantId} must be >= 0`)
+  }
+  const r = rate ?? 0
+  const periods: TaxPeriod[] = bounds.map((b) => ({
+    label: b.label,
+    deferredTaxBenefit: 0,
+    deferredTaxAssetWrittenOff: 0,
+    currentTaxBenefit: 0,
+    excessTaxBenefit: 0,
+    disqualifyingDispositionBenefit: 0,
+    incomeTaxBenefit: 0,
+  }))
+  const grants: TaxEffects['grants'] = []
+  let dtaBegin = 0
+  let dtaEnd = 0
+  const from = bounds[0]!.start
+  for (const m of models) {
+    if (m.grantDay > to) continue
+    const treatment = treatments.get(m.g.id) ?? (m.g.type === 'option' ? undefined : 'deductible')
+    if (treatment === undefined) {
+      missing.push(`tax.treatments for option grant ${m.g.id}: 'deductible' (NSO) or 'iso'`)
+      continue
+    }
+    if (treatment === 'iso' && m.g.type !== 'option') throw new RangeError(`grant ${m.g.id}: only options can be ISOs`)
+    const row = { grantId: m.g.id, treatment, deferredTaxAssetEnding: 0, deductions: 0, excessTaxBenefit: 0 }
+    if (treatment === 'iso') {
+      for (const x of (tax?.dispositions ?? []).filter((y) => y.grantId === m.g.id)) {
+        const label = `disposition on ${x.date} for grant ${m.g.id}`
+        const d = day(x.date, `${label}.date`)
+        const ex = day(x.exerciseDate, `${label}.exerciseDate`)
+        if (ex < m.grantDay || d < ex) throw new RangeError(`${label}: dates must run grant, exercise, sale`)
+        if (!Number.isInteger(x.units) || x.units <= 0) throw new RangeError(`${label}: units must be a positive integer`)
+        const exercised = m.pieces.reduce((s, p) => s + sumUnits(p.exercises, ex) + earlyAtVest(m, p, ex), 0)
+        if (x.units > exercised) throw new RangeError(`${label}: more units than the ${exercised} exercised by the exercise date`)
+        // 26 U.S.C. §422(a)(1): disqualifying if within 2 years of grant or 1 year of exercise.
+        if (iso(d) >= addMonthsClamped(m.g.grantDate, 24) && iso(d) >= addMonthsClamped(x.exerciseDate, 12))
+          throw new RangeError(`${label}: the holding periods of 26 U.S.C. §422(a)(1) are met, so the sale is not a disqualifying disposition`)
+        const strike = x.exercisePrice ?? latestAt(m.priceHistory, ex).price
+        // §422(c)(2): the ordinary income (and the employer's §421(b) deduction) is capped at the gain on sale.
+        const perUnit = Math.max(0, Math.min(x.fairValueAtExercise - strike, x.salePrice - strike))
+        const deduction = x.units * perUnit
+        const i = bounds.findIndex((b) => d >= b.start && d <= b.end)
+        if (i >= 0) {
+          periods[i]!.disqualifyingDispositionBenefit += r * deduction
+          row.deductions += deduction
+        }
+      }
+      grants.push(row)
+      continue
+    }
+    if (treatment === 'nondeductible') {
+      grants.push(row)
+      continue
+    }
+    const explicit = (tax?.deductions ?? []).filter((x) => x.grantId === m.g.id)
+    const records = taxRecords(m).filter((x) => x.day <= to)
+    if (explicit.length > 0) {
+      for (const x of records) x.deduction = 0
+      for (const x of explicit) {
+        const d = day(x.date, 'tax.deductions.date')
+        if (d <= to) records.push({ day: d, cost: 0, deduction: x.amount, what: '' })
+      }
+    }
+    const unknown = records.filter((x) => x.deduction === null)
+    if (unknown.length > 0) {
+      missing.push(`deduction for grant ${m.g.id}: ${unknown.map((x) => x.what).join('; ')} (give sharePrice or tax.deductions)`)
+      continue
+    }
+    const offBy = (t: number) => records.reduce((s, x) => (x.day <= t ? s + x.cost : s), 0)
+    const dta = (t: number) => r * Math.max(0, cum(m, t) - offBy(t))
+    dtaBegin += dta(from - 1)
+    row.deferredTaxAssetEnding = round2(dta(to))
+    dtaEnd += dta(to)
+    let prevCum = cum(m, from - 1)
+    bounds.forEach((b, i) => {
+      const c = cum(m, b.end)
+      const pr = periods[i]!
+      pr.deferredTaxBenefit += r * (c - prevCum)
+      prevCum = c
+      const inside = records.filter((x) => x.day >= b.start && x.day <= b.end)
+      const writtenOff = r * inside.reduce((s, x) => s + x.cost, 0)
+      const current = r * inside.reduce((s, x) => s + x.deduction!, 0)
+      pr.deferredTaxAssetWrittenOff += writtenOff
+      pr.currentTaxBenefit += current
+      pr.excessTaxBenefit += current - writtenOff
+      row.excessTaxBenefit += current - writtenOff
+      row.deductions += inside.reduce((s, x) => s + x.deduction!, 0)
+    })
+    row.deductions = round2(row.deductions)
+    row.excessTaxBenefit = round2(row.excessTaxBenefit)
+    grants.push(row)
+  }
+  for (const p of periods) {
+    p.incomeTaxBenefit = p.deferredTaxBenefit - p.deferredTaxAssetWrittenOff + p.currentTaxBenefit + p.disqualifyingDispositionBenefit
+    for (const k of ['deferredTaxBenefit', 'deferredTaxAssetWrittenOff', 'currentTaxBenefit', 'excessTaxBenefit', 'disqualifyingDispositionBenefit', 'incomeTaxBenefit'] as const)
+      p[k] = round2(p[k])
+  }
+  return {
+    status: missing.length === 0 ? 'computed' : 'needs_review',
+    missing,
+    rate: rate ?? null,
+    periods: rate === undefined ? [] : periods,
+    deferredTaxAssetBeginning: round2(dtaBegin),
+    deferredTaxAssetEnding: round2(dtaEnd),
+    grants: rate === undefined ? [] : grants,
+    needsReview: true,
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Share splits after grant
 // ---------------------------------------------------------------------------
 
@@ -1781,6 +2055,17 @@ export function restateForSplits(input: StockCompInput): { input: StockCompInput
     if (e.newTranches) out.newTranches = e.newTranches.map((t) => rescale(t, k, label, { units: ['quantity'] }))
     return out
   })
+  let tax = input.tax
+  if (input.tax?.dispositions) {
+    // Sale-date amounts use the sale-date factor; exercise-date prices the exercise-date one.
+    const dispositions = input.tax.dispositions.map((x) => {
+      const g = byId.get(x.grantId)
+      const label = `disposition on ${x.date} for grant ${x.grantId}`
+      const sale = rescale(x, g ? factorFor(g, x.date) : 1, label, { units: ['units'], div: ['salePrice'] })
+      return rescale(sale, g ? factorFor(g, x.exerciseDate) : 1, label, { div: ['fairValueAtExercise', 'exercisePrice'] })
+    })
+    tax = { ...input.tax, dispositions }
+  }
   // The report-end share price is restated for splits after `to`.
   const endFactor = splits.reduce((f, sp) => (sp.date > input.report.to ? f * sp.ratio : f), 1)
   const report = rescale(input.report, endFactor, 'report', { div: ['sharePriceAtEnd'] })
@@ -1790,7 +2075,7 @@ export function restateForSplits(input: StockCompInput): { input: StockCompInput
     grantsRestated: input.grants.filter((g) => g.grantDate < sp.date && !(sp.unadjustedGrantIds ?? []).includes(g.id)).map((g) => g.id),
     grantsNotAdjusted: (sp.unadjustedGrantIds ?? []).filter((id) => byId.get(id)!.grantDate < sp.date),
   }))
-  return { input: { ...input, grants, report, ...(events ? { events } : {}) }, splits: restated, factors }
+  return { input: { ...input, grants, report, ...(events ? { events } : {}), ...(tax ? { tax } : {}) }, splits: restated, factors }
 }
 
 /**
@@ -2028,6 +2313,7 @@ export function stockCompensationReport(rawInput: StockCompInput): StockCompRepo
     modifications: mods,
     splits,
     earlyExercise: earlyRows,
+    taxEffects: computeTaxEffects(models, bounds, cum, input.tax, to, framework),
     optionRollForwards: optionRfs,
     nonvestedRollForward: nonvested,
     disclosures,

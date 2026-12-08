@@ -1441,7 +1441,7 @@ purchase price; a stated fair value (an appraiser's or lattice figure) overrides
 
 | Function | Inputs | Returns |
 | --- | --- | --- |
-| `stockCompensationReport` | framework (`us-gaap` or `ifrs`), policy (attribution `graded` or `straight-line`; forfeitures `as-occur` or `estimate`), grants with tranches and valuation inputs, events, share splits after grant, report period and frequency | per-grant fair values and expected terms, period expense and cumulative, per-grant period expense, modifications with their Type (I to IV) and incremental cost, the splits restated, early exercises (liability for prices received, reclassification as shares vest, repurchases, unvested shares outside basic EPS), option and SAR roll-forwards (weighted-average exercise price, remaining term, aggregate intrinsic value), the nonvested table, unrecognized cost with its weighted-average recognition period, the disclosure items with their paragraph, `needsReview` |
+| `stockCompensationReport` | framework (`us-gaap` or `ifrs`), policy (attribution `graded` or `straight-line`; forfeitures `as-occur` or `estimate`), grants with tranches and valuation inputs, events, share splits after grant, report period and frequency | per-grant fair values and expected terms, period expense and cumulative, per-grant period expense, modifications with their Type (I to IV) and incremental cost, the splits restated, early exercises (liability for prices received, reclassification as shares vest, repurchases, unvested shares outside basic EPS), income tax effects by period (deferred tax benefit, asset written off, current benefit, excess benefit or deficiency, ISO disqualifying dispositions) with `needs_review` and the missing inputs when the rate, an option's ISO or NSO treatment or a deduction is not given, option and SAR roll-forwards (weighted-average exercise price, remaining term, aggregate intrinsic value), the nonvested table, unrecognized cost with its weighted-average recognition period, the disclosure items with their paragraph, `needsReview` |
 | `tranchesFromSchedule` | quantity, start, months, cliff months, frequency months | vesting tranches under the ledger's cliff and cumulative-floor convention |
 | `simplifiedExpectedTerm` | tranche vesting years and quantities, contractual term | the SAB Topic 14 simplified expected term |
 
@@ -1466,7 +1466,14 @@ cash-settled SARs remeasured each reporting date (ASC 718-30-35-4); exercises dr
 first-vested, first-exercised (ASC 718-20-55-34); early exercise of unvested options is not
 substantive (ASC 718-10-55-31(a)), so cost follows the original vesting, the price received
 is a liability until the shares vest, and the unvested shares stay out of basic EPS (ASC
-260-10-45-13, as PwC's guide §7.4.3.5 applies it).
+260-10-45-13, as PwC's guide §7.4.3.5 applies it); income taxes with the enacted rate as an
+input: a deferred tax asset of rate × cumulative cost for awards that ordinarily give a
+deduction (ASC 718-740-25-2, 25-4, 30-1), written off when the deduction arises, with the
+excess benefit or deficiency in income tax expense (ASC 718-740-35-2 as amended by ASU
+2016-09), the whole asset charged to expense on expiry (ASC 718-20-55-23), no asset for ISOs
+and a disqualifying disposition's deduction recognized when it occurs (ASC 718-740-25-3),
+capped at the gain on sale (26 U.S.C. §422(c)(2), §421(b)) and tested against the holding
+periods (26 U.S.C. §422(a)(1)).
 
 **Worked example.** The Codification's Example 1, Case B (ASC 718-20-55-25 to 55-32),
 replayed in `lib/openstartup/__tests__/stockComp.test.ts` with 20X5 mapped to 2025: Entity T
@@ -1485,7 +1492,10 @@ at once for vested options; $3.23 incremental plus $9.79 unrecognized over the r
 two years), Example 14's four modification types (Case A and B keep $146,900 when the original target
 is met; Cases C and D recognize the $80,000 modification-date value when the modified target
 is met), the Resource Group's Method 2 vesting change ($4 remaining plus $2 incremental over
-three years), the cash-settled
+three years), the tax entries of Example 1, Case A as amended by ASU 2016-09 (a $1,407,753
+deferred tax asset in the first year; at exercise $3,843,405 written off, $7,849,023 current
+benefit, $4,005,618 excess benefit), the $958,307 deferred tax asset on the cash-settled SAR
+liability, the cash-settled
 SAR liability of $2,738,020, and SAB 110's 6.25-year simplified term. The Codification
 prints whole dollars, so dollar figures are asserted within $1.
 
@@ -1494,8 +1504,11 @@ prints whole dollars, so dollar figures are asserted within $1.
 **Honesty boundaries.** Share price, volatility (or the peer-set volatilities it averages),
 risk-free rate, dividend yield, expected term, forfeiture estimates, performance
 probabilities and modification-date fair values are the preparer's inputs, and every report
-is `needsReview`. The module values with Black-Scholes only; lattice values enter as a
-stated fair value. Not modeled: income tax effects and deferred taxes, EPS dilution,
+is `needsReview`. The tax rate, each option's ISO or NSO treatment and restricted-stock
+vesting deductions are inputs; the deferred tax asset is gross, and valuation allowances and
+deduction limits such as 26 U.S.C. §162(m) are the preparer's (ASC 718-740-30-2). The module
+values with Black-Scholes only; lattice values enter as a
+stated fair value. Not modeled: EPS dilution, tax effects outside US federal rules,
 liability awards other than cash-settled SARs, intrinsic-value measurement of liabilities,
 market conditions, repurchase prices below the price paid on early-exercised shares (the
 liability released is the price paid), modifications of cash-settled SARs, Method 1 of the
@@ -1520,6 +1533,10 @@ allocation section · Equity Methods, "Stock Option Early Exercises: Accounting 
 https://equitymethods.com/articles/stock-option-early-exercises-accounting-considerations/
 · PwC, "Financial statement presentation" guide, §7.4.3.5, employee stock options (basic EPS) —
 https://viewpoint.pwc.com/dt/us/en/pwc/accounting_guides/financial_statement_/financial_statement___18_US/chapter_7_earnings_p_US/74_basic_eps_US.html
+· FASB Accounting Standards Update No. 2016-09 (March 2016), amended ASC 718-20-55-12 to
+55-23 and ASC 260-10-55-69 to 55-70 — https://storage.fasb.org/ASU%202016-09.pdf · 26 U.S.C.
+§421 and §422 — https://www.law.cornell.edu/uscode/text/26/421,
+https://www.law.cornell.edu/uscode/text/26/422
 · SEC Staff Accounting Bulletin Topic 4C, change in capital structure —
 https://www.sec.gov/interps/account/sabcodet4.htm · PwC, "Financial statement presentation"
 guide, §7.6, change in capital structure (ASC 260-10-55-12) —

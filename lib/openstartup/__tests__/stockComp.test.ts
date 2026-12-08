@@ -1312,3 +1312,139 @@ describe('Early exercise of unvested options (ASC 718-10-55-31(a))', () => {
     ).toThrow(/early exercise applies to options/)
   })
 })
+
+describe('Income tax effects (ASC 718-740; ASC 718-20-55-20 to 55-23 as amended by ASU 2016-09)', () => {
+  // Example 1, Case A with the enacted 35% rate: the deferred tax asset follows cost, and at
+  // exercise ($60 share price) the deduction is 747,526 × ($60 − $30) = $22,425,780.
+  const exercise: StockCompEvent = { type: 'exercise', grantId: 'case-a', date: '2028-01-01', quantity: 747_526, sharePrice: 60 }
+  const run = (events: StockCompEvent[], tax: StockCompInput['tax'], to = '2028-12-31') =>
+    stockCompensationReport({
+      policy: { attribution: 'graded', forfeitures: 'estimate' },
+      grants: [caseA],
+      events: [...caseAForfeits, ...events],
+      tax,
+      report: years('2025-01-01', to),
+    })
+  const nso = { rate: 0.35, treatments: [{ grantId: 'case-a', treatment: 'deductible' as const }] }
+  it('20X5: deferred tax asset of $1,407,753 ($4,022,151 × .35) (55-12 to 55-16)', () => {
+    const t = run([exercise], nso).taxEffects
+    expect(t.status).toBe('computed')
+    within(t.periods[0].deferredTaxBenefit, 1_407_753)
+    within(t.periods[0].incomeTaxBenefit, 1_407_753)
+  })
+  it('exercise: $3,843,405 asset written off, $7,849,023 current benefit, $4,005,618 excess benefit in income tax expense (55-20, 55-21)', () => {
+    const t = run([exercise], nso).taxEffects
+    const y = t.periods[3]
+    expect(y.label).toBe('2028')
+    within(y.deferredTaxAssetWrittenOff, 3_843_405)
+    within(y.currentTaxBenefit, 7_849_023)
+    within(y.excessTaxBenefit, 4_005_618)
+    expect(t.deferredTaxAssetEnding).toBe(0)
+    within(run([], nso, '2027-12-31').taxEffects.deferredTaxAssetEnding, 3_843_405)
+  })
+  it('expiry unexercised: the whole $3,843,405 asset is charged to income tax expense (55-23)', () => {
+    const t = run([{ type: 'expire', grantId: 'case-a', date: '2034-12-31' }], nso, '2034-12-31').taxEffects
+    const y = t.periods.find((p) => p.label === '2034')!
+    within(y.excessTaxBenefit, -3_843_405)
+    within(y.incomeTaxBenefit, -3_843_405)
+  })
+  it('cash-settled SARs: deferred tax asset of $958,307 on the $2,738,020 liability (55-136)', () => {
+    const r = stockCompensationReport({
+      policy: { attribution: 'graded', forfeitures: 'estimate' },
+      grants: [
+        {
+          ...caseA,
+          id: 'sars',
+          type: 'sar',
+          settlement: 'cash',
+          forfeitureEstimates: [{ asOf: '2025-01-01', annualRate: 0.03 }],
+          remeasurements: [{ date: '2025-12-31', fairValuePerUnit: 10 }],
+        },
+      ],
+      tax: { rate: 0.35 },
+      report: years('2025-01-01', '2025-12-31'),
+    })
+    within(r.taxEffects.deferredTaxAssetEnding, 958_307)
+  })
+  it('without a rate the tax effects need review', () => {
+    const t = run([exercise], undefined).taxEffects
+    expect(t.status).toBe('needs_review')
+    expect(t.missing[0]).toMatch(/tax\.rate/)
+    expect(t.periods).toEqual([])
+  })
+  it('an option grant needs its ISO or NSO treatment', () => {
+    const t = run([exercise], { rate: 0.35 }).taxEffects
+    expect(t.status).toBe('needs_review')
+    expect(t.missing).toEqual(["tax.treatments for option grant case-a: 'deductible' (NSO) or 'iso'"])
+    expect(t.periods[0].deferredTaxBenefit).toBe(0)
+  })
+  it('an exercise without a share price leaves the deduction unknown', () => {
+    const t = run([{ ...exercise, sharePrice: undefined }], nso).taxEffects
+    expect(t.missing[0]).toMatch(/deduction for grant case-a: exercise on 2028-01-01/)
+  })
+
+  // Fictional ISO: 1,000 options at $10, $2.50 fair value, one-year cliff; exercised when the
+  // share is worth $14 and sold seven months later.
+  const isoGrant: StockCompGrant = {
+    id: 'iso',
+    type: 'option',
+    grantDate: '2025-01-01',
+    quantity: 1_000,
+    exercisePrice: 10,
+    expirationDate: '2035-01-01',
+    fairValuePerUnit: 2.5,
+    tranches: [{ vestDate: '2026-01-01', quantity: 1_000 }],
+  }
+  const runIso = (salePrice: number, saleDate = '2026-09-01') =>
+    stockCompensationReport({
+      policy: { attribution: 'graded', forfeitures: 'as-occur' },
+      grants: [isoGrant],
+      events: [{ type: 'exercise', grantId: 'iso', date: '2026-02-01', quantity: 1_000, sharePrice: 14 }],
+      tax: {
+        rate: 0.21,
+        treatments: [{ grantId: 'iso', treatment: 'iso' }],
+        dispositions: [{ grantId: 'iso', date: saleDate, exerciseDate: '2026-02-01', units: 1_000, fairValueAtExercise: 14, salePrice }],
+      },
+      report: years('2025-01-01', '2027-12-31'),
+    }).taxEffects
+  it('ISOs: no deferred tax asset as cost is recognized (ASC 718-740-25-3)', () => {
+    const t = runIso(20)
+    expect(t.periods[0].deferredTaxBenefit).toBe(0)
+    expect(t.deferredTaxAssetEnding).toBe(0)
+  })
+  it('a disqualifying disposition is recognized when it occurs: 1,000 × ($14 − $10) × 21% = $840', () => {
+    const t = runIso(20)
+    expect(t.periods[1].disqualifyingDispositionBenefit).toBe(840)
+    expect(t.periods[1].incomeTaxBenefit).toBe(840)
+  })
+  it('the deduction is capped at the gain on sale (§422(c)(2)): sold at $12, 1,000 × $2 × 21% = $420', () => {
+    expect(runIso(12).periods[1].disqualifyingDispositionBenefit).toBe(420)
+  })
+  it('a sale after both holding periods is not a disqualifying disposition (§422(a)(1))', () => {
+    expect(() => runIso(20, '2027-03-01')).toThrow(/holding periods/)
+  })
+
+  it('RSUs deduct the share value at settlement; restricted stock needs its vesting deduction stated', () => {
+    const rsu: StockCompGrant = { id: 'rsu', type: 'rsu', grantDate: '2025-01-01', quantity: 100, fairValuePerUnit: 10, tranches: [{ vestDate: '2026-01-01', quantity: 100 }] }
+    const r = stockCompensationReport({
+      policy: { attribution: 'graded', forfeitures: 'as-occur' },
+      grants: [rsu, { ...rsu, id: 'rsa', type: 'rsa' }],
+      events: [{ type: 'exercise', grantId: 'rsu', date: '2026-01-01', quantity: 100, sharePrice: 15 }],
+      tax: { rate: 0.25 },
+      report: years('2025-01-01', '2026-12-31'),
+    })
+    expect(r.taxEffects.missing).toEqual(['deduction for grant rsa: restricted stock vesting on 2026-01-01 (give sharePrice or tax.deductions)'])
+    // RSU: deduction $1,500 against $1,000 of cost: $125 excess benefit.
+    expect(r.taxEffects.grants).toEqual([{ grantId: 'rsu', treatment: 'deductible', deferredTaxAssetEnding: 0, deductions: 1_500, excessTaxBenefit: 125 }])
+    const stated = stockCompensationReport({
+      policy: { attribution: 'graded', forfeitures: 'as-occur' },
+      grants: [{ ...rsu, id: 'rsa', type: 'rsa' }],
+      tax: { rate: 0.25, deductions: [{ grantId: 'rsa', date: '2026-01-01', amount: 800 }] },
+      report: years('2025-01-01', '2026-12-31'),
+    })
+    expect(stated.taxEffects.status).toBe('computed')
+    // $800 deduction against $1,000 of cost: a $50 deficiency.
+    expect(stated.taxEffects.periods[1].excessTaxBenefit).toBe(-50)
+  })
+})
+
