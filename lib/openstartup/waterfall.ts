@@ -603,6 +603,8 @@ export interface AnalysisSeries {
   dividends?: DividendTerms
   /** Optional per-holder split of the series (shares must sum to `shares`). */
   holders?: { name: string; shares: number }[]
+  /** Class label for per-class output (default: the series name). */
+  class?: string
 }
 
 export interface AnalysisCommonHolder {
@@ -747,6 +749,44 @@ export interface AnalysisProfitsInterest {
   class?: string
 }
 
+/** The preferred terms a warrant's shares carry once exercised. */
+export interface PreferredWarrantTerms {
+  originalIssuePrice: number
+  preferenceMultiple?: number
+  conversionRatio?: number
+  participation?: ParticipationKind
+  participationCapMultiple?: number
+  seniority?: number
+}
+
+/**
+ * A warrant to buy preferred stock, its own security until the exit decides it. Terms follow a
+ * lender "Warrant to Purchase Stock" (preferredWarrantNote cites the sections); because those
+ * terms vary, the exercise method and the sale treatment are inputs.
+ */
+export interface AnalysisPreferredWarrant {
+  name: string
+  /** The series the warrant buys (a name in `series`); give this or `terms`. */
+  series?: string
+  /** The preferred terms of the warrant shares when no outstanding series carries them. */
+  terms?: PreferredWarrantTerms
+  /** Preferred shares under the warrant. */
+  shares: number
+  /** Warrant Price per preferred share. */
+  exercisePrice: number
+  /** ISO expiration date; a warrant expired before inputs.exitDate takes nothing. */
+  expiresOn?: string
+  /** 'cash': the holder pays shares x Warrant Price, which joins the proceeds (warrant §1.1).
+   * 'net': the holder receives shares x (FMV − Warrant Price) ÷ FMV and pays nothing (§1.2). */
+  exercise: 'cash' | 'net'
+  /** 'exercise-or-expire': exercised when a share's value in the deal exceeds the Warrant
+   * Price, otherwise it expires at closing (§1.6.2(A)). 'assumed': the acquirer assumes the
+   * warrant, so it takes no proceeds (§1.6.2(C)). */
+  onSale: 'exercise-or-expire' | 'assumed'
+  /** Class label (default: '<series> warrants', or 'Preferred warrants' with inline terms). */
+  class?: string
+}
+
 export interface WaterfallAnalysisInputs {
   /** ISO date of the exit; required for cumulative dividends and notes. */
   exitDate?: string
@@ -760,6 +800,9 @@ export interface WaterfallAnalysisInputs {
   phantomUnits?: AnalysisPhantomGrant[]
   /** LLC profits interests with a distribution threshold. */
   profitsInterests?: AnalysisProfitsInterest[]
+  /** Warrants for preferred stock. Their exercise depends on the exit value, so only
+   * waterfallAnalysis, waterfallScenarios and waterfallSweep accept them. */
+  preferredWarrants?: AnalysisPreferredWarrant[]
   /** Required whenever any option has unvested shares: 'accelerate' counts them, 'cancel'
    * excludes them (reported as excluded). */
   unvestedAtExit?: 'accelerate' | 'cancel'
@@ -813,6 +856,7 @@ export const WaterfallAnalysisInputsSchema = z.object({
         seniority: z.number().optional(),
         dividends: DividendTermsSchema.optional(),
         holders: z.array(z.object({ name: z.string(), shares: z.number() })).optional(),
+        class: z.string().optional(),
       }),
     )
     .optional(),
@@ -871,6 +915,30 @@ export const WaterfallAnalysisInputsSchema = z.object({
       }),
     )
     .optional(),
+  preferredWarrants: z
+    .array(
+      z.object({
+        name: z.string(),
+        series: z.string().optional(),
+        terms: z
+          .object({
+            originalIssuePrice: z.number(),
+            preferenceMultiple: z.number().optional(),
+            conversionRatio: z.number().optional(),
+            participation: z.enum(['non-participating', 'participating', 'capped']).optional(),
+            participationCapMultiple: z.number().optional(),
+            seniority: z.number().optional(),
+          })
+          .optional(),
+        shares: z.number(),
+        exercisePrice: z.number(),
+        expiresOn: z.string().optional(),
+        exercise: z.enum(['cash', 'net']),
+        onSale: z.enum(['exercise-or-expire', 'assumed']),
+        class: z.string().optional(),
+      }),
+    )
+    .optional(),
   unvestedAtExit: z.enum(['accelerate', 'cancel']).optional(),
   exerciseMode: z.enum(['gross', 'net']).optional(),
   deductions: z
@@ -905,7 +973,7 @@ export const waterfallBreakpointsEntry = entrySpec('waterfallBreakpoints', [
   { name: 'inputs', schema: WaterfallAnalysisInputsSchema },
 ])
 
-export type SecurityKind = 'common' | 'option' | 'warrant' | 'preferred' | 'safe' | 'note' | 'phantom' | 'profits-interest'
+export type SecurityKind = 'common' | 'option' | 'warrant' | 'preferred' | 'preferred-warrant' | 'safe' | 'note' | 'phantom' | 'profits-interest'
 
 /** How a security takes value: common shares from the first residual dollar; options above
  * their exercise price; convertibles (non-participating preferred, safes, convertible
@@ -1142,7 +1210,7 @@ function resolveSecurities(inputs: WaterfallAnalysisInputs): { securities: Secur
       ...blank,
       id: base(s.name),
       name: s.name,
-      class: s.name,
+      class: s.class ?? s.name,
       kind: 'preferred',
       mode: participation === 'participating' ? 'participating' : participation === 'capped' ? 'capped' : 'convertible',
       shares: s.shares,
@@ -1313,7 +1381,8 @@ function safeConversionShares(inputs: WaterfallAnalysisInputs, securities: reado
   const base =
     inputs.common.reduce((a, h) => a + h.shares, 0) +
     (inputs.options ?? []).reduce((a, o) => a + o.shares, 0) +
-    securities.filter((s) => s.kind === 'preferred').reduce((a, s) => a + s.residualShares, 0)
+    securities.filter((s) => s.kind === 'preferred').reduce((a, s) => a + s.residualShares, 0) +
+    (unexercisedWarrantShares.get(inputs) ?? 0)
   const out = safes.map((safe, i) => (forms[i] === 'pre-money' ? floorShares((safe.amount * base) / (safe.preMoneyCap as number)) : 0))
   const postIdx = forms.flatMap((f, i) => (f === 'post-money' ? [i] : []))
   if (postIdx.length > 0) {
@@ -1493,6 +1562,11 @@ function equityToExit(equity: number, d: BreakpointSchedule['deductions']): numb
  */
 export function waterfallBreakpoints(inputs: WaterfallAnalysisInputs): BreakpointSchedule {
   waterfallBreakpointsEntry.validate(inputs)
+  rejectPreferredWarrants(inputs, 'waterfallBreakpoints')
+  return scheduleOf(inputs)
+}
+
+function scheduleOf(inputs: WaterfallAnalysisInputs): BreakpointSchedule {
   const { securities, excludedUnvested } = resolveSecurities(inputs)
   const deductions = { ...resolveDeductions(inputs.deductions), ...bonusPlansOf(inputs) }
   const classOf = new Map(securities.map((s) => [s.id, s.class]))
@@ -1768,6 +1842,8 @@ export type AnalysisDecision =
   | 'capped'
   | 'payout'
   | 'below-threshold'
+  | 'expired'
+  | 'assumed'
 
 function joinLabel(s: SecuritySummary): string {
   if (s.kind === 'phantom') return `${s.name} pays out (base price $${s.exercisePrice})`
@@ -1841,6 +1917,9 @@ export interface WaterfallAnalysisReport {
     /** Distributable to the security stack: the rows (excluding the carve-out) sum to it. */
     equityValue: number
     escrowHeld: number
+    /** Cash paid in by preferred warrants exercised for cash (present only with preferred
+     * warrants). Their rows are net of it; the stack distributes equityValue plus this cash. */
+    warrantExerciseCash?: number
   }
   commonValuePerShare: number
   rows: AnalysisRow[]
@@ -1918,13 +1997,16 @@ export function optionExerciseNote(): string {
 export function waterfallAnalysis(inputs: WaterfallAnalysisInputs, exitValue: number): WaterfallAnalysisReport {
   waterfallAnalysisEntry.validate(inputs, exitValue)
   if (!(exitValue >= 0) || !Number.isFinite(exitValue)) throw new RangeError('exitValue must be a finite number >= 0')
-  return analyzeAt(inputs, waterfallBreakpoints(inputs), exitValue)
+  if ((inputs.preferredWarrants ?? []).length > 0) return analyzeWithWarrants(inputs, exitValue)
+  return analyzeAt(inputs, scheduleOf(inputs), exitValue)
 }
 
-/** waterfallAnalysis over a schedule already built from the same inputs. */
-function analyzeAt(inputs: WaterfallAnalysisInputs, schedule: BreakpointSchedule, exitValue: number): WaterfallAnalysisReport {
-  const { net, carveOut, equity, bonuses } = exitToEquity(exitValue, schedule.deductions)
-  const { equityCents, carveCents, bonusCents } = closingCents(net, carveOut, equity, bonuses)
+/** waterfallAnalysis over a schedule already built from the same inputs. `paidIn` is cash
+ * paid into the deal by exercising holders, distributed with the equity value. */
+function analyzeAt(inputs: WaterfallAnalysisInputs, schedule: BreakpointSchedule, exitValue: number, paidIn = 0): WaterfallAnalysisReport {
+  const { net, carveOut, equity: dealEquity, bonuses } = exitToEquity(exitValue, schedule.deductions)
+  const equity = dealEquity + paidIn
+  const { equityCents, carveCents, bonusCents } = closingCents(net + paidIn, carveOut, equity, bonuses)
 
   const exact = allocateAtEquityValue(schedule, equity)
   const parts = holderAmounts(schedule, exact)
@@ -2067,6 +2149,7 @@ export function waterfallSweep(
     exits = Array.from({ length: r.steps + 1 }, (_, i) => r.from + ((r.to - r.from) * i) / r.steps)
   }
   if (exits.some((x) => !(x >= 0) || !Number.isFinite(x))) throw new RangeError('exit values must be finite and >= 0')
+  if ((inputs.preferredWarrants ?? []).length > 0) return sweepWithWarrants(inputs, exits)
   const schedule = waterfallBreakpoints(inputs)
   const points = exits.map((exitValue) => {
     const { net, carveOut, equity, bonuses } = exitToEquity(exitValue, schedule.deductions)
@@ -2091,6 +2174,218 @@ export function waterfallSweep(
     }
   })
   return { points, schedule, needsReview: true }
+}
+
+// ---------------------------------------------------------------------------
+// Warrants for preferred stock
+// ---------------------------------------------------------------------------
+//
+// Source: a lender "Warrant to Purchase Stock" filed on EDGAR, Alimera Sciences, Inc. warrant
+// issued to MidCap Funding III, LLC, Form 8-K Exhibit 4.1 (2011-05-17,
+// https://www.sec.gov/Archives/edgar/data/1267602/000095012311051293/c17446exv4w1.htm). The form
+// is written for shares of "the Class", whichever class the warrant buys:
+// - §1.1: exercise by paying the aggregate Warrant Price.
+// - §1.2 Conversion Right: in lieu of paying, the holder receives the shares "determined by
+//   dividing (a) the aggregate fair market value of the Shares ... minus the aggregate Warrant
+//   Price of such Shares by (b) the fair market value of one Share".
+// - §1.3: without a public market, the Board determines the fair market value of a Share. In a
+//   sale this module uses the value a share of the class receives in the deal.
+// - §1.6.2(A): in a cash Acquisition the holder exercises effective immediately before closing
+//   or "this Warrant will expire upon the consummation of such Acquisition"; §1.6.2(C): in other
+//   Acquisitions "the successor entity shall assume the obligations of this Warrant".
+// Other warrants differ (automatic net exercise, a cash-out of the spread, other triggers), so
+// the exercise method and the sale treatment are inputs on each warrant.
+
+/** Unexercised, unexpired warrant shares (as converted) that count in a safe's Liquidity
+ * Capitalization ("all outstanding ... warrants"), keyed by the resolved structure. */
+const unexercisedWarrantShares = new WeakMap<WaterfallAnalysisInputs, number>()
+
+const warrantScheduleNote = 'With preferred warrants the breakpoint schedule shown is the one at the highest exit value, where the most warrants are exercised.'
+
+function rejectPreferredWarrants(inputs: WaterfallAnalysisInputs, fn: string): void {
+  if ((inputs.preferredWarrants ?? []).length > 0) {
+    throw new RangeError(`${fn}: preferred warrants are exercised or not depending on the exit value; use waterfallAnalysis, waterfallScenarios or waterfallSweep`)
+  }
+}
+
+interface WarrantPlan {
+  warrant: AnalysisPreferredWarrant
+  terms: Omit<AnalysisSeries, 'name' | 'shares'>
+  live: boolean
+  decision: 'exercise' | 'out-of-the-money' | 'expired' | 'assumed'
+  /** Preferred shares received: the warrant shares (cash) or the §1.2 share count (net). */
+  received: number
+}
+
+function warrantPlans(inputs: WaterfallAnalysisInputs): WarrantPlan[] {
+  const seriesByName = new Map((inputs.series ?? []).map((s) => [s.name, s]))
+  return (inputs.preferredWarrants ?? []).map((w) => {
+    const what = `preferred warrant ${w.name}`
+    if (!(w.shares > 0) || !Number.isFinite(w.shares)) throw new RangeError(`${what}: shares must be > 0`)
+    if (!(w.exercisePrice >= 0) || !Number.isFinite(w.exercisePrice)) throw new RangeError(`${what}: exercisePrice must be a finite number >= 0`)
+    if ((w.series === undefined) === (w.terms === undefined)) throw new RangeError(`${what}: give series or terms, not both`)
+    let terms: WarrantPlan['terms']
+    if (w.series !== undefined) {
+      const s = seriesByName.get(w.series)
+      if (!s) throw new RangeError(`${what}: series ${w.series} is not in inputs.series`)
+      terms = {
+        originalIssuePrice: s.originalIssuePrice,
+        ...(s.preferenceMultiple === undefined ? {} : { preferenceMultiple: s.preferenceMultiple }),
+        ...(s.conversionRatio === undefined ? {} : { conversionRatio: s.conversionRatio }),
+        ...(s.participation === undefined ? {} : { participation: s.participation }),
+        ...(s.participationCapMultiple === undefined ? {} : { participationCapMultiple: s.participationCapMultiple }),
+        ...(s.seniority === undefined ? {} : { seniority: s.seniority }),
+      }
+    } else terms = { ...(w.terms as PreferredWarrantTerms) }
+    terms.class = w.class ?? (w.series !== undefined ? `${w.series} warrants` : 'Preferred warrants')
+    let decision: WarrantPlan['decision'] = 'exercise'
+    if (w.expiresOn !== undefined) {
+      if (!inputs.exitDate) throw new RangeError(`${what}: expiresOn needs inputs.exitDate`)
+      daysBetween(w.expiresOn, w.expiresOn)
+      if (w.expiresOn < inputs.exitDate) decision = 'expired'
+    }
+    if (decision === 'exercise' && w.onSale === 'assumed') decision = 'assumed'
+    return { warrant: w, terms, live: decision === 'exercise', decision, received: 0 }
+  })
+}
+
+/** The structure with the exercised warrants as their own series (no dividends: the shares are
+ * issued at the exit), and the cash they pay in. */
+function warrantStructure(inputs: WaterfallAnalysisInputs, plans: readonly WarrantPlan[], received: readonly number[]): { structure: WaterfallAnalysisInputs; paidIn: number } {
+  const { preferredWarrants: _omit, ...rest } = inputs
+  void _omit
+  const exercised = plans.flatMap((p, i) => (received[i]! > 0 ? [{ p, shares: received[i]! }] : []))
+  const structure: WaterfallAnalysisInputs = {
+    ...rest,
+    series: [...(rest.series ?? []), ...exercised.map(({ p, shares }) => ({ name: p.warrant.name, shares, ...p.terms }))],
+  }
+  const outstanding = plans.reduce((a, p, i) => a + (p.decision !== 'expired' && !(received[i]! > 0) ? p.warrant.shares * (p.terms.conversionRatio ?? 1) : 0), 0)
+  unexercisedWarrantShares.set(structure, outstanding)
+  const paidIn = exercised.reduce((a, { p }) => a + (p.warrant.exercise === 'cash' ? p.warrant.shares * p.warrant.exercisePrice : 0), 0)
+  return { structure, paidIn }
+}
+
+/** Exact dollars per preferred share of warrant `name` at the exit. */
+function warrantShareValue(structure: WaterfallAnalysisInputs, paidIn: number, exitValue: number, name: string, shares: number): number {
+  const schedule = scheduleOf(structure)
+  const equity = exitToEquity(exitValue, schedule.deductions).equity + paidIn
+  return (allocateAtEquityValue(schedule, equity).get(name) ?? 0) / shares
+}
+
+/**
+ * Which warrants are exercised at the exit, and the shares each receives. A live warrant is
+ * exercised when a share it buys is worth more than the Warrant Price with the warrant
+ * exercised for cash (the holder's §1.6.2(A) choice); decisions are re-swept until stable. A
+ * net-exercised warrant then receives x = shares x (1 − Warrant Price ÷ FMV) at the FMV its own
+ * x shares produce (§1.2), solved by fixed-point iteration. Where every payout is linear in the
+ * equity value, cash and net exercise give the holder the same net proceeds (the algebra in
+ * optionExerciseNote).
+ */
+function resolvePreferredWarrants(inputs: WaterfallAnalysisInputs, exitValue: number): { plans: WarrantPlan[]; structure: WaterfallAnalysisInputs; paidIn: number } {
+  const plans = warrantPlans(inputs)
+  if (plans.length > 50) throw new RangeError('at most 50 preferred warrants')
+  let on = plans.map((p) => p.live)
+  for (let iter = 0; iter < 100; iter++) {
+    const next = plans.map((p, i) => {
+      if (!p.live) return false
+      const trial = plans.map((q, j) => (j === i || on[j] ? q.warrant.shares : 0))
+      const { structure, paidIn } = warrantStructure(inputs, plans.map((q) => ({ ...q, warrant: { ...q.warrant, exercise: 'cash' as const } })), trial)
+      return warrantShareValue(structure, paidIn, exitValue, p.warrant.name, p.warrant.shares) > p.warrant.exercisePrice + EPS
+    })
+    const stable = next.every((v, i) => v === on[i])
+    on = next
+    if (stable) break
+  }
+  const received = plans.map((p, i) => (on[i] ? p.warrant.shares : 0))
+  const net = plans.flatMap((p, i) => (on[i] && p.warrant.exercise === 'net' ? [i] : []))
+  for (let iter = 0; iter < 200 && net.length > 0; iter++) {
+    const { structure, paidIn } = warrantStructure(inputs, plans, received)
+    let moved = 0
+    for (const i of net) {
+      const w = plans[i]!.warrant
+      const fmv = warrantShareValue(structure, paidIn, exitValue, w.name, received[i]!)
+      const x = fmv > w.exercisePrice ? w.shares * (1 - w.exercisePrice / fmv) : 0
+      moved = Math.max(moved, Math.abs(x - received[i]!) / w.shares)
+      received[i] = x
+    }
+    if (moved < 1e-12) break
+  }
+  plans.forEach((p, i) => {
+    p.received = received[i]!
+    if (p.live && !(received[i]! > 0)) p.decision = 'out-of-the-money'
+  })
+  return { plans, ...warrantStructure(inputs, plans, received) }
+}
+
+/** The warrant terms this module applies, with the source sections. */
+export function preferredWarrantNote(): string {
+  return 'Preferred warrants follow a lender Warrant to Purchase Stock (Alimera Sciences / MidCap Funding III, Form 8-K Ex. 4.1, 2011): exercised for cash (§1.1) or net (§1.2: shares x (FMV - Warrant Price) / FMV) when a share is worth more than the Warrant Price in the deal, otherwise expired at closing (§1.6.2(A)), or assumed by the acquirer (§1.6.2(C)) and paid nothing. FMV is the per-share value of the class in the deal. Exercised shares carry the series terms and no accrued dividends. The warrant text controls.'
+}
+
+function analyzeWithWarrants(inputs: WaterfallAnalysisInputs, exitValue: number): WaterfallAnalysisReport {
+  const { plans, structure, paidIn } = resolvePreferredWarrants(inputs, exitValue)
+  const report = analyzeAt(structure, scheduleOf(structure), exitValue, paidIn)
+  const byName = new Map(plans.map((p) => [p.warrant.name, p]))
+  let paidInCents = 0
+  const rows = report.rows.map((row) => {
+    const p = byName.get(row.security)
+    if (!p || row.kind !== 'preferred') return row
+    const w = p.warrant
+    const out: AnalysisRow = { ...row, kind: 'preferred-warrant', decision: 'exercise', shares: p.received }
+    if (w.exercise === 'cash') {
+      const cost = round2(w.shares * w.exercisePrice)
+      paidInCents = round2(paidInCents + cost)
+      out.exerciseCost = cost
+      out.grossProceeds = row.total
+      out.total = round2(row.total - cost)
+      out.atClosing = round2(Math.max(0, row.atClosing - cost))
+      out.escrow = round2(out.total - out.atClosing)
+    } else out.sharesWithheld = w.shares - p.received
+    return out
+  })
+  for (const p of plans) {
+    if (p.received > 0) continue
+    rows.push({ holder: p.warrant.name, security: p.warrant.name, class: p.terms.class as string, kind: 'preferred-warrant', shares: 0, decision: p.decision, total: 0, atClosing: 0, escrow: 0 })
+  }
+  const classes = [...report.classes]
+  for (const c of new Set(plans.map((p) => p.terms.class as string))) {
+    const rs = rows.filter((r) => r.class === c && r.kind === 'preferred-warrant')
+    const shares = rs.reduce((a, r) => a + r.shares, 0)
+    const total = round2(rs.reduce((a, r) => a + r.total, 0))
+    const row = { class: c, shares, total, perShare: shares > 0 ? roundPrice(total / shares) : 0 }
+    const k = classes.findIndex((x) => x.class === c)
+    if (k >= 0) classes[k] = row
+    else classes.push(row)
+  }
+  return {
+    ...report,
+    reconciliation: {
+      ...report.reconciliation,
+      equityValue: round2(report.reconciliation.equityValue - paidInCents),
+      escrowHeld: round2(rows.reduce((a, r) => a + r.escrow, 0)),
+      warrantExerciseCash: paidInCents,
+    },
+    rows,
+    classes,
+    notes: [...report.notes, preferredWarrantNote()],
+  }
+}
+
+/** waterfallSweep with preferred warrants: each point is waterfallAnalysis at that exit value. */
+function sweepWithWarrants(inputs: WaterfallAnalysisInputs, exits: readonly number[]): { points: SweepPoint[]; schedule: BreakpointSchedule; needsReview: true } {
+  const reports = exits.map((x) => analyzeWithWarrants(inputs, x))
+  const classes = [...new Set(reports.flatMap((r) => r.classes.map((c) => c.class)))]
+  const top = reports[exits.indexOf(Math.max(...exits))]!
+  return {
+    points: reports.map((r) => ({
+      exitValue: r.exitValue,
+      equityValue: r.reconciliation.equityValue,
+      commonValuePerShare: r.commonValuePerShare,
+      byClass: classes.map((c) => ({ class: c, total: r.classes.find((x) => x.class === c)?.total ?? 0 })),
+    })),
+    schedule: { ...top.schedule, notes: [...top.schedule.notes, warrantScheduleNote] },
+    needsReview: true,
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -2122,6 +2417,16 @@ export function waterfallScenarios(
   waterfallScenariosEntry.validate(inputs, [...exitValues])
   if (exitValues.length === 0 || exitValues.length > 1000) throw new RangeError('exitValues needs 1 to 1000 values')
   if (exitValues.some((x) => !(x >= 0) || !Number.isFinite(x))) throw new RangeError('exit values must be finite and >= 0')
+  if ((inputs.preferredWarrants ?? []).length > 0) {
+    const reports = exitValues.map((x) => analyzeWithWarrants(inputs, x))
+    const top = reports[exitValues.indexOf(Math.max(...exitValues))]!
+    return {
+      schedule: top.schedule,
+      scenarios: reports.map((r) => ({ exitValue: r.exitValue, reconciliation: r.reconciliation, commonValuePerShare: r.commonValuePerShare, rows: r.rows, classes: r.classes })),
+      needsReview: true,
+      notes: [...top.notes, warrantScheduleNote],
+    }
+  }
   const schedule = waterfallBreakpoints(inputs)
   let notes: string[] = []
   const scenarios = exitValues.map((exitValue) => {
@@ -2276,6 +2581,7 @@ function payoutRowsAt(inputs: WaterfallAnalysisInputs, schedule: BreakpointSched
 export function earnoutWaterfall(inputs: WaterfallAnalysisInputs, terms: EarnoutTerms): EarnoutReport {
   earnoutWaterfallEntry.validate(inputs, terms)
   if (inputs.deductions?.escrow) throw new RangeError('earnoutWaterfall: enter escrow releases as contingent payments, not deductions.escrow')
+  rejectPreferredWarrants(inputs, 'earnoutWaterfall')
   if (!(terms.upfront >= 0) || !Number.isFinite(terms.upfront)) throw new RangeError('upfront must be a finite number >= 0')
   if (terms.contingent.length > 12) throw new RangeError('at most 12 contingent payments')
   const rate = nonNeg(terms.discountRatePct, 'discountRatePct') / 100
@@ -2403,6 +2709,7 @@ export interface EquilibriumResult {
 export function conversionEquilibrium(inputs: WaterfallAnalysisInputs, equityValue: number): EquilibriumResult {
   waterfallAnalysisEntry.validate(inputs, equityValue)
   if (!(equityValue >= 0)) throw new RangeError('equityValue must be >= 0')
+  rejectPreferredWarrants(inputs, 'conversionEquilibrium')
   const { securities } = resolveSecurities(inputs)
   if (securities.some((s) => s.mode === 'catch-up')) throw new RangeError('conversionEquilibrium does not model profits-interest catch-ups; use waterfallBreakpoints')
   const choosers = securities.filter((s) => s.mode === 'convertible' || s.mode === 'capped' || s.mode === 'discount-convertible')

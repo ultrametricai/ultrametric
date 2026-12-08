@@ -32,6 +32,7 @@ import {
   waterfallScenarios,
   waterfallSweep,
   type AnalysisNote,
+  type AnalysisPreferredWarrant,
   type AnalysisSeries,
   type WaterfallAnalysisInputs,
 } from '../waterfall'
@@ -913,5 +914,90 @@ describe('invariants (seeded random structures)', () => {
   it('every report carries needsReview', () => {
     expect(waterfallAnalysis(HUSTLE, 1).needsReview).toBe(true)
     expect(waterfallSweep(HUSTLE, [1, 2]).needsReview).toBe(true)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Warrants for preferred stock. Terms: Alimera Sciences / MidCap Funding III Warrant to
+// Purchase Stock (Form 8-K Ex. 4.1, 2011), §1.1 cash exercise, §1.2 net exercise, §1.6.2(A)
+// exercise or expire in a cash Acquisition, §1.6.2(C) assumption. No reachable published
+// waterfall example includes a preferred warrant; these examples are hand-derived.
+// ---------------------------------------------------------------------------
+
+describe('warrants for preferred stock', () => {
+  const structure = (warrant: Partial<AnalysisPreferredWarrant> = {}): WaterfallAnalysisInputs => ({
+    exitDate: '2026-06-30',
+    common: [{ name: 'Founders', shares: 8 * M }],
+    series: [{ name: 'Series A', shares: 2 * M, originalIssuePrice: 1 }],
+    preferredWarrants: [{ name: 'Lender', series: 'Series A', shares: 100_000, exercisePrice: 1, exercise: 'cash', onSale: 'exercise-or-expire', ...warrant }],
+  })
+  const row = (r: ReturnType<typeof waterfallAnalysis>, holder: string) => r.rows.find((x) => x.holder === holder)
+
+  it('hand-derived: cash exercise at a $30M sale: v = $30.1M / 10.1M shares = $2.980198', () => {
+    const r = waterfallAnalysis(structure(), 30 * M)
+    // The $100,000 Warrant Price joins the proceeds; Series A and the warrant shares convert.
+    expect(row(r, 'Lender')).toMatchObject({ kind: 'preferred-warrant', decision: 'exercise', shares: 100_000, grossProceeds: 298_019.8, exerciseCost: 100_000, total: 198_019.8 })
+    expect(row(r, 'Founders')?.total).toBe(23_841_584.16)
+    expect(row(r, 'Series A')?.total).toBe(5_960_396.04)
+    expect(r.reconciliation).toMatchObject({ equityValue: 30 * M, warrantExerciseCash: 100_000 })
+    expect(r.rows.reduce((a, x) => a + x.total, 0)).toBeCloseTo(30 * M, 6)
+    expect(r.classes.find((c) => c.class === 'Series A warrants')).toMatchObject({ shares: 100_000, total: 198_019.8 })
+  })
+
+  it('hand-derived: net exercise at $30M receives 66,445.18 shares and the same $198,019.80', () => {
+    // x = 100,000 x (1 − 1 / p) with p = $30M / (10M + x): x = (100,000 − 10M / 300) x 300 / 301.
+    const r = waterfallAnalysis(structure({ exercise: 'net' }), 30 * M)
+    const w = row(r, 'Lender')!
+    expect(w.shares).toBeCloseTo(66_445.183, 2)
+    expect(w.sharesWithheld).toBeCloseTo(33_554.817, 2)
+    expect(w.total).toBe(198_019.8)
+    expect(row(r, 'Founders')?.total).toBe(23_841_584.16)
+    expect(r.reconciliation.warrantExerciseCash).toBe(0)
+  })
+
+  it('hand-derived: a $0.50 warrant is in the money while Series A takes its $1.00 preference ($5M sale)', () => {
+    // Exercised shares carry the $1.00 preference: the warrant nets 100,000 x ($1.00 − $0.50).
+    for (const exercise of ['cash', 'net'] as const) {
+      const r = waterfallAnalysis(structure({ exercisePrice: 0.5, exercise }), 5 * M)
+      expect(row(r, 'Lender')?.total, exercise).toBe(50_000)
+      expect(row(r, 'Series A')?.total, exercise).toBe(2 * M)
+      expect(row(r, 'Founders')?.total, exercise).toBe(2_950_000)
+    }
+  })
+
+  it('at the Warrant Price, expired, or assumed, the warrant takes nothing and the rest is unchanged', () => {
+    const without: WaterfallAnalysisInputs = { ...structure(), preferredWarrants: undefined }
+    const base = waterfallAnalysis(without, 2 * M)
+    // $2M: Series A takes its $2M preference; a share is worth exactly the $1.00 Warrant Price.
+    const atPrice = waterfallAnalysis(structure(), 2 * M)
+    expect(row(atPrice, 'Lender')).toMatchObject({ decision: 'out-of-the-money', total: 0 })
+    expect(row(atPrice, 'Series A')?.total).toBe(row(base, 'Series A')?.total)
+    const expired = waterfallAnalysis(structure({ expiresOn: '2026-06-29' }), 30 * M)
+    expect(row(expired, 'Lender')).toMatchObject({ decision: 'expired', total: 0 })
+    expect(row(expired, 'Founders')?.total).toBe(24 * M)
+    expect(row(waterfallAnalysis(structure({ expiresOn: '2026-06-30' }), 30 * M), 'Lender')?.decision).toBe('exercise')
+    expect(row(waterfallAnalysis(structure({ onSale: 'assumed' }), 30 * M), 'Lender')).toMatchObject({ decision: 'assumed', total: 0 })
+  })
+
+  it('inline terms, scenarios and sweeps resolve exercise at each exit value', () => {
+    const inline = structure({ series: undefined, terms: { originalIssuePrice: 1, seniority: 1 } })
+    expect(row(waterfallAnalysis(inline, 30 * M), 'Lender')?.total).toBe(198_019.8)
+    const sc = waterfallScenarios(structure(), [2 * M, 30 * M])
+    expect(sc.scenarios.map((s) => s.rows.find((x) => x.holder === 'Lender')?.decision)).toEqual(['out-of-the-money', 'exercise'])
+    const sw = waterfallSweep(structure(), [2 * M, 30 * M])
+    expect(sw.points.map((p) => p.byClass.find((c) => c.class === 'Series A warrants')?.total)).toEqual([0, 198_019.8])
+    for (const p of sw.points) expect(p.byClass.reduce((a, c) => a + c.total, 0)).toBeCloseTo(p.equityValue, 6)
+  })
+
+  it('unexercised warrants count in a pre-money safe Liquidity Capitalization; other entrypoints reject them', () => {
+    const inputs: WaterfallAnalysisInputs = { ...structure(), safes: [{ name: 'Safe', amount: 1 * M, preMoneyCap: 10.1 * M }] }
+    // Base: 8M + 2M + 100,000 warrant shares = 10.1M, so the safe converts into 1,000,000 shares.
+    expect(waterfallAnalysis(inputs, 2.5 * M).schedule.securities.find((s) => s.name === 'Safe')?.shares).toBe(1 * M)
+    expect(waterfallAnalysis(inputs, 40 * M).schedule.securities.find((s) => s.name === 'Safe')?.shares).toBe(1 * M)
+    expect(() => waterfallBreakpoints(structure())).toThrow(/preferred warrants/)
+    expect(() => earnoutWaterfall(structure(), { upfront: 1, contingent: [] })).toThrow(/preferred warrants/)
+    expect(() => conversionEquilibrium(structure(), 1)).toThrow(/preferred warrants/)
+    expect(() => waterfallAnalysis(structure({ series: 'Series B' }), 1)).toThrow(/not in inputs.series/)
+    expect(() => waterfallAnalysis(structure({ terms: { originalIssuePrice: 1 } }), 1)).toThrow(/not both/)
   })
 })

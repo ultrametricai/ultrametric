@@ -541,7 +541,7 @@ breakpoint schedule that the 409A prototype's option-pricing method reuses.
 | `safeLiquidityShares` | safes, outstanding shares | each safe's conversion shares and Liquidity Price |
 | `conversionIndifferencePrice` | series, other shares | the sale price where preference and conversion pay the same |
 | `allocateCents` | total dollars, weights | proportional whole-cent split that sums exactly |
-| `waterfallAnalysis` | common, options/warrants with exercise prices, preferred series (multiple, participation, cap, seniority, dividends, conversion ratio), post-money, pre-money, discount-only and unelected MFN safes, notes (day count, simple or annual compounding, maturity stop), debt, expenses, carve-out, escrow, exit value | per-holder rows in cents with decisions and escrow split, per-class totals and per-share values, the reconciliation |
+| `waterfallAnalysis` | common, options/warrants with exercise prices, preferred series (multiple, participation, cap, seniority, dividends, conversion ratio), post-money, pre-money, discount-only and unelected MFN safes, notes (day count, simple or annual compounding, maturity stop), warrants for preferred stock (Warrant Price, cash or net exercise, expiry, exercised or assumed in a sale), debt, expenses, carve-out, escrow, exit value | per-holder rows in cents with decisions and escrow split, per-class totals and per-share values, the reconciliation |
 | `waterfallBreakpoints` | the same inputs | the equity values where each security starts or stops sharing, and each tranche's share fractions by security and class |
 | `waterfallSweep` | the same inputs, a list or range of exit values | per-class proceeds at each exit value |
 | `waterfallScenarios` | the same inputs, a list of exit values | per-holder rows, per-class totals and the reconciliation at each exit value, with the breakpoint schedule |
@@ -605,6 +605,22 @@ Conversion Amount pass its Discount Rate. Discount-only safes stay out of the po
 safes' Liquidity Capitalization because their share count moves with the exit value. In a mixed outcome,
 Conversion Amounts stay fixed from the all-safes-included solve (the guide's Appendix II Q4
 convention); a strict §C.1 recomputation excluding cashed-out safes is not performed.
+
+A warrant for preferred stock is its own security. Its terms follow a lender Warrant to
+Purchase Stock filed on EDGAR (Alimera Sciences, warrant to MidCap Funding III, 2011): in a
+cash acquisition the holder exercises immediately before closing or the warrant expires
+(§1.6.2(A)), and in other acquisitions the acquirer assumes it (§1.6.2(C)). Each warrant states
+its Warrant Price, its exercise method (cash under §1.1, or net under §1.2, receiving shares x
+(FMV − Warrant Price) / FMV), its expiry and its sale treatment. A warrant is exercised when a
+share it buys is worth more than the Warrant Price in the deal; the exercised shares carry the
+series terms with no accrued dividends, and cash paid in joins the proceeds. The exercise
+decision depends on the exit value, so `waterfallAnalysis`, `waterfallScenarios` and
+`waterfallSweep` accept preferred warrants and the other entry points reject them. The
+examples are hand-derived: 8,000,000 common, 2,000,000 Series A at $1.00 (1x
+non-participating) and a 100,000-share Series A warrant at $1.00. At a $30 million sale the
+warrant is exercised and every share is worth $30.1 million / 10.1 million = $2.980198, so the
+warrant nets $198,019.80 under either exercise method (net exercise receives 66,445.18 shares).
+At $2 million a Series A share is worth exactly the Warrant Price and the warrant expires.
 
 **Sources.** YC Post-Money Safe User Guide §A.3, §A.5–A.6, §C.1, Appendix II Example 1 —
 PDF linked from https://www.ycombinator.com/documents · Cooley GO glossary, "Preferred
