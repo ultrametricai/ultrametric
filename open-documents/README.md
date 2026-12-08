@@ -230,6 +230,14 @@ permit that stay link-only records above and are cited from the template's
 - Rev. Proc. 2012-29 and IRS Form 15620: U.S. government works (17 U.S.C. § 105). The 83(b)
   template adapts the Rev. Proc. sample election.
 
+The UK set (jurisdiction `UK`) is original text for a private company limited by shares
+registered in England and Wales under the Companies Act 2006, with EMI and non-tax-advantaged
+options under ITEPA 2003. It copies no third-party form; the Cooley GO UK and SeedLegals records
+above stay link-only, and the government model articles are cited where a template relies on
+them. Pound amounts are `decimal` fields printed after a `£` sign, because the `money` type prints
+dollars. The board resolution records the follow-on duties: the register entry (s 554), the share
+certificate (s 769), the SH01 return of allotment within one month (s 555), and EMI notice to HMRC.
+
 Every body carries the same notice: it is not legal advice and counsel reviews it before
 anyone signs. Example values in `registry.json` are fictional.
 
@@ -245,6 +253,12 @@ anyone signs. Example values in `registry.json` are fictional.
 | [Stock certificate](templates/us-de-stock-certificate.md) | us-de-stock-certificate | Apache 2.0, original | 8 Del. C. §§ 151(f), 158, 202(a) |
 | [Notice of issuance of uncertificated shares](templates/us-de-uncertificated-share-notice.md) | us-de-uncertificated-share-notice | Apache 2.0, original | 8 Del. C. §§ 151(f), 202(a) |
 | [Equity incentive plan](templates/us-de-equity-incentive-plan.md) | us-de-equity-incentive-plan | Apache 2.0, original | 26 U.S.C. § 422; Treas. Reg. §§ 1.409A-1, 1.422-3; Rule 701; 8 Del. C. § 157 |
+| [EMI option agreement](templates/uk-emi-option-agreement.md) | uk-emi-option-agreement | Apache 2.0, original | ITEPA 2003 Sch 5 paras 5-7, 25-30, 35-38, 44; FA 2026 s 13 |
+| [Option agreement (non-tax-advantaged)](templates/uk-unapproved-option-agreement.md) | uk-unapproved-option-agreement | Apache 2.0, original | CA 2006 ss 549-551, 580; ITEPA 2003 ss 475, 476 |
+| [Share subscription letter](templates/uk-share-subscription-letter.md) | uk-share-subscription-letter | Apache 2.0, original | CA 2006 ss 554, 555, 580, 582, 769 |
+| [Board resolution or minutes: allotment of shares and grant of options](templates/uk-board-allotment-resolution.md) | uk-board-allotment-resolution | Apache 2.0, original | CA 2006 ss 30, 44, 248, 549-551, 554, 555, 561, 565, 566, 569-571, 769; Model Articles art 8; ITEPA 2003 Sch 5 para 44 |
+| [Members' written resolution: authority to allot and pre-emption disapplication](templates/uk-shareholder-written-resolution.md) | uk-shareholder-written-resolution | Apache 2.0, original | CA 2006 ss 30, 282, 283, 288, 291, 296, 297, 551, 569-571 |
+| [Share certificate](templates/uk-share-certificate.md) | uk-share-certificate | Apache 2.0, original | CA 2006 ss 44, 768, 769; Model Articles art 24 |
 
 ### Template format
 

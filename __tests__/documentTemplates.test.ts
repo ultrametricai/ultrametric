@@ -27,6 +27,15 @@ const EQUITY_SET = [
   'us-de-equity-incentive-plan',
 ]
 
+const UK_SET = [
+  'uk-emi-option-agreement',
+  'uk-unapproved-option-agreement',
+  'uk-share-subscription-letter',
+  'uk-board-allotment-resolution',
+  'uk-shareholder-written-resolution',
+  'uk-share-certificate',
+]
+
 describe('document templates', () => {
   it('the committed templates pass every invariant', () => {
     expect(validateDocumentTemplates()).toEqual([])
@@ -35,6 +44,64 @@ describe('document templates', () => {
   it('covers the US/Delaware equity document set', () => {
     const ids = loadTemplateRegistry().templates.map((t) => t.id)
     for (const id of EQUITY_SET) expect(ids, id).toContain(id)
+  })
+
+  it('covers the UK (England and Wales) equity document set as original text', () => {
+    const registry = loadTemplateRegistry()
+    for (const id of UK_SET) {
+      const t = registry.templates.find((x) => x.id === id)
+      expect(t, id).toBeDefined()
+      expect(t!.jurisdiction).toBe('UK')
+      expect(t!.source.kind).toBe('original')
+      expect(t!.license).toBe('apache-2.0')
+      expect(t!.authorities.every((a) => a.url.startsWith('https://www.legislation.gov.uk/') || a.url.startsWith('https://www.gov.uk/')), id).toBe(true)
+      expect(t!.fields.some((f) => f.type === 'money'), `${id} prints pounds, not money`).toBe(false)
+    }
+  })
+
+  it('states every ITEPA 2003 Sch 5 para 37 item in the EMI option agreement', () => {
+    const t = loadTemplateRegistry().templates.find((x) => x.id === 'uk-emi-option-agreement')!
+    const out = renderTemplate(loadTemplateBody(t), t.fields, { ...t.example, performanceConditions: 'annual revenue of £1,000,000' })
+    expect(out).toContain('Date of grant: May 4, 2026')
+    expect(out).toContain('granted under the provisions of Schedule 5')
+    expect(out).toContain('Number of shares that may be acquired: 12,000')
+    expect(out).toContain('Exercise price per Option Share: £0.50')
+    expect(out).toContain('When the option may be exercised:')
+    expect(out).toContain('Performance conditions: annual revenue of £1,000,000')
+    expect(out).toContain('no later than 15 years after the date of grant')
+    expect(out).toContain('on or before 6 July following the end of the tax year')
+  })
+
+  it('requires an allotment or grant in the board resolution and a resolution in the members\' resolution', () => {
+    const registry = loadTemplateRegistry()
+    for (const id of ['uk-board-allotment-resolution', 'uk-shareholder-written-resolution']) {
+      const t = registry.templates.find((x) => x.id === id)!
+      const actions = Object.fromEntries(Object.entries(t.example).filter(([key]) => !t.requires_any!.includes(key)))
+      expect(() => renderTemplate(loadTemplateBody(t), t.fields, actions, t.requires_any)).toThrow(/one of .* is required/)
+    }
+    const board = registry.templates.find((x) => x.id === 'uk-board-allotment-resolution')!
+    const out = renderTemplate(loadTemplateBody(board), board.fields, board.example, board.requires_any)
+    expect(out).toContain('return of allotment on form SH01, with a statement of capital, within one month after the allotment (section 555)')
+  })
+
+  it('circulates the directors\' statement with a section 571 disapplication', () => {
+    const t = loadTemplateRegistry().templates.find((x) => x.id === 'uk-shareholder-written-resolution')!
+    const body = loadTemplateBody(t)
+    const general = renderTemplate(body, t.fields, t.example, t.requires_any)
+    expect(general).not.toContain('section 571(6)')
+    const specific = renderTemplate(body, t.fields, { ...t.example, disapplication: 'specified allotment (section 571)' }, t.requires_any)
+    expect(specific).toContain("Directors' statement under section 571(6)")
+    expect(specific).toContain('as section 571(7) requires')
+  })
+
+  it('renders the share certificate for each Companies Act 2006 s 44 execution method', () => {
+    const t = loadTemplateRegistry().templates.find((x) => x.id === 'uk-share-certificate')!
+    const body = loadTemplateBody(t)
+    for (const executionMethod of ['two authorised signatories', 'director and witness', 'common seal']) {
+      const out = renderTemplate(body, t.fields, { ...t.example, executionMethod })
+      expect(out.includes('Witness name: Riley Placeholder')).toBe(executionMethod === 'director and witness')
+      expect(out.includes('common seal of the Company was affixed')).toBe(executionMethod === 'common seal')
+    }
   })
 
   it('keeps YC SAFE text out: the SAFE is original and links the YC forms', () => {
