@@ -7,6 +7,12 @@
 # citing newly-added evidence ids), derive, and intervals. See rankings-engine/scripts/spike-engine.ts
 # for the full contract; the founder-visible state renders at the unlinked /queue page.
 #
+# Dispatch with bring_up=true (plus category and product) brings up an approved product staged
+# in rankings-engine/seeds/approved-products-pending.json: the pass moves the record into its
+# arena's products.json and judges it in the same run, so the roster row, evidence, verdicts,
+# and derived outputs land in one PR (lib/data.ts requires a verdict for every rostered cell,
+# which is why the roster append and the judge pass must land together).
+#
 # The judge's cellHash cache means an unchanged product costs no LLM calls — a spike on a quiet
 # vendor is nearly free, so the daily cadence is safe. Results land as a PR (never a direct
 # push) so ranking changes stay reviewable under the re-judge stability policy.
@@ -28,6 +34,10 @@ on:
       product:
         description: 'Product id to spike (requires category too)'
         required: false
+      bring_up:
+        description: 'true: move the product from rankings-engine/seeds/approved-products-pending.json into its arena roster and run its first full pass (requires category and product)'
+        required: false
+        default: 'false'
 
 permissions:
   contents: write
@@ -80,8 +90,13 @@ jobs:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           INPUT_CATEGORY: ${{ github.event.inputs.category }}
           INPUT_PRODUCT: ${{ github.event.inputs.product }}
+          INPUT_BRING_UP: ${{ github.event.inputs.bring_up }}
         run: |
-          if [ -n "$INPUT_CATEGORY" ] && [ -n "$INPUT_PRODUCT" ]; then
+          # Inputs stay quoted and are validated by the script: a bring-up target must match a
+          # staged seed record and an existing arena, a spike target must match a queue entry.
+          if [ "$INPUT_BRING_UP" = "true" ]; then
+            pnpm tsx rankings-engine/scripts/spike-engine.ts --process --bring-up --category "$INPUT_CATEGORY" --product "$INPUT_PRODUCT" --issue-body /tmp/spike-issue.md
+          elif [ -n "$INPUT_CATEGORY" ] && [ -n "$INPUT_PRODUCT" ]; then
             pnpm tsx rankings-engine/scripts/spike-engine.ts --process --category "$INPUT_CATEGORY" --product "$INPUT_PRODUCT" --issue-body /tmp/spike-issue.md
           else
             pnpm tsx rankings-engine/scripts/spike-engine.ts --process --issue-body /tmp/spike-issue.md
@@ -111,8 +126,13 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RUN_ID: ${{ github.run_id }}
+          INPUT_CATEGORY: ${{ github.event.inputs.category }}
+          INPUT_PRODUCT: ${{ github.event.inputs.product }}
+          INPUT_BRING_UP: ${{ github.event.inputs.bring_up }}
         run: |
-          if git diff --quiet -- open-rankings rankings-engine/cache; then
+          # rankings-engine/seeds is in both path lists for the bring-up move (the staged
+          # record leaves the seeds file in the same commit that rosters it).
+          if git diff --quiet -- open-rankings rankings-engine/cache rankings-engine/seeds; then
             echo "No changes — done."
             exit 0
           fi
@@ -121,14 +141,22 @@ jobs:
           git config user.name "ultrametric-spike-engine"
           git config user.email "noreply@ultrametric.ai"
           git checkout -b "$BRANCH"
-          git add open-rankings rankings-engine/cache README.md
-          git commit -m "chore(spike-engine): queue re-rank + top-of-queue spike pass"
+          git add open-rankings rankings-engine/cache rankings-engine/seeds README.md
+          if [ "$INPUT_BRING_UP" = "true" ]; then
+            git commit -m "feat(spike-engine): bring up $INPUT_CATEGORY/$INPUT_PRODUCT from the approved-products seed file"
+            TITLE="spike-engine: bring-up $INPUT_CATEGORY/$INPUT_PRODUCT"
+            BODY="Bring-up of an approved product staged in rankings-engine/seeds/approved-products-pending.json: this PR moves the record into its arena's products.json and carries the evidence, verdicts, and derived outputs from the same scoped pass (crawl → extract → collect-community → probe → judge → derive → logos → intervals). A first pass has no churn baseline, so every cell is a fresh judgment; the staging contract and decision-record citations are in the seed file's description."
+          else
+            git commit -m "chore(spike-engine): queue re-rank + top-of-queue spike pass"
+            TITLE="spike-engine: queue + spike pass"
+            BODY="Automated spike-engine run (rankings-engine/scripts/spike-engine.ts). Any verdict flips already passed the churn policy (kept only when citing newly-added evidence ids) — review the queue state at /queue and the diff before merging."
+          fi
           git push -u origin "$BRANCH"
           # Same org-policy fallback as story-runner: if Actions may not open PRs, leave an
           # issue carrying the compare link so the run is never silently stranded.
           if ! gh pr create \
-            --title "spike-engine: queue + spike pass" \
-            --body "Automated spike-engine run (rankings-engine/scripts/spike-engine.ts). Any verdict flips already passed the churn policy (kept only when citing newly-added evidence ids) — review the queue state at /queue and the diff before merging." \
+            --title "$TITLE" \
+            --body "$BODY" \
             --base main --head "$BRANCH"; then
             gh issue create \
               --title "spike-engine: run ready on $BRANCH" \
