@@ -21,7 +21,7 @@ Track every investment on a real cap table from day one — even informal rounds
 | Elapsed including waits | ~1 h |
 | Agent support | partial |
 
-Carta integration is planned. Cap table setup requires manual data entry or document upload.
+Cap table tools with an API or MCP server can propose a ledger from a spreadsheet or vendor export and record founding shares and SAFEs. Tracing each entry to executed documents and approvals stays with the equity owner and counsel.
 
 <a id="artifacts"></a>
 
@@ -70,8 +70,9 @@ human · ~10 min
 
 Compare cap-table tools for the company’s jurisdiction, security types and expected financing or employee-equity activity. Examine permissions, transaction history, document links, modeling and exports with the people maintaining the records. Establish which legal registers and filings need separate maintenance, then choose a system that fits those responsibilities and the existing documents.
 
-- Vendor options: Carta, Pulley
+- Vendor options: Carta, Pulley, Ultrametric Cap Table (ours)
 - Ranked market: [equity-management](../../open-rankings/equity-management)
+- Ultrametric Cap Table is built by Ultrametric Inc, which publishes these processes. An agent works its ledger through the hosted API, the MCP server at https://api.ultrametric.ai/mcp, or the ultrametric CLI. Cap table access is open to signed-in organization members with the required workspace permissions.
 
 <a id="step-2"></a>
 
@@ -90,6 +91,7 @@ manual form/portal · ~15 min
 Reconstruct founding ownership from executed issuances, corporate approvals, consideration evidence and applicable registers. Match each holder to share class, quantity, issue date and restrictions. Separate authorized capital, issued shares and the unallocated reserve. The equity administrator enters supported opening holdings and takes gaps or conflicting documents to counsel, using the appropriate local register or depository process.
 
 - Produces: Cap table record
+- With Ultrametric Cap Table, `reconcile_cap_table` in `import` mode turns a founder's spreadsheet or a Pulley or Carta CSV export into a proposed ledger and saves nothing (CLI: `ultrametric cap-table import holders.csv --company <company-id>`). It lists missing fields and unresolved rows; take those values from the executed documents. After the equity administrator confirms, `preview_cap_table_update` checks each batch and `save_update` records it against the previewed ledger revision.
 
 Options:
   - **Default — Enter founding shares** — manual form/portal · ~15 min
@@ -127,6 +129,8 @@ manual form/portal · ~20 min
 
 Record investments from executed agreements and funding evidence, including investor, amount, instrument version, conversion terms and side-letter rights. Keep outstanding convertibles separate from issued equity and identify modeled conversion scenarios as projections. The authorized equity administrator reconciles totals to finance’s receipts and resolves differences between the records and controlling documents.
 
+- In Ultrametric Cap Table, SAFEs and notes are recorded as ledger events through the same preview and save calls. `get_cap_table` with `convertibles` (CLI: `cap-table show --as-converted` or `--price-per-share`) adds a fully diluted view with the instruments converted and lists the conversion assumptions and any instrument left unconverted. Label that view a projection.
+
 <a id="step-4"></a>
 
 ### 4. Verify cap table
@@ -135,6 +139,8 @@ human · ~15 min · human approval every run
 
 
 Trace the opening cap table to the charter, issuance approvals, agreements, consideration evidence and local ownership records. Reconcile class totals, option reserve, outstanding convertibles and fully diluted assumptions for omissions or double counting. Resolve unexplained differences with the equity owner and send legal defects to counsel; correcting a software entry alone cannot repair deficient corporate authority.
+
+- `get_cap_table` in Ultrametric Cap Table returns integrity errors and warnings with event IDs, and its `approvals` collection lists each issuance with its linked approval document. Integrity findings do not block saves, so the reviewer resolves each one before approving the table.
 
 
 <a id="by-country"></a>
