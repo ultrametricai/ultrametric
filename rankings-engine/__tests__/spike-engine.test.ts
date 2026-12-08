@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -319,13 +320,44 @@ describe('spike-engine bring-up', () => {
     expect(() => parseArgs(['--process', '--bring-up'])).toThrow(/--category/)
   })
 
-  it('the workflow stages the seeds file and the fetched logo alongside the arena data in the PR step', () => {
+  it('the workflow detects new logos and stages them alongside seed and roster edits', () => {
     const workflow = fs.readFileSync(path.resolve(__dirname, '../../.github/workflows/spike-engine.yml'), 'utf8')
-    const lines = workflow.split('\n').map((l) => l.trim())
-    expect(lines).toContain(
-      'if git diff --quiet -- open-rankings rankings-engine/cache rankings-engine/seeds public/logos; then',
-    )
-    expect(lines).toContain('git add open-rankings rankings-engine/cache rankings-engine/seeds public/logos README.md')
     expect(workflow).toContain('--process --bring-up --category "$INPUT_CATEGORY" --product "$INPUT_PRODUCT"')
+    const prelude = workflow.match(/- name: Open PR if anything changed\n[\s\S]*?        run: \|\n([\s\S]*?)          pnpm stats/)?.[1]
+    expect(prelude).toBeDefined()
+    const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'spike-workflow-'))
+    const git = (...args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim()
+    const stage = () => execFileSync('bash', ['-e', '-c', prelude!], { cwd, encoding: 'utf8' }).trim()
+    const seed = 'rankings-engine/seeds/approved-products-pending.json'
+    const roster = 'open-rankings/payments/products.json'
+    const logo = 'public/logos/newvendor.png'
+    const write = (file: string, contents: string) => {
+      fs.mkdirSync(path.dirname(path.join(cwd, file)), { recursive: true })
+      fs.writeFileSync(path.join(cwd, file), contents)
+    }
+
+    try {
+      git('init', '-q')
+      write(seed, '{"arenas":{"payments":[{"id":"newvendor"}]}}')
+      write(roster, '[]')
+      write('rankings-engine/cache/existing.json', '{}')
+      write('public/logos/existing.png', 'existing')
+      git('add', '.')
+      git('-c', 'user.name=Test', '-c', 'user.email=test@example.com', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'Base')
+      write('unrelated.txt', 'do not stage')
+      expect(stage()).toContain('No changes')
+      expect(git('diff', '--cached', '--name-only')).toBe('')
+
+      write(logo, 'new logo fixture')
+      expect(stage()).not.toContain('No changes')
+      expect(git('diff', '--cached', '--name-only')).toBe(logo)
+
+      write(seed, '{"arenas":{}}')
+      write(roster, '[{"id":"newvendor"}]')
+      stage()
+      expect(git('diff', '--cached', '--name-only').split('\n')).toEqual([roster, logo, seed])
+    } finally {
+      fs.rmSync(cwd, { recursive: true, force: true })
+    }
   })
 })
