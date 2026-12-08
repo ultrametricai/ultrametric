@@ -324,7 +324,9 @@ omitted issue history returns `needs_review`; an empty list states that there we
 nominal value (by share count when one class is held): individuals and legal persons held
 at least 75% by individuals over the capital less the holdings of venture structures with
 no dependence link (BOI-RSA-ES-20-40-10 § 140-160). Unclassified holders widen the result
-to a range; the condition fails only when the top of the range is below the floor.
+to a range; the condition fails only when the top of the range is below the floor. The
+holdings are a snapshot at grant, so `checkBspceGrant` also needs the stated
+`holdingContinuous` fact before it treats the condition as met.
 
 German virtual share plans (VSOP) and other plan types have no cited rules here; a
 consumer records them with a jurisdiction and a tax-favoured flag and treats them as

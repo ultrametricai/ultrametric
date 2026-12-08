@@ -484,6 +484,9 @@ export type BspceFacts = {
   /** The holdings at grant, from which the share is computed when naturalPersonHoldingPct is
    * omitted (see bspceNaturalPersonHolding). */
   holdings?: BspceHoldingFacts;
+  /** Stated with `holdings`: the computed holding has been held directly and continuously.
+   * The holdings are a snapshot at grant and do not show continuity. */
+  holdingContinuous?: boolean;
   subjectToCorporateTax?: boolean;
   /** Created by concentration, restructuring, extension or takeover of existing activities. */
   createdByRestructuring?: boolean;
@@ -630,6 +633,12 @@ export function checkBspceGrant(facts: BspceFacts): {
       failed("NATURAL_PERSON_HOLDING", company, `Individuals and qualifying legal persons hold at most ${computed.high}% of the capital, excluding venture investors; at least ${holdingFloor}% is required.`);
     else if (dec(computed.low).lt(holdingFloor))
       review("HOLDING_UNCLASSIFIED", company, `Individuals hold between ${computed.low}% and ${computed.high}% of the capital depending on holders ${computed.unclassified.join(", ")}. Record whether each is an individual, a legal person held at least 75% by individuals, an excluded venture investor or another holder.`);
+    if (computed.low !== null && computed.high !== null && !dec(computed.high).lt(holdingFloor)) {
+      if (facts.holdingContinuous === false)
+        failed("HOLDING_NOT_CONTINUOUS", company, "The individual holding must be held directly and continuously.");
+      else if (facts.holdingContinuous === undefined)
+        review("HOLDING_CONTINUITY_UNKNOWN", company, "The holding is measured at grant. Record whether it has been held directly and continuously.");
+    }
   } else if (facts.naturalPersonHoldingPct === undefined)
     review("HOLDING_UNKNOWN", company, `Record the share of capital held directly and continuously by individuals (at least ${holdingFloor}%).`);
   else if (!Number.isFinite(facts.naturalPersonHoldingPct) || facts.naturalPersonHoldingPct < 0 || facts.naturalPersonHoldingPct > 100)

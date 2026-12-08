@@ -230,7 +230,9 @@ describe('checkBspceGrant', () => {
     }
     expect(bspceNaturalPersonHolding(facts)).toEqual({ low: '15', high: '15', unclassified: [] })
     const { naturalPersonHoldingPct: _pct, ...rest } = eligible
-    expect(checkBspceGrant({ ...rest, holdings: facts })).toMatchObject({ status: 'conditions_met', findings: [] })
+    expect(checkBspceGrant({ ...rest, holdings: facts, holdingContinuous: true })).toMatchObject({ status: 'conditions_met', findings: [] })
+    expect(checkBspceGrant({ ...rest, holdings: facts }).findings.map((f) => f.code)).toEqual(['HOLDING_CONTINUITY_UNKNOWN'])
+    expect(checkBspceGrant({ ...rest, holdings: facts, holdingContinuous: false }).status).toBe('conditions_not_met')
     // Before 2026 the floor was 25%.
     expect(checkBspceGrant({ ...rest, grantDate: '2025-12-31', holdings: facts }).findings.map((f) => f.code)).toEqual(['NATURAL_PERSON_HOLDING'])
   })
@@ -245,7 +247,7 @@ describe('checkBspceGrant', () => {
     }
     expect(bspceNaturalPersonHolding(facts)).toEqual({ low: '10', high: '100', unclassified: ['fund'] })
     const { naturalPersonHoldingPct: _pct, ...rest } = eligible
-    expect(checkBspceGrant({ ...rest, holdings: facts }).findings.map((f) => f.code)).toEqual(['HOLDING_UNCLASSIFIED'])
+    expect(checkBspceGrant({ ...rest, holdings: facts, holdingContinuous: true }).findings.map((f) => f.code)).toEqual(['HOLDING_UNCLASSIFIED'])
     const other = { ...facts, holders: [{ id: 'founder', kind: 'individual' as const }, { id: 'fund', kind: 'other' as const }] }
     expect(checkBspceGrant({ ...rest, holdings: other }).status).toBe('conditions_not_met')
     const noNominal = { ...facts, classes: [{ id: 'ordinary' }, { id: 'preferred' }] }
