@@ -8,7 +8,9 @@ full Shopify schema, and JSON data responses do not establish API specifications
 for the Colorado and Texas datasets. Those observations remain in the evidence
 packs. Missing paths, keyword absence and client-rendered pages leave capabilities
 unverified; they do not establish product-wide absence. Existing published
-judgments and negative results are preserved.
+judgments and negative results are preserved. The ledger keeps inconclusive and
+withheld entries in `unresolvedCells`, outside the scheduler's completed `cells`
+coverage, so this wave does not remove them from the research queue.
 
 The replay script checks its explicit markers, HTTP statuses and POST response.
 It does not revalidate every excerpt clause or every historical observation.
