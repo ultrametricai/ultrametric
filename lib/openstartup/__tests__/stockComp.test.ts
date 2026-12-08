@@ -14,6 +14,7 @@ import {
   type StockCompEvent,
   type StockCompGrant,
   type StockCompInput,
+  type EpsPeriodInput,
 } from '../stockComp'
 
 const years = (from: string, to: string) => ({ from, to, frequency: 'year' as const })
@@ -1676,6 +1677,80 @@ describe('Earnings per share (ASC 260-10-45-22 to 45-29A; 45-60B to 45-68B)', ()
     expect(Math.abs(p.grants[0].averageUnrecognizedCost - 4_500)).toBeLessThan(5)
     expect(Math.abs(p.incrementalShares - 250)).toBeLessThanOrEqual(1)
     expect(p.diluted).toBe(1.99)
+  })
+  const epsRun = (grants: StockCompGrant[], period: Partial<EpsPeriodInput>, extra: Partial<StockCompInput> = {}) =>
+    stockCompensationReport({
+      policy: { attribution: 'graded', forfeitures: 'as-occur' },
+      grants,
+      eps: { periods: [{ from: '2025-01-01', to: '2025-12-31', netIncome: 100_000, weightedAverageShares: 50_000, averageSharePrice: 6, ...period }] },
+      report: years('2025-01-01', '2025-12-31'),
+      ...extra,
+    }).eps
+  it('vested restricted stock is already in the share count; only unvested shares are potential shares', () => {
+    const rsa: StockCompGrant = {
+      id: 'r',
+      type: 'rsa',
+      grantDate: '2024-01-01',
+      quantity: 200,
+      fairValuePerUnit: 1,
+      tranches: [
+        { vestDate: '2024-06-01', quantity: 100 },
+        { vestDate: '2027-01-01', quantity: 100 },
+      ],
+    }
+    expect(epsRun([rsa], {}).periods[0].grants[0].averageUnits).toBe(100)
+  })
+  it('an award that finishes vesting mid-period drops out of the average unrecognized cost', () => {
+    // $6,000 left on January 1, fully recognized by July 2: about $1,500 on average.
+    const g: StockCompGrant = {
+      id: 'o',
+      type: 'option',
+      grantDate: '2024-07-02',
+      quantity: 6_000,
+      exercisePrice: 5,
+      expirationDate: '2034-07-02',
+      fairValuePerUnit: 2,
+      tranches: [{ vestDate: '2025-07-02', quantity: 6_000 }],
+    }
+    const row = epsRun([g], {}).periods[0].grants[0]
+    expect(Math.abs(row.averageUnrecognizedCost - 1_500)).toBeLessThan(20)
+  })
+  it('a participating balance that changes in the period needs the dividends paid to the awards', () => {
+    const rsa: StockCompGrant = { id: 'p', type: 'rsa', grantDate: '2025-07-01', quantity: 1_000, fairValuePerUnit: 5, tranches: [{ vestDate: '2028-07-01', quantity: 1_000 }] }
+    const without = epsRun([rsa], { dividendsPerShare: 1 }, { eps: undefined })
+    expect(without.status).toBe('needs_review')
+    const changed = stockCompensationReport({
+      policy: { attribution: 'graded', forfeitures: 'as-occur' },
+      grants: [rsa],
+      eps: {
+        periods: [{ from: '2025-01-01', to: '2025-12-31', netIncome: 100_000, weightedAverageShares: 50_000, averageSharePrice: 6, dividendsPerShare: 1 }],
+        participatingGrantIds: ['p'],
+      },
+      report: years('2025-01-01', '2025-12-31'),
+    }).eps
+    expect(changed.missing[0]).toMatch(/give dividendsToAwards/)
+    const stated = stockCompensationReport({
+      policy: { attribution: 'graded', forfeitures: 'as-occur' },
+      grants: [rsa],
+      eps: {
+        periods: [{ from: '2025-01-01', to: '2025-12-31', netIncome: 100_000, weightedAverageShares: 50_000, averageSharePrice: 6, dividendsPerShare: 1, dividendsToAwards: 0 }],
+        participatingGrantIds: ['p'],
+      },
+      report: years('2025-01-01', '2025-12-31'),
+    }).eps
+    expect(stated.status).toBe('computed')
+    expect(stated.periods[0].twoClass!.distributedToAwards).toBe(0)
+  })
+  it('a service award given a performance condition by modification is listed for review', () => {
+    const g: StockCompGrant = { ...ex8, id: 'm', forfeitureEstimates: undefined }
+    const r = stockCompensationReport({
+      policy: { attribution: 'graded', forfeitures: 'as-occur' },
+      grants: [{ ...g, performance: undefined }],
+      events: [{ type: 'modify', grantId: 'm', date: '2025-06-01', kind: 'other', fairValueBefore: 1, fairValueAfter: 1, modifiedConditionId: 'new' }],
+      eps: { periods: [{ from: '2025-01-01', to: '2025-12-31', netIncome: 1, weightedAverageShares: 10, averageSharePrice: 44 }] },
+      report: years('2025-01-01', '2025-12-31'),
+    })
+    expect(r.eps.missing[0]).toMatch(/grant m: performance-condition awards/)
   })
   it('IFRS reporting returns needs_review: IAS 33 is not modeled', () => {
     const r = stockCompensationReport({ ...ex8Input(97_385_602), framework: 'ifrs', grants: [{ ...ex8, forfeitureEstimates: [{ asOf: '2025-01-01', annualRate: 0.03 }] }] })

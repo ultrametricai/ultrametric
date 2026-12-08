@@ -404,6 +404,10 @@ export interface EpsPeriodInput {
   averageSharePrice: number
   /** Dividends declared per common share in the period (two-class method). */
   dividendsPerShare?: number
+  /** Dividends paid in the period on participating awards expected to vest (charged to
+   * retained earnings). Needed when the participating balance changes during the period;
+   * otherwise dividendsPerShare × the awards expected to vest. */
+  dividendsToAwards?: number
 }
 export interface EpsInputs {
   periods: EpsPeriodInput[]
@@ -568,6 +572,7 @@ export const StockCompInputSchema = z.object({
           weightedAverageShares: z.number(),
           averageSharePrice: z.number(),
           dividendsPerShare: z.number().optional(),
+          dividendsToAwards: z.number().optional(),
         }),
       ),
       participatingGrantIds: z.array(z.string()).optional(),
@@ -1916,7 +1921,8 @@ function computeEps(
   for (const id of participating) if (!ids.has(id)) throw new RangeError(`eps.participatingGrantIds names unknown grant ${id}`)
   // Unrecognized cost of the units actually outstanding (ASC 260-10-45-29A): as-occur.
   const actual: StockCompPolicy = { attribution: policy.attribution, forfeitures: 'as-occur' }
-  const conditioned = (m: GrantModel) => m.g.tranches.some((t) => t.conditionId !== undefined) || (m.g.performance ?? []).length > 0
+  const conditioned = (m: GrantModel) =>
+    m.g.tranches.some((t) => t.conditionId !== undefined) || (m.g.performance ?? []).length > 0 || m.pieces.some((p) => p.vestConditions.length > 0)
   for (const m of models) {
     if (m.liability) continue
     if (conditioned(m)) missing.push(`grant ${m.g.id}: performance-condition awards are contingently issuable shares (ASC 260-10-45-48 to 45-57); not computed`)
@@ -1938,6 +1944,7 @@ function computeEps(
     const rows: (EpsGrantRow & { participating: boolean })[] = []
     let participatingUnits = 0
     let notExpected = 0
+    let changedParticipating = false
     for (const m of models) {
       if (m.liability || m.grantDay > b || conditioned(m) || m.g.type === 'sar') continue
       const strikeOf = (d: number) => (m.g.type === 'option' ? latestAt(m.priceHistory, d).price : 0)
@@ -1946,12 +1953,21 @@ function computeEps(
       let unitDays = 0
       let proceedDays = 0
       let unvestedDays = 0
+      // Vested restricted stock is issued and outstanding (in weightedAverageShares); only its
+      // unvested shares are potential shares.
+      const units = (pt: number) =>
+        m.pieces.reduce((s, p) => s + (m.g.type === 'rsa' ? outstandingUnvested(m, p, pt) : outstandingAll(m, p, pt)), 0)
+      let first = -1
+      let last = -1
       points.forEach((pt, i) => {
         const len = (points[i + 1] ?? b + 1) - pt
-        const units = m.pieces.reduce((s, p) => s + outstandingAll(m, p, pt), 0)
-        unitDays += units * len
-        proceedDays += units * strikeOf(pt) * len
-        unvestedDays += m.pieces.reduce((s, p) => s + outstandingUnvested(m, p, pt), 0) * len
+        const n = m.pieces.reduce((s, p) => s + outstandingUnvested(m, p, pt), 0)
+        if (first < 0) first = n
+        last = n
+        const u = units(pt)
+        unitDays += u * len
+        proceedDays += u * strikeOf(pt) * len
+        unvestedDays += n * len
       })
       const averageUnits = unitDays / N
       if (averageUnits === 0) continue
@@ -1959,13 +1975,26 @@ function computeEps(
       // Unrecognized cost at the end of day t, from the facts known by day k.
       const unrec = (t: number, k: number) => Math.max(0, grantCost(m, far, k, actual) - grantCost(m, t, k, actual))
       // Beginning: the day before the period, or for a grant made in it, the grant's full value.
-      const opening = unrec(start - 1, Math.max(start - 1, m.grantDay))
-      const averageUnrecognized = ((opening + unrec(b, b)) / 2) * ((b - start + 1) / N)
+      // Between the opening, each vesting in the period and the close the remaining cost is
+      // averaged linearly (Example 8 averages the opening and closing balances, with
+      // forfeitures taken as ratable), so an award that finishes vesting mid-period drops out.
+      const marks = [start - 1, b]
+      for (const p of m.pieces) {
+        const v = vestDayAt(p, b)
+        if (v - 1 > start - 1 && v - 1 < b) marks.push(v - 1)
+        if (v > start - 1 && v < b) marks.push(v)
+      }
+      const ts = [...new Set(marks)].sort((x, y) => x - y)
+      const values = ts.map((t, i) => (i === 0 ? unrec(t, Math.max(t, m.grantDay)) : unrec(t, t)))
+      let area = 0
+      for (let i = 0; i + 1 < ts.length; i++) area += ((values[i]! + values[i + 1]!) / 2) * (ts[i + 1]! - ts[i]!)
+      const averageUnrecognized = area / N
       const assumedProceeds = proceedDays / N + averageUnrecognized
       const repurchased = assumedProceeds / price
       const incremental = averageUnits - repurchased
       const isParticipating = participating.has(m.g.id)
       if (isParticipating) {
+        if (first !== last || m.grantDay > a) changedParticipating = true
         participatingUnits += unvestedDays / N
         if (policy.forfeitures === 'estimate')
           notExpected += m.pieces.reduce((s, p) => (isVested(p, b) ? s : s + Math.max(0, baseUnits(p, b) - costUnits(m, p, b, true))), 0)
@@ -1992,7 +2021,9 @@ function computeEps(
       // ASC 260-10-45-60B, 45-68B: dividends to awards not expected to vest are compensation.
       const P = participatingUnits
       const distributedToCommon = dps * W
-      const distributedToAwards = dps * Math.max(0, P - notExpected)
+      if (changedParticipating && ep.dividendsToAwards === undefined && dps > 0)
+        missing.push(`eps period ${label}: the participating awards changed during the period; give dividendsToAwards for the dividends each award was entitled to`)
+      const distributedToAwards = ep.dividendsToAwards ?? dps * Math.max(0, P - notExpected)
       const undistributed = ep.netIncome - distributedToCommon - distributedToAwards
       const allocate = (commonShares: number) => (undistributed > 0 ? (undistributed * commonShares) / (commonShares + P) : undistributed)
       basic = (distributedToCommon + allocate(W)) / W
