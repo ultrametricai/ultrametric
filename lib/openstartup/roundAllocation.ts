@@ -547,7 +547,12 @@ export interface ParticipationInput {
   /** allocateProRata's shares offered and rights, when the round allocated pro rata rights.
    * Each right buys its allocatedShares at `closingId` (default: the initial closing). */
   offeredShares?: string
-  rights?: (ProRataAllocation['rights'][number] & { closingId?: string })[]
+  rights?: (ProRataAllocation['rights'][number] & {
+    closingId?: string
+    /** Corporation's documented permitted maximum; required for a partial or declined
+     * election when total elections exceed the offering. */
+    maxPermittedShares?: string
+  })[]
   /** Every new-money request, with the closing it buys at: the holder buys allocatedShares. */
   newMoney?: { holderId: string; closingId: string; requestedShares: string; allocatedShares: string }[]
 }
@@ -566,6 +571,7 @@ export const ParticipationInputSchema = z.object({
     allocatedShares: quantity,
     proRataPct: z.string(),
     closingId: id.optional(),
+    maxPermittedShares: quantity.optional(),
   })).max(1000).optional(),
   newMoney: z.array(z.object({
     holderId: id, closingId: id, requestedShares: quantity, allocatedShares: quantity,
@@ -606,8 +612,8 @@ export interface Participation {
  * cutbacks or limitations". A holder is capped only when every way it could buy was capped:
  * - a pro rata right is capped when elections exceeded the shares offered and were cut back
  *   in proportion: a full take-up at the shares its election kept (allocated less any
- *   oversubscription); a partial or no take-up at floor(entitlement × offered ÷ all
- *   elections), the share a full election would have kept;
+ *   oversubscription); a partial or no take-up requires the corporation's documented
+ *   maxPermittedShares, since its actual election does not establish that maximum;
  * - a new-money request inside the window is capped when the allocation cut it back: at the
  *   shares allocated, which may be zero.
  * A holder with an uncapped right or an uncut request inside the window has no cap; nor does
@@ -656,13 +662,18 @@ export function payToPlayParticipation(input: ParticipationInput): Participation
   const elected = total(rights.map((r) => big(r.electedShares)))
   const offered = big(input.offeredShares ?? '0')
   for (const r of rights) {
+    if (r.maxPermittedShares !== undefined && big(r.maxPermittedShares) < big(r.allocatedShares))
+      fail(`${r.holderId}: maxPermittedShares is below allocatedShares.`)
     holder(r.holderId)
     buy(r.holderId, r.closingId, big(r.allocatedShares))
     const full = r.electedShares === r.entitlementShares && r.electedShares !== '0'
+    if (elected > offered && !full && r.maxPermittedShares === undefined)
+      fail(`${r.holderId}: a partial or declined election requires documented maxPermittedShares when elections exceed offeredShares.`)
     caps.get(r.holderId)!.push(
-      elected <= offered ? null
+      r.maxPermittedShares !== undefined ? big(r.maxPermittedShares)
+      : elected <= offered ? null
       : full ? big(r.allocatedShares) - big(r.oversubscriptionShares)
-      : (big(r.entitlementShares) * offered) / elected,
+      : null,
     )
   }
   for (const n of input.newMoney ?? []) {

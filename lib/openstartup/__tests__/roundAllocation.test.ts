@@ -434,7 +434,7 @@ describe('payToPlayParticipation', () => {
 
   it('caps every pro rata right in proportion when elections exceed the shares offered', () => {
     // Super pro rata elections of 900 and 300 for 1,000 offered: × ⅚ → 750 and 250. A
-    // holder that took none of its 600 entitlement could have kept floor(600 × 1,000 ÷ 1,200) = 500.
+    // The fictional notice separately documents a 500-share maximum for holder c, who declined.
     // Right b buys at the second closing and keeps its cap.
     const allocation = allocateProRata({
       offeredShares: '1000',
@@ -450,7 +450,8 @@ describe('payToPlayParticipation', () => {
       closings,
       windowEnds: '2027-04-01',
       offeredShares: allocation.offeredShares,
-      rights: allocation.rights.map((x) => (x.holderId === 'b' ? { ...x, closingId: 'second' } : x)),
+      rights: allocation.rights.map((x) => (x.holderId === 'b' ? { ...x, closingId: 'second' }
+        : x.holderId === 'c' ? { ...x, maxPermittedShares: '500' } : x)),
     })
     expect(r.holders.map((h) => [h.holderId, h.purchasedShares, h.maxPermittedShares])).toEqual([
       ['a', '750', '750'],
@@ -472,6 +473,36 @@ describe('payToPlayParticipation', () => {
     expect(allocation.rights.map((x) => [x.allocatedShares, x.cutbackShares])).toEqual([['1', '0'], ['1', '1']])
     const r = payToPlayParticipation({ closings, offeredShares: allocation.offeredShares, rights: allocation.rights })
     expect(r.holders.map((h) => h.maxPermittedShares)).toEqual(['1', '1'])
+  })
+
+  it('requires a supported maximum for a partial election and carries the shortfall into conversion', () => {
+    const allocation = allocateProRata({
+      offeredShares: '1000',
+      rights: [
+        { holderId: 'a', source: 'investors_rights', heldShares: '900', basisShares: '1000', takeUp: 'full' },
+        { holderId: 'b', source: 'investors_rights', heldShares: '600', basisShares: '1000', takeUp: 'partial', partialShares: '300' },
+      ],
+      newInvestors: [],
+    })
+    // The actual 900:300 elections allocate 750:250. They do not establish the maximum
+    // B was permitted to buy. This fictional notice states 400, supplied independently.
+    const input = { closings, offeredShares: '1000', rights: allocation.rights }
+    expect(() => payToPlayParticipation(input)).toThrow(/documented maxPermittedShares/)
+    const result = payToPlayParticipation({ ...input,
+      rights: allocation.rights.map((r) => r.holderId === 'b' ? { ...r, maxPermittedShares: '400' } : r),
+    })
+    const b = result.holders.find((h) => h.holderId === 'b')!
+    expect(b).toMatchObject({ purchasedShares: '250', maxPermittedShares: '400' })
+    const converted = applyPayToPlay([{
+      holder: 'b', seriesName: 'Seed', preferredShares: 1000, originalIssuePrice: 1,
+      conversionPriceBefore: 1, offeredSecuritiesPurchased: Number(b.purchasedShares),
+      maxPermitted: Number(b.maxPermittedShares),
+    }], { offeredSecurities: 1000, conversion: 'applicable-portion', mechanism: 'convert-to-common' })
+    // 1,000 preferred × (400 required − 250 purchased) ÷ 400 required = 375 converted.
+    expect(converted.holdings[0]).toMatchObject({ preferredConverted: 375, commonIssued: 375 })
+    expect(() => payToPlayParticipation({ ...input,
+      rights: allocation.rights.map((r) => r.holderId === 'b' ? { ...r, maxPermittedShares: '249' } : r),
+    })).toThrow(/below allocatedShares/)
   })
 
   it('caps a request cut to zero, and leaves a holder uncapped when any request was not cut back', () => {

@@ -781,7 +781,9 @@ ones do not; each purchase is a right's or a request's allocated shares at its o
 permitted to buy after cutbacks: a holder is capped when every way it bought was capped,
 that is a pro rata right cut back because elections exceeded the shares offered, or a
 new-money request the allocation cut back. A full take-up is capped at the shares its election
-kept; a partial or no take-up at floor(entitlement × offered ÷ all elections).
+kept. A partial or declined election requires the corporation's documented
+`maxPermittedShares` when elections exceed the offering. The helper rejects missing limits
+instead of inferring an unsupported maximum from the amount elected.
 `roundAllocation.test.ts` also replays one fictional down round with all the terms together:
 a pro rata carve-out across three closings, a pay-to-play window ending at the second
 closing, and broad-based weighted-average anti-dilution readjusted on the cumulative
