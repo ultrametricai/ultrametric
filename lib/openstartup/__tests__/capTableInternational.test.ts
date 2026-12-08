@@ -261,6 +261,12 @@ describe('checkVsopAward', () => {
     ])
     expect(partial.status).toBe('needs_review')
   })
+  it('needs review until the payout date is known', () => {
+    const { payoutDate: _payoutDate, ...unpaid } = full
+    const r = checkVsopAward(unpaid)
+    expect(r.status).toBe('needs_review')
+    expect(r.findings.find((f) => f.code === 'INFLOW_YEAR')?.outcome).toBe('needs_review')
+  })
   it('places stock settlement and non-employees outside the stated rules', () => {
     expect(checkVsopAward({ ...full, settlement: 'stock' }).status).toBe('outside_rules')
     const r = checkVsopAward({ ...full, recipientEmployee: false })

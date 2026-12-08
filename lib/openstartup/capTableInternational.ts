@@ -679,7 +679,7 @@ export function checkVsopAward(facts: VsopFacts): {
     add(
       "INFLOW_YEAR",
       ids.vsopInflowYear.ruleId,
-      "applies",
+      taxYear === null ? "needs_review" : "applies",
       taxYear === null
         ? "A one-off payout is received in the calendar year it flows to the employee (EStG § 38a Abs. 1 Satz 3); record the payout date."
         : `The payout flowed on ${facts.payoutDate}, so it is received in calendar year ${taxYear} (EStG § 38a Abs. 1 Satz 3).`,
