@@ -1599,3 +1599,135 @@ describe('Income tax effects (ASC 718-740; ASC 718-20-55-20 to 55-23 as amended 
   })
 })
 
+describe('Earnings per share (ASC 260-10-45-22 to 45-29A; 45-60B to 45-68B)', () => {
+  // Example 8 (ASC 260-10-55-68 to 55-70, as amended by ASU 2016-09), 20X7 mapped to 2025:
+  // 900,000 at-the-money options at $30, three-year cliff, $14.69 grant-date value, a 3%
+  // forfeiture estimate. 15,000 options are forfeited during the year; the illustration takes
+  // them as ratable, so (900,000 + 885,000) ÷ 2 = 892,500 are outstanding on average. Two
+  // forfeitures of 7,500 with 273 and 92 days left in the year give the same 892,500.
+  const ex8: StockCompGrant = {
+    id: 'ex8',
+    type: 'option',
+    grantDate: '2025-01-01',
+    quantity: 900_000,
+    exercisePrice: 30,
+    expirationDate: '2035-01-01',
+    fairValuePerUnit: 14.69,
+    tranches: [{ vestDate: '2028-01-01', quantity: 900_000 }],
+    forfeitureEstimates: [{ asOf: '2025-01-01', annualRate: 0.03 }],
+  }
+  const ex8Input = (netIncome: number): StockCompInput => ({
+    policy: { attribution: 'graded', forfeitures: 'estimate' },
+    grants: [ex8],
+    events: [
+      { type: 'forfeit', grantId: 'ex8', date: '2025-04-03', quantity: 7_500 },
+      { type: 'forfeit', grantId: 'ex8', date: '2025-10-01', quantity: 7_500 },
+    ],
+    eps: { periods: [{ from: '2025-01-01', to: '2025-12-31', netIncome, weightedAverageShares: 25_000_000, averageSharePrice: 44 }] },
+    report: years('2025-01-01', '2025-12-31'),
+  })
+  it('Example 8: 892,500 options, $26,775,000 + $10,944,050 assumed proceeds, 857,251 repurchased, 35,249 incremental shares', () => {
+    const r = stockCompensationReport(ex8Input(97_385_602))
+    const p = r.eps.periods[0]
+    expect(r.eps.status).toBe('computed')
+    expect(p.grants[0]).toMatchObject({ averageUnits: 892_500, averageUnrecognizedCost: 10_944_050, assumedProceeds: 37_719_050 })
+    expect(Math.floor(p.grants[0].repurchasedShares)).toBe(857_251)
+    expect(p.incrementalShares).toBe(35_249)
+    expect(p.dilutedShares).toBe(25_035_249)
+  })
+  it('Example 8: basic EPS $3.90, diluted EPS $3.89', () => {
+    const p = stockCompensationReport(ex8Input(97_385_602)).eps.periods[0]
+    expect(p.basic).toBe(3.9)
+    expect(p.diluted).toBe(3.89)
+    expect(p.dilutedMethod).toBe('treasury-stock')
+  })
+  it('a loss period adds no incremental shares (ASC 260-10-45-19)', () => {
+    const p = stockCompensationReport(ex8Input(-1_000_000)).eps.periods[0]
+    expect(p.incrementalShares).toBe(0)
+    expect(p.diluted).toBe(p.basic)
+  })
+  it('an out-of-the-money award is antidilutive and excluded (ASC 260-10-45-25)', () => {
+    const input = ex8Input(97_385_602)
+    const p = stockCompensationReport({ ...input, eps: { periods: [{ ...input.eps!.periods[0], averageSharePrice: 25 }] } }).eps.periods[0]
+    expect(p.grants[0].antidilutive).toBe(true)
+    expect(p.incrementalShares).toBe(0)
+  })
+  it('Grant Thornton §10.1.1: 6,000 unvested $5 options, $4,500 average unrecognized cost, $6 average price: 250 incremental shares, $1.99', () => {
+    // $2 fair value, four-year vesting from January 1, 2018; the year 2020.
+    const r = stockCompensationReport({
+      policy: { attribution: 'straight-line', forfeitures: 'as-occur' },
+      grants: [
+        {
+          id: 'gt',
+          type: 'option',
+          grantDate: '2018-01-01',
+          quantity: 6_000,
+          exercisePrice: 5,
+          expirationDate: '2028-01-01',
+          fairValuePerUnit: 2,
+          tranches: [{ vestDate: '2022-01-01', quantity: 6_000 }],
+        },
+      ],
+      eps: { periods: [{ from: '2020-01-01', to: '2020-12-31', netIncome: 100_000, weightedAverageShares: 50_000, averageSharePrice: 6 }] },
+      report: years('2020-01-01', '2020-12-31'),
+    })
+    const p = r.eps.periods[0]
+    // The guide uses whole years; by day the unrecognized cost at each year end is within $5 of $6,000 and $3,000.
+    expect(Math.abs(p.grants[0].averageUnrecognizedCost - 4_500)).toBeLessThan(5)
+    expect(Math.abs(p.incrementalShares - 250)).toBeLessThanOrEqual(1)
+    expect(p.diluted).toBe(1.99)
+  })
+  it('IFRS reporting returns needs_review: IAS 33 is not modeled', () => {
+    const r = stockCompensationReport({ ...ex8Input(97_385_602), framework: 'ifrs', grants: [{ ...ex8, forfeitureEstimates: [{ asOf: '2025-01-01', annualRate: 0.03 }] }] })
+    expect(r.eps.status).toBe('needs_review')
+    expect(r.eps.missing[0]).toMatch(/IAS 33/)
+  })
+  it('performance awards and missing EPS inputs are listed for review', () => {
+    const none = stockCompensationReport({ policy: { attribution: 'graded', forfeitures: 'as-occur' }, grants: [ex8], report: years('2025-01-01', '2025-12-31') })
+    expect(none.eps.status).toBe('needs_review')
+    expect(none.eps.missing[0]).toMatch(/eps\.periods/)
+    const perf = stockCompensationReport({ ...ex8Input(1), grants: [{ ...ex8, performance: [{ asOf: '2025-01-01', probable: true }] }] })
+    expect(perf.eps.missing[0]).toMatch(/contingently issuable/)
+  })
+
+  // Example 9, Case D (ASC 260-10-55-76A to 55-76C), 20X8 mapped to 2026: 25,000 common shares,
+  // 5,000 unvested awards with nonforfeitable 1:1 dividends, net income $100,000, a $1.50
+  // dividend, and 300 awards not expected to vest at year end.
+  it('Example 9, Case D: two-class basic EPS $3.35 for common, $3.26 for the awards; undistributed $55,450, $1.85 a share', () => {
+    const r = stockCompensationReport({
+      policy: { attribution: 'graded', forfeitures: 'estimate' },
+      grants: [
+        {
+          id: 'rsa',
+          type: 'rsa',
+          grantDate: '2025-01-01',
+          quantity: 5_000,
+          fairValuePerUnit: 10,
+          tranches: [{ vestDate: '2028-01-01', quantity: 5_000 }],
+          forfeitureEstimates: [
+            { asOf: '2025-01-01', expectedToVest: 4_800 },
+            { asOf: '2026-12-31', expectedToVest: 4_700 },
+          ],
+        },
+      ],
+      eps: {
+        periods: [{ from: '2026-01-01', to: '2026-12-31', netIncome: 100_000, weightedAverageShares: 25_000, averageSharePrice: 20, dividendsPerShare: 1.5 }],
+        participatingGrantIds: ['rsa'],
+      },
+      report: years('2026-01-01', '2026-12-31'),
+    })
+    const p = r.eps.periods[0]
+    expect(p.twoClass).toEqual({
+      participatingUnits: 5_000,
+      unitsNotExpectedToVest: 300,
+      distributedToCommon: 37_500,
+      distributedToAwards: 7_050,
+      undistributedEarnings: 55_450,
+      undistributedPerShare: 1.85,
+      awardsEps: 3.26,
+    })
+    expect(p.basic).toBe(3.35)
+    expect(p.diluted).toBeLessThanOrEqual(p.basic)
+  })
+})
+
