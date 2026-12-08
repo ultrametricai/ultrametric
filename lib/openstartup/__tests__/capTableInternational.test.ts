@@ -249,6 +249,7 @@ describe('checkEmiIndependence', () => {
     expect(codes(checkEmiIndependence({ ...base, holders: [{ id: 'parent-co', kind: 'other' }, { id: 'founder', kind: 'individual' }] }))).toEqual(['OTHER_HOLDER'])
     const rights = checkEmiIndependence({ ...single('100', '900'), rights: [{ holderId: 'parent-co', shares: '2000' }, { holderId: 'founder', shares: '50' }] })
     expect(codes(rights)).toEqual(['RIGHTS_TO_SHARES'])
+    expect(codes(checkEmiIndependence({ ...single('100', '900'), rights: [{ holderId: 'parent-co' }] }))).toEqual(['RIGHTS_TO_SHARES'])
   })
   it('applies the stated facts and the employee-ownership trust rule', () => {
     const { subsidiaryOfCompany: _s, controlledByCompany: _c, arrangements: _a, ...bare } = single('100', '900')

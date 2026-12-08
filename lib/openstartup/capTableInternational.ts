@@ -497,8 +497,9 @@ export type EmiIndependenceFacts = {
   classes: { id: string; nominalValue?: string; fixedRateDividendOnly?: boolean }[];
   /** Holder kinds; a holder without a kind is unknown. */
   holders: { id: string; kind?: EmiHolderKind }[];
-  /** Unissued shares a holder has a right to acquire (options, warrants, convertibles). */
-  rights?: { holderId: string; shares: string }[];
+  /** Unissued shares a holder has a right to acquire (options, warrants, convertibles). The
+   * count is omitted when unknown, as for a SAFE before conversion. */
+  rights?: { holderId: string; shares?: string }[];
   /** Stated: more than 50% of the ordinary share capital is owned, directly or through other
    * companies, by another company (a 51% subsidiary). */
   subsidiaryOfCompany?: boolean;
@@ -534,7 +535,7 @@ export const emiIndependenceFactsSchema = z.object({
     )
     .max(1000),
   holders: z.array(z.object({ id: z.string().min(1).max(256), kind: emiHolderKind.optional() })).max(10_000),
-  rights: z.array(z.object({ holderId: z.string().min(1).max(256), shares })).max(100_000).optional(),
+  rights: z.array(z.object({ holderId: z.string().min(1).max(256), shares: shares.optional() })).max(100_000).optional(),
   subsidiaryOfCompany: z.boolean().optional(),
   controlledByCompany: z.boolean().optional(),
   arrangements: z.boolean().optional(),
@@ -637,7 +638,7 @@ export function checkEmiIndependence(facts: EmiIndependenceFacts): {
     else review("HOLDER_KIND_UNKNOWN", R.emiCompanyMeaning.ruleId, `Holder ${holderId} may own more than half the ordinary share capital. Record whether it is a body corporate.`);
   }
 
-  for (const holderId of new Set((facts.rights ?? []).filter((r) => dec(r.shares).gt(0)).map((r) => r.holderId))) {
+  for (const holderId of new Set((facts.rights ?? []).filter((r) => r.shares === undefined || dec(r.shares).gt(0)).map((r) => r.holderId))) {
     const kind = kinds.get(holderId);
     if (kind === "individual") continue;
     review("RIGHTS_TO_SHARES", R.emiArrangements.ruleId, `Holder ${holderId}${kind === "company" ? ", a company," : ""} has rights to acquire shares. Confirm whether exercising or converting them could make the company a 51% subsidiary of, or controlled by, another company (Sch 5 para 9(3)).`);
