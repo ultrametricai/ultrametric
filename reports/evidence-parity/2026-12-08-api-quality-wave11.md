@@ -16,7 +16,13 @@ The replay script checks its explicit markers, HTTP statuses and POST response.
 It does not revalidate every excerpt clause or every historical observation.
 No judge or derive ran. The rejudge queue requires separate scoped approval and
 review of retained judgments before publication. The invalid Quo-only command
-has been removed because it cannot reconcile the retained Aircall judgment.
+has been removed because it cannot reconcile the retained Aircall judgment, and
+the entries for the other arenas with retained judgments (authenticator-apps,
+mobile-payments, observability, compliance-screening) are blocked the same way:
+every retained cell in those arenas publishes a value that differs from the raw
+judge cache (verified against rankings-engine/cache/refresh-retention and the
+raw judge caches), so a scoped run rejects an untouched sibling before the
+target product is judged.
 
 Original wave inputs remain in commit `e66e59c5beed3f4e6f8621c3f460c95e5c49735a`.
 Quo and Alloy wave-10 inputs remain in commit
