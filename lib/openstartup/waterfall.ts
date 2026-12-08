@@ -47,7 +47,8 @@
 //   (the second half of this file), replayed against the Equidam, Hustle Fund, CPA Journal
 //   and CRV worked examples in __tests__/waterfallAnalysis.test.ts.
 // - liquidityWaterfall takes post-money capped safes only. waterfallAnalysis also takes
-//   pre-money capped, discount-only and unelected MFN safes (sources below).
+//   pre-money capped, discount-only and unelected MFN safes, and custom safes with a stated
+//   sale treatment (sources below).
 // Educational model, not legal advice.
 // ---------------------------------------------------------------------------
 
@@ -524,6 +525,13 @@ export function liquidityWaterfall(inputs: WaterfallInputs, price: number): Wate
 //   https://web.archive.org/web/20160414103913/http://www.ycombinator.com/docs/SAFE_Cap.rtf),
 //   §1(b) and the Liquidity Capitalization and Liquidity Price definitions, for pre-money safes
 //   (safeConversionShares).
+// - YC "Postmoney Safe - Valuation Cap Only" (linked from https://www.ycombinator.com/documents,
+//   verified 2026-12-08), §1(b): the greater of "(i) the Purchase Amount (the 'Cash-Out Amount')
+//   or (ii) the amount payable on the number of shares of Common Stock equal to the Purchase
+//   Amount divided by the Liquidity Price", where "'Liquidity Price' means the price per share
+//   equal to the Post-Money Valuation Cap divided by the Liquidity Capitalization". The page lists
+//   three post-money forms (Valuation Cap Only, Discount Only, MFN Only) and none with both a cap
+//   and a discount, so this model requires stated sale terms for a capped safe with a discount (SafeFormName).
 // - YC "Post-Money Safe - MFN Only" (linked from https://www.ycombinator.com/documents, verified
 //   2026-12-02), §1(b): an MFN safe's Liquidity Event payment is "equal to the Purchase Amount
 //   (the 'Cash-Out Amount')".
@@ -625,10 +633,50 @@ export interface AnalysisOption {
   class?: string
 }
 
+/**
+ * The SAFE's form. A YC standard form keeps YC's Liquidity Event terms exactly:
+ * - 'yc-post-money-cap': "Postmoney Safe - Valuation Cap Only" §1(b): the greater of the Purchase
+ *   Amount and the Conversion Amount at the Liquidity Price, "the Post-Money Valuation Cap divided
+ *   by the Liquidity Capitalization".
+ * - 'yc-post-money-discount': "Postmoney Safe - Discount Only" §1(b) and "Liquidity Price" (the
+ *   deal-implied fair market value of the common times the Discount Rate).
+ * - 'yc-post-money-mfn': "Postmoney Safe - MFN Only" §1(b): the Purchase Amount.
+ * - 'yc-pre-money-cap' and 'yc-pre-money-discount': the 2016 pre-money "Safe: Valuation Cap" and
+ *   "Safe: Discount" forms, §1(b) and their Liquidity Price definitions.
+ * - 'custom': any other instrument; its sale terms come from `saleTreatment`.
+ * The YC forms modeled here do not combine a cap and a discount; use 'custom' with stated terms for other forms.
+ */
+export type SafeFormName =
+  | 'yc-post-money-cap'
+  | 'yc-post-money-discount'
+  | 'yc-post-money-mfn'
+  | 'yc-pre-money-cap'
+  | 'yc-pre-money-discount'
+  | 'custom'
+
+/** A custom SAFE's Liquidity Event terms, as the instrument states them. */
+export interface SafeSaleTreatment {
+  /** Cash-Out Amount as a multiple of the Purchase Amount (the YC forms pay 1x). 0 for none. */
+  cashOutMultiple: number
+  /** The conversion route in a sale: 'cap' converts at the cap's Liquidity Price (postMoneyCap
+   * or preMoneyCap, on the YC form's capitalization); 'discount' converts at the deal-implied
+   * common price times (1 − discountPct%), which pays Purchase Amount ÷ Discount Rate on par
+   * with the common; 'cap-or-discount' takes whichever pays more; 'none' is the cash-out only.
+   * The holder takes the greater of the cash-out and the conversion route. */
+  conversion: 'none' | 'cap' | 'discount' | 'cap-or-discount'
+}
+
 export interface AnalysisSafe {
   name: string
   /** Purchase Amount in dollars: the Cash-Out Amount. */
   amount: number
+  /** The form (SafeFormName). When omitted, the YC form matching the terms applies and the
+   * report names the SAFE (a discount alone reports 'yc-post-money-discount'; the pre-money
+   * discount form has the same Liquidity Event terms); a cap plus a discount matches no modeled YC form
+   * and needs a stated form. */
+  form?: SafeFormName
+  /** Required for form 'custom'; a custom SAFE without it returns needs_review. */
+  saleTreatment?: SafeSaleTreatment
   /** Post-money safe: the Post-Money Valuation Cap. Conversion shares come from the
    * simultaneous Liquidity Capitalization solve (User Guide §C.1, safeLiquidityShares). */
   postMoneyCap?: number
@@ -643,12 +691,11 @@ export interface AnalysisSafe {
    * the same Purchase Amount. Give exactly one of postMoneyCap, preMoneyCap or mfn. */
   mfn?: boolean
   /** The discount in percent (20 for a 20% discount; the YC Discount Rate is 100 − discountPct).
-   * With no cap and no MFN this is a discount-only safe: its Liquidity Price is the fair market
-   * value of the common "determined by reference to the purchase price payable in connection
-   * with such Liquidity Event, multiplied by the Discount Rate" (Post-Money Safe Discount Only
-   * and the 2016 pre-money discount form), so converting pays Purchase Amount ÷ Discount Rate
-   * on par with the common. Ignored when a cap is given: both capped forms set the Liquidity
-   * Price from the cap alone. */
+   * On a YC discount form the Liquidity Price is the fair market value of the common
+   * "determined by reference to the purchase price payable in connection with such Liquidity
+   * Event, multiplied by the Discount Rate" (Post-Money Safe Discount Only and the 2016
+   * pre-money discount form), so converting pays Purchase Amount ÷ Discount Rate on par with
+   * the common. On a custom SAFE it applies in a sale only when saleTreatment.conversion says so. */
   discountPct?: number
   /** Seniority rank; default: pari passu with the most junior preferred series (the post-money
    * safe ranks "on par with payments for other Safes and/or Preferred Stock", User Guide §A.5;
@@ -782,7 +829,18 @@ const DividendTermsSchema = z.object({
   survivesConversion: z.boolean().optional(),
 })
 
-const safeBase = { name: z.string(), amount: z.number(), seniority: z.number().optional() }
+const safeFormNames = ['yc-post-money-cap', 'yc-post-money-discount', 'yc-post-money-mfn', 'yc-pre-money-cap', 'yc-pre-money-discount', 'custom'] as const
+const SafeSaleTreatmentSchema = z.object({
+  cashOutMultiple: z.number(),
+  conversion: z.enum(['none', 'cap', 'discount', 'cap-or-discount']),
+})
+const safeBase = {
+  name: z.string(),
+  amount: z.number(),
+  seniority: z.number().optional(),
+  form: z.enum(safeFormNames).optional(),
+  saleTreatment: SafeSaleTreatmentSchema.optional(),
+}
 
 /** Structural schema of WaterfallAnalysisInputs (value rules stay in the functions). */
 export const WaterfallAnalysisInputsSchema = z.object({
@@ -816,11 +874,18 @@ export const WaterfallAnalysisInputsSchema = z.object({
       }),
     )
     .optional(),
-  // One branch per safe form (post-money cap, pre-money cap, unelected MFN, discount-only);
-  // the function also rejects a safe that gives more than one form.
+  // One branch per safe term set (custom, post-money cap, pre-money cap, unelected MFN,
+  // discount-only); the function checks the terms against the stated form.
   safes: z
     .array(
       z.union([
+        z.object({
+          ...safeBase,
+          form: z.literal('custom'),
+          postMoneyCap: z.number().optional(),
+          preMoneyCap: z.number().optional(),
+          discountPct: z.number().optional(),
+        }),
         z.object({ ...safeBase, postMoneyCap: z.number(), discountPct: z.number().optional() }),
         z.object({ ...safeBase, preMoneyCap: z.number(), discountPct: z.number().optional() }),
         z.object({ ...safeBase, mfn: z.literal(true) }),
@@ -938,8 +1003,13 @@ export interface SecuritySummary {
   joinsAtEquityValue: number | null
   /** Capped participation: equity value at which participation stops at the cap. */
   capReachedAtEquityValue: number | null
-  /** Discount-only safes: the Conversion Amount, Purchase Amount ÷ Discount Rate (null otherwise). */
+  /** Safes converting at a discount: the Conversion Amount, Purchase Amount ÷ Discount Rate
+   * (null otherwise). */
   conversionAmount: number | null
+  /** Safes: the form whose Liquidity Event terms apply, and whether it was inferred from the
+   * terms because none was stated. */
+  safeForm?: SafeFormName
+  safeFormInferred?: boolean
   holders: { name: string; shares: number }[]
   /** Profits interests with a catch-up: the catch-up percent (mode 'catch-up'). */
   catchUpPct?: number
@@ -1177,23 +1247,29 @@ function resolveSecurities(inputs: WaterfallAnalysisInputs): { securities: Secur
 
   const safes = inputs.safes ?? []
   if (safes.length > 0) {
-    const shares = safeConversionShares(inputs, securities)
+    const terms = resolvedSafeTerms(safes)
+    const shares = safeConversionShares(inputs, securities, terms)
     safes.forEach((safe, i) => {
       const seniority = safe.seniority ?? juniorMost
       if (!Number.isInteger(seniority) || seniority < 1) throw new RangeError(`safe ${safe.name}: seniority must be an integer >= 1`)
+      const t = terms[i]!
       const n = shares[i]!
-      const discountOnly = safeForm(safe) === 'discount-only'
+      const claim = safe.amount * t.cashOutMultiple
+      // A discount route that never beats the cash-out is never taken.
+      const conversionAmount = t.discountRate !== null && safe.amount / t.discountRate > claim ? safe.amount / t.discountRate : null
       securities.push({
         ...blank,
         id: base(safe.name),
         name: safe.name,
         class: 'Safes',
         kind: 'safe',
-        mode: discountOnly ? 'discount-convertible' : n > 0 ? 'convertible' : 'claim-only',
-        conversionAmount: discountOnly ? safe.amount / (1 - (safe.discountPct as number) / 100) : null,
+        mode: conversionAmount !== null ? 'discount-convertible' : n > 0 ? 'convertible' : 'claim-only',
+        conversionAmount,
+        safeForm: t.form,
+        safeFormInferred: t.inferred,
         shares: n,
         residualShares: n,
-        claim: safe.amount,
+        claim,
         tier: seniority,
         exercisePrice: null,
         holders: [{ name: safe.name, shares: n }],
@@ -1261,27 +1337,119 @@ function noteInterestAtExit(n: AnalysisNote, exitDate: string): { interest: numb
   return { interest, total: round2(n.principal + interest) }
 }
 
-/** Which liquidity terms a safe carries: exactly one of postMoneyCap, preMoneyCap, mfn, or a
- * discountPct alone. */
-function safeForm(safe: AnalysisSafe): 'post-money' | 'pre-money' | 'mfn' | 'discount-only' {
-  if (!(safe.amount > 0) || !Number.isFinite(safe.amount)) throw new RangeError(`safe ${safe.name}: amount must be > 0`)
+/** A safe's Liquidity Event terms after the form is applied. */
+export interface SafeLiquidityTerms {
+  form: SafeFormName
+  /** True when no form was stated and the YC form matching the terms applies. */
+  inferred: boolean
+  /** Which cap's Liquidity Capitalization sets the conversion shares (null: no cap route). */
+  capBasis: 'post-money' | 'pre-money' | null
+  /** The Discount Rate (1 − discountPct%) of a discount route (null: none). */
+  discountRate: number | null
+  /** Cash-Out Amount ÷ Purchase Amount. */
+  cashOutMultiple: number
+}
+
+export type SafeTreatmentResult = { status: 'resolved'; terms: SafeLiquidityTerms } | { status: 'needs_review'; reason: string }
+
+const ycTerms: Record<Exclude<SafeFormName, 'custom'>, { has: 'postMoneyCap' | 'preMoneyCap' | 'discountPct' | 'mfn'; label: string }> = {
+  'yc-post-money-cap': { has: 'postMoneyCap', label: 'Post-Money Safe Valuation Cap Only §1(b)' },
+  'yc-post-money-discount': { has: 'discountPct', label: 'Post-Money Safe Discount Only §1(b)' },
+  'yc-post-money-mfn': { has: 'mfn', label: 'Post-Money Safe MFN Only §1(b)' },
+  'yc-pre-money-cap': { has: 'preMoneyCap', label: 'Safe: Valuation Cap (2016 pre-money) §1(b)' },
+  'yc-pre-money-discount': { has: 'discountPct', label: 'Safe: Discount (2016 pre-money) §1(b)' },
+}
+
+/**
+ * The Liquidity Event terms of one safe. A YC form must carry exactly its own term (cap,
+ * discount or MFN) and keeps YC's treatment: a 1x Cash-Out Amount and conversion by the form's
+ * Liquidity Price (SafeFormName cites each section). A custom safe uses its stated
+ * saleTreatment and returns needs_review without one. With no form stated, a safe whose terms
+ * match one YC form takes that form (inferred: true); a cap plus a discount matches none of the modeled forms and
+ * returns needs_review. Inconsistent terms throw a RangeError.
+ */
+export function safeSaleTreatment(safe: AnalysisSafe): SafeTreatmentResult {
+  const what = `safe ${safe.name}`
+  if (!(safe.amount > 0) || !Number.isFinite(safe.amount)) throw new RangeError(`${what}: amount must be > 0`)
   if (safe.discountPct !== undefined && !(safe.discountPct > 0 && safe.discountPct < 100)) {
-    throw new RangeError(`safe ${safe.name}: discountPct must be above 0 and below 100`)
+    throw new RangeError(`${what}: discountPct must be above 0 and below 100`)
   }
+  for (const key of ['postMoneyCap', 'preMoneyCap'] as const) {
+    const cap = safe[key]
+    if (cap !== undefined && (!(cap > 0) || !Number.isFinite(cap))) throw new RangeError(`${what}: ${key} must be > 0`)
+  }
+  if (safe.postMoneyCap !== undefined && safe.preMoneyCap !== undefined) {
+    throw new RangeError(`${what}: give exactly one of postMoneyCap, preMoneyCap or mfn: true, or a discountPct alone`)
+  }
+  if (safe.form !== 'custom' && safe.saleTreatment !== undefined) throw new RangeError(`${what}: saleTreatment applies only to form 'custom'`)
+  const discountRate = safe.discountPct === undefined ? null : 1 - safe.discountPct / 100
+  const capBasis = safe.postMoneyCap !== undefined ? ('post-money' as const) : safe.preMoneyCap !== undefined ? ('pre-money' as const) : null
+
+  if (safe.form === 'custom') {
+    if (safe.mfn === true) throw new RangeError(`${what}: a custom safe states its sale terms in saleTreatment, not mfn`)
+    const t = safe.saleTreatment
+    if (!t) {
+      return { status: 'needs_review', reason: `${what} is a custom form with no stated sale treatment: state saleTreatment (cashOutMultiple and conversion) from the instrument.` }
+    }
+    if (!(t.cashOutMultiple >= 0) || !Number.isFinite(t.cashOutMultiple)) throw new RangeError(`${what}: saleTreatment.cashOutMultiple must be a finite number >= 0`)
+    const usesCap = t.conversion === 'cap' || t.conversion === 'cap-or-discount'
+    const usesDiscount = t.conversion === 'discount' || t.conversion === 'cap-or-discount'
+    if (usesCap && capBasis === null) throw new RangeError(`${what}: conversion '${t.conversion}' needs postMoneyCap or preMoneyCap`)
+    if (usesDiscount && discountRate === null) throw new RangeError(`${what}: conversion '${t.conversion}' needs discountPct`)
+    return {
+      status: 'resolved',
+      terms: { form: 'custom', inferred: false, capBasis: usesCap ? capBasis : null, discountRate: usesDiscount ? discountRate : null, cashOutMultiple: t.cashOutMultiple },
+    }
+  }
+
   if (safe.mfn === true && safe.discountPct !== undefined) {
-    throw new RangeError(`safe ${safe.name}: an MFN safe takes a discount through a recorded election; give mfn or discountPct, not both`)
+    throw new RangeError(`${what}: an MFN safe takes a discount through a recorded election; give mfn or discountPct, not both`)
   }
-  const given = [safe.postMoneyCap !== undefined, safe.preMoneyCap !== undefined, safe.mfn === true].filter(Boolean).length
-  if (given === 0 && safe.discountPct !== undefined) return 'discount-only'
-  if (given !== 1) {
-    throw new RangeError(`safe ${safe.name}: give exactly one of postMoneyCap, preMoneyCap or mfn: true, or a discountPct alone`)
+  const present = (['postMoneyCap', 'preMoneyCap', 'discountPct', 'mfn'] as const).filter((k) => (k === 'mfn' ? safe.mfn === true : safe[k] !== undefined))
+  let form = safe.form
+  const inferred = form === undefined
+  if (form === undefined) {
+    if (present.length === 2 && present.includes('discountPct') && capBasis !== null) {
+      return { status: 'needs_review', reason: `${what} has a cap and a discount, which no modeled YC form carries: state form 'custom' with a saleTreatment from the instrument.` }
+    }
+    if (present.length !== 1) throw new RangeError(`${what}: give exactly one of postMoneyCap, preMoneyCap or mfn: true, or a discountPct alone`)
+    const only = present[0]!
+    form = only === 'postMoneyCap' ? 'yc-post-money-cap' : only === 'preMoneyCap' ? 'yc-pre-money-cap' : only === 'mfn' ? 'yc-post-money-mfn' : 'yc-post-money-discount'
   }
-  if (safe.mfn === true) return 'mfn'
-  if (safe.preMoneyCap !== undefined) {
-    if (!(safe.preMoneyCap > 0) || !Number.isFinite(safe.preMoneyCap)) throw new RangeError(`safe ${safe.name}: preMoneyCap must be > 0`)
-    return 'pre-money'
+  const spec = ycTerms[form]
+  if (present.length !== 1 || present[0] !== spec.has) {
+    throw new RangeError(`${what}: form '${form}' (${spec.label}) carries ${spec.has === 'mfn' ? 'mfn: true' : spec.has} and no other cap, discount or MFN term`)
   }
-  return 'post-money'
+  return {
+    status: 'resolved',
+    terms: { form, inferred, capBasis: spec.has === 'postMoneyCap' || spec.has === 'preMoneyCap' ? capBasis : null, discountRate: spec.has === 'discountPct' ? discountRate : null, cashOutMultiple: 1 },
+  }
+}
+
+/** Raised by the waterfall functions when a safe's sale treatment needs review (see
+ * safeTreatmentReview). It is not a RangeError: the inputs are valid but incomplete. */
+export class SafeTreatmentNeedsReview extends Error {
+  readonly status = 'needs_review' as const
+  constructor(readonly items: { safe: string; reason: string }[]) {
+    super(items.map((i) => i.reason).join(' '))
+    this.name = 'SafeTreatmentNeedsReview'
+  }
+}
+
+/** Every safe whose sale treatment cannot be resolved from the inputs. Call before the
+ * waterfall functions to return needs_review instead of catching SafeTreatmentNeedsReview. */
+export function safeTreatmentReview(inputs: Pick<WaterfallAnalysisInputs, 'safes'>): { status: 'resolved' } | { status: 'needs_review'; items: { safe: string; reason: string }[] } {
+  const items = (inputs.safes ?? []).flatMap((safe) => {
+    const r = safeSaleTreatment(safe)
+    return r.status === 'needs_review' ? [{ safe: safe.name, reason: r.reason }] : []
+  })
+  return items.length > 0 ? { status: 'needs_review', items } : { status: 'resolved' }
+}
+
+function resolvedSafeTerms(safes: readonly AnalysisSafe[]): SafeLiquidityTerms[] {
+  const review = safeTreatmentReview({ safes: [...safes] })
+  if (review.status === 'needs_review') throw new SafeTreatmentNeedsReview(review.items)
+  return safes.map((s) => (safeSaleTreatment(s) as { status: 'resolved'; terms: SafeLiquidityTerms }).terms)
 }
 
 /**
@@ -1304,10 +1472,12 @@ function safeForm(safe: AnalysisSafe): 'post-money' | 'pre-money' | 'mfn' | 'dis
  *   the common's per-share value in the deal), which depends on the exit value, so the
  *   breakpoint schedule pays its Conversion Amount directly. It is left out of the post-money
  *   solve, which needs fixed share counts.
+ * - Custom safe: the cap route of its stated saleTreatment, if any, on the same rules as the
+ *   YC form of that cap (post-money or pre-money); otherwise 0 shares.
  */
-function safeConversionShares(inputs: WaterfallAnalysisInputs, securities: readonly SecuritySummary[]): number[] {
+function safeConversionShares(inputs: WaterfallAnalysisInputs, securities: readonly SecuritySummary[], terms: readonly SafeLiquidityTerms[]): number[] {
   const safes = inputs.safes ?? []
-  const forms = safes.map(safeForm)
+  const forms = terms.map((t) => t.capBasis)
   // Every outstanding option and warrant counts, vested or not, in or out of the money (both
   // forms say "all outstanding vested and unvested options, warrants").
   const base =
@@ -1591,6 +1761,11 @@ export function waterfallBreakpoints(inputs: WaterfallAnalysisInputs): Breakpoin
     else if (s.mode === 'option') pending.push({ v: s.exercisePrice as number, id: s.id, action: 'join', label: joinLabel(s) })
     else if (s.mode === 'catch-up') pending.push({ v: s.exercisePrice as number, id: s.id, action: 'catch-up', label: `${s.name} reaches its threshold ($${s.exercisePrice}) and catches up` })
     else if (s.mode === 'convertible') pending.push({ v: s.claim / s.residualShares, id: s.id, action: 'join', label: `${s.name} converts` })
+    // A custom safe with a cap and a discount route holds its Conversion Amount from phase 1b
+    // until its cap shares are worth more, at v = Conversion Amount ÷ shares.
+    else if (s.mode === 'discount-convertible' && s.residualShares > 0) {
+      pending.push({ v: (s.conversionAmount as number) / s.residualShares, id: s.id, action: 'join', label: `${s.name} converts at its cap (cap shares worth more than the discount route)` })
+    }
     else if (s.mode === 'capped') {
       const cap = s.capTotal as number
       if (cap > s.claim) {
@@ -1708,20 +1883,31 @@ export function waterfallBreakpoints(inputs: WaterfallAnalysisInputs): Breakpoin
 
 function safeFormNotes(safes: readonly AnalysisSafe[]): string[] {
   const out: string[] = []
-  if (safes.some((s) => s.preMoneyCap !== undefined)) {
+  const terms = resolvedSafeTerms(safes)
+  // A discount alone matches both YC discount forms; their Liquidity Event terms are the same.
+  const label = (t: SafeLiquidityTerms) => (t.form === 'yc-post-money-discount' ? 'yc-post-money-discount or yc-pre-money-discount, the same Liquidity Event terms' : t.form)
+  const inferred = safes.flatMap((s, i) => (terms[i]!.inferred ? [`${s.name} (${label(terms[i]!)})`] : []))
+  if (inferred.length > 0) {
+    out.push(
+      `No form stated for ${inferred.join(', ')}: the YC standard form matching the recorded terms applies. State form 'custom' with a saleTreatment for a non-standard instrument.`,
+    )
+  }
+  if (terms.some((t) => t.form === 'custom')) {
+    out.push(
+      "Custom safes use the sale treatment stated on each instrument: a Cash-Out Amount of cashOutMultiple x the Purchase Amount, or the stated conversion route if it pays more ('discount' pays Purchase Amount / Discount Rate on par with the common, as on the YC discount form). The instrument's text controls.",
+    )
+  }
+  if (terms.some((t) => t.capBasis === 'pre-money')) {
     out.push(
       'Pre-money safes convert at Valuation Cap ÷ Liquidity Capitalization, a capitalization that excludes the unissued pool, every safe and convertible notes (YC Safe: Valuation Cap, 2016 form). The form ranks cash-out safes only among themselves; their tier against preferred is the stated seniority input. In a shortfall the form converts the unpaid Purchase Amount to common, which receives nothing once the claims exhaust the proceeds.',
     )
   }
-  if (safes.some((s) => s.discountPct !== undefined && s.postMoneyCap === undefined && s.preMoneyCap === undefined && s.mfn !== true)) {
+  if (terms.some((t) => t.discountRate !== null)) {
     out.push(
-      'Discount-only safes convert at the deal-implied fair market value of the common times the Discount Rate, so converting pays Purchase Amount ÷ Discount Rate and the common shares nothing until every converting safe has it. They are left out of the post-money safes\' Liquidity Capitalization, whose solve needs fixed share counts.',
+      'Safes on a discount route convert at the deal-implied fair market value of the common times the Discount Rate, so converting pays Purchase Amount ÷ Discount Rate and the common shares nothing until every converting safe has it. Discount-only safes are left out of the post-money safes\' Liquidity Capitalization, whose solve needs fixed share counts.',
     )
   }
-  if (safes.some((s) => s.discountPct !== undefined && (s.postMoneyCap !== undefined || s.preMoneyCap !== undefined))) {
-    out.push('A capped safe\'s discount does not apply at a liquidity event: the capped forms set the Liquidity Price from the cap alone.')
-  }
-  if (safes.some((s) => s.mfn === true)) {
+  if (terms.some((t) => t.form === 'yc-post-money-mfn')) {
     out.push('Unelected MFN safes take their Purchase Amount as a cash-out claim (Post-Money Safe MFN Only §1(b)); record an MFN election to model the elected terms.')
   }
   return out
@@ -2434,6 +2620,10 @@ export function conversionEquilibrium(inputs: WaterfallAnalysisInputs, equityVal
       if (s.mode === 'common' || s.mode === 'participating') return s.residualShares * lvl
       if (s.mode === 'option') return s.residualShares * Math.max(0, lvl - (s.exercisePrice as number))
       if (s.mode === 'convertible') return r[s.id] === 'convert' ? s.residualShares * lvl : 0
+      // Cap shares above the Conversion Amount already paid on the discount route.
+      if (s.mode === 'discount-convertible') {
+        return r[s.id] === 'convert' && s.residualShares > 0 ? s.residualShares * Math.max(0, lvl - (s.conversionAmount as number) / s.residualShares) : 0
+      }
       if (s.mode === 'capped') {
         if (r[s.id] === 'convert') return s.residualShares * lvl
         return Math.min(s.residualShares * lvl, Math.max(0, (s.capTotal as number) - s.claim))
