@@ -1,4 +1,4 @@
-**Template notice.** This document was generated from an open template. It is not legal advice. Have qualified counsel review it before anyone signs it.
+**Template notice.** This document was generated from an open template. It is not legal advice. Have qualified counsel review it before anyone signs it. **This template has not been reviewed by a lawyer qualified in England and Wales.**
 
 # {{companyName}}
 
@@ -20,7 +20,7 @@ This option is not granted under any tax-advantaged scheme. It is not an Enterpr
 {{/if}}
 ## Agreement
 
-**1. Grant and authority.** The Company grants the Optionholder an option to subscribe for the Option Shares at the exercise price, on the terms of this agreement. No payment is due for the grant. The board has approved the grant, and the directors confirm that they have authority to grant rights to subscribe for shares under section 550 or section 551 of the Companies Act 2006, or that the grant is made under an employees' share scheme.
+**1. Grant and authority.** The Company grants the Optionholder an option to subscribe for the Option Shares at the exercise price, on the terms of this agreement. No payment is due for the grant. The board has approved the grant, and the directors confirm that they have authority to grant rights to subscribe for shares under section 550 or section 551 of the Companies Act 2006, or that the grant is made under an employees' share scheme, and that the existing shareholders' right of pre-emption in section 561 of that Act has been complied with, has been excluded or disapplied, or does not apply to the grant.
 
 **2. Option Shares.** The Option Shares, when issued, will be fully paid and will rank equally with the other issued shares of their class. The exercise price is not less than the nominal value of an Option Share. The Option Shares are subject to the Company's articles of association as amended from time to time.
 
@@ -32,7 +32,7 @@ This option is not granted under any tax-advantaged scheme. It is not an Enterpr
 
 **6. No transfer.** The option is personal to the Optionholder and may not be transferred, assigned, or charged. After the Optionholder's death, the Optionholder's personal representatives may exercise the vested part within one year after the death.
 
-**7. Tax.** No income tax arises on the grant of an employment-related securities option. Where the option is acquired by reason of employment, the taxable amount on exercise is treated as employment income of the Optionholder for the tax year of exercise. The Optionholder is responsible for all income tax and National Insurance contributions arising on the option or the Option Shares, and the Company may withhold them from pay or require payment before it issues the Option Shares. The Optionholder has had the opportunity to take independent tax advice.
+**7. Tax.** No income tax arises on the grant of an employment-related securities option. Where the option is acquired by reason of employment, the taxable amount on the acquisition of Option Shares, or on another chargeable event, counts as employment income for the tax year in which the event occurs. The Optionholder is responsible for all income tax and National Insurance contributions arising on the option or the Option Shares, and the Company may withhold them from pay or require payment before it issues the Option Shares. The Optionholder has had the opportunity to take independent tax advice.
 
 **8. Adjustments.** If the Company's share capital is varied by capitalisation, rights issue, consolidation, sub-division, or reduction, the board may adjust the number of Option Shares and the exercise price in a way it considers fair.
 

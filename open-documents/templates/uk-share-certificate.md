@@ -1,8 +1,8 @@
-**Template notice.** This document was generated from an open template. It is not legal advice. Have qualified counsel review it before anyone signs it.
+**Template notice.** This document was generated from an open template. It is not legal advice. Have qualified counsel review it before anyone signs it. **This template has not been reviewed by a lawyer qualified in England and Wales.**
 
 # {{companyName}}
 
-Incorporated in England and Wales under the Companies Act 2006 with company number {{companyNumber}}
+Registered in England and Wales with company number {{companyNumber}}
 
 ## Share Certificate No. {{certificateNumber}}
 
@@ -42,4 +42,4 @@ Witness address: ______________________________
 {{/if}}
 ## Notes
 
-A certificate executed by the Company is prima facie evidence of the holder's title to the shares it specifies. Under the Company's articles, no transfer of any of these shares can be registered until this certificate, or an indemnity for a lost certificate in a form the directors accept, has been delivered to the Company.
+A certificate under the Company's common seal, or signed and expressed to be executed by the Company under section 44 of the Companies Act 2006, is prima facie evidence of the member's title to the shares it specifies (section 768). The articles govern transfers of the shares.

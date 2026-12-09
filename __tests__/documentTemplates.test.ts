@@ -54,6 +54,7 @@ describe('document templates', () => {
       expect(t!.jurisdiction).toBe('UK')
       expect(t!.source.kind).toBe('original')
       expect(t!.license).toBe('apache-2.0')
+      expect(loadTemplateBody(t!)).toContain('has not been reviewed by a lawyer qualified in England and Wales')
       expect(t!.authorities.every((a) => a.url.startsWith('https://www.legislation.gov.uk/') || a.url.startsWith('https://www.gov.uk/')), id).toBe(true)
       expect(t!.fields.some((f) => f.type === 'money'), `${id} prints pounds, not money`).toBe(false)
     }

@@ -1,4 +1,4 @@
-**Template notice.** This document was generated from an open template. It is not legal advice. Have qualified counsel review it before anyone signs it.
+**Template notice.** This document was generated from an open template. It is not legal advice. Have qualified counsel review it before anyone signs it. **This template has not been reviewed by a lawyer qualified in England and Wales.**
 
 # Share Subscription Letter
 
