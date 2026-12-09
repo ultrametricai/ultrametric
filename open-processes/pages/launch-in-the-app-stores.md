@@ -31,6 +31,7 @@ Required artifacts:
 
 - Brand logo — from [Generate a brand logo](generate-a-brand-logo.md)
 - Privacy policy — from [Publish privacy policy & DPA](publish-privacy-policy-dpa.md)
+- D-U-N-S Number — from [Get a D-U-N-S Number](get-a-duns-number.md)
 
 | Information to gather | Required by the record |
 | --- | --- |
@@ -66,7 +67,8 @@ Set up the company publisher account in each store the app will use. Check curre
 - Verify: The Apple Developer account shows the membership active and the Play Console shows the developer account verified.
 - Cost: $99 (typical vendor price, as of 2026-10-01, [developer.apple.com](https://developer.apple.com/support/enrollment/)). Apple Developer Program annual fee; Google Play Console developer registration is a separate one-time fee.
 - Do it yourself: [Apple Developer Program enrollment](https://developer.apple.com/programs/enroll/)
-- Sources: [Apple overview of submitting for review](https://developer.apple.com/help/app-store-connect/manage-submissions-to-app-review/overview-of-submitting-for-review) · [Prepare your app for Google Play review](https://support.google.com/googleplay/android-developer/answer/9859455?hl=en-GB)
+- Sources: [Apple overview of submitting for review](https://developer.apple.com/help/app-store-connect/manage-submissions-to-app-review/overview-of-submitting-for-review) · [Prepare your app for Google Play review](https://support.google.com/googleplay/android-developer/answer/9859455?hl=en-GB) · [Get a D-U-N-S Number](https://ultrametric.ai/processes/get-a-duns-number) · [Apple Developer: D-U-N-S Number](https://developer.apple.com/help/account/membership/D-U-N-S/) · [Google Play: Information required for a developer account](https://support.google.com/googleplay/android-developer/answer/13628312?hl=en)
+- Apple and Google ask organizations for a D-U-N-S Number during company enrollment. Follow Get a D-U-N-S Number before starting, because issuance can take weeks. Individual Apple enrollment does not need one.
 
 <a id="step-2"></a>
 

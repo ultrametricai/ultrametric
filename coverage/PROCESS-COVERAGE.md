@@ -12,10 +12,10 @@ General startup operating needs and explicitly conditional business models. The 
 | --- | --- | --- |
 | Needs with guide entry points | 151/151 (100.0%) | Related guide presence; remaining needs stay in the denominator |
 | Needs in the external-source crosscheck | 16/151 | Unchecked needs remain pending; independent human review is separate |
-| Cells with local material | 666/5250 (12.7%) | Country notes, step resolutions or a US-scoped baseline; quality, freshness and completeness are separate |
+| Cells with local material | 671/5271 (12.7%) | Country notes, step resolutions or a US-scoped baseline; quality, freshness and completeness are separate |
 | Reviewed procedures | 0/8 | Required sections, dates, owner, qualified independent review and scenario tests are current |
 | Procedures with observed run evidence | 0/8 | Independent passed-run evidence binds to the assessed content |
-| Reviewed declared-scope cells | 0/5250 | Independent scenario-inventory review and all required scoped procedures |
+| Reviewed declared-scope cells | 0/5271 | Independent scenario-inventory review and all required scoped procedures |
 
 Independent overall scope review: **missing**. Independent inventory review: **missing**. Comprehensive within declared scope: **no**.
 
@@ -25,27 +25,27 @@ A fictional case checks scope routing and documented gates. It does not establis
 
 | Country | Process/situation cells | Local material | Scoped procedures | Reviewed procedures | Observed procedures |
 | --- | --- | --- | --- | --- | --- |
-| United States | 250 | 58 | 0 | 0 | 0 |
-| United Kingdom | 250 | 61 | 8 | 0 | 0 |
-| India | 250 | 54 | 0 | 0 | 0 |
-| Germany | 250 | 56 | 0 | 0 | 0 |
-| France | 250 | 53 | 0 | 0 | 0 |
-| Portugal | 250 | 43 | 0 | 0 | 0 |
-| Canada | 250 | 43 | 0 | 0 | 0 |
-| New Zealand | 250 | 30 | 0 | 0 | 0 |
-| Singapore | 250 | 56 | 0 | 0 | 0 |
-| Australia | 250 | 44 | 0 | 0 | 0 |
-| South Korea | 250 | 48 | 0 | 0 | 0 |
-| Hong Kong | 250 | 49 | 0 | 0 | 0 |
-| Estonia | 250 | 47 | 0 | 0 | 0 |
-| Netherlands | 250 | 3 | 0 | 0 | 0 |
-| Ireland | 250 | 3 | 0 | 0 | 0 |
-| Spain | 250 | 3 | 0 | 0 | 0 |
-| Sweden | 250 | 3 | 0 | 0 | 0 |
-| Switzerland | 250 | 3 | 0 | 0 | 0 |
-| Japan | 250 | 3 | 0 | 0 | 0 |
-| Brazil | 250 | 3 | 0 | 0 | 0 |
-| United Arab Emirates | 250 | 3 | 0 | 0 | 0 |
+| United States | 251 | 59 | 0 | 0 | 0 |
+| United Kingdom | 251 | 62 | 8 | 0 | 0 |
+| India | 251 | 54 | 0 | 0 | 0 |
+| Germany | 251 | 56 | 0 | 0 | 0 |
+| France | 251 | 54 | 0 | 0 | 0 |
+| Portugal | 251 | 43 | 0 | 0 | 0 |
+| Canada | 251 | 44 | 0 | 0 | 0 |
+| New Zealand | 251 | 30 | 0 | 0 | 0 |
+| Singapore | 251 | 56 | 0 | 0 | 0 |
+| Australia | 251 | 44 | 0 | 0 | 0 |
+| South Korea | 251 | 48 | 0 | 0 | 0 |
+| Hong Kong | 251 | 49 | 0 | 0 | 0 |
+| Estonia | 251 | 47 | 0 | 0 | 0 |
+| Netherlands | 251 | 3 | 0 | 0 | 0 |
+| Ireland | 251 | 4 | 0 | 0 | 0 |
+| Spain | 251 | 3 | 0 | 0 | 0 |
+| Sweden | 251 | 3 | 0 | 0 | 0 |
+| Switzerland | 251 | 3 | 0 | 0 | 0 |
+| Japan | 251 | 3 | 0 | 0 | 0 |
+| Brazil | 251 | 3 | 0 | 0 | 0 |
+| United Arab Emirates | 251 | 3 | 0 | 0 | 0 |
 
 ## Next work
 

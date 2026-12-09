@@ -1,0 +1,637 @@
+{
+  "schemaVersion": 1,
+  "id": "get-a-duns-number",
+  "kind": "process",
+  "title": "Get a D-U-N-S Number",
+  "summary": "Get the nine-digit business identifier that Dun & Bradstreet issues for a company location: confirm who requires it, check for an existing number, match the formation records, submit the free request, answer verification and keep the record accurate.",
+  "outcomes": [],
+  "guidance": null,
+  "parts": [
+    {
+      "id": "n1",
+      "kind": "step",
+      "title": "Confirm which counterparty needs the number",
+      "guidance": "Name the platform, customer or agency asking for a D-U-N-S Number and read its current requirement. Dun & Bradstreet (D&B) says no company needs one to operate.\n\n- Apple Developer Program: companies and educational institutions enrolling as an organization need one. Individual enrollment does not, and it is optional for government organizations.\n- Apple Business (which includes the former Apple Business Manager): Apple asks for two verification methods. A D-U-N-S Number or an EIN can serve as the business ID method; the other methods include a domain TXT record and official documents. A company can verify without a D-U-N-S Number.\n- Google Play: an organization account needs one. Known government organizations, and organizations that cannot obtain a number, ask Google Play support about an alternative before creating the account.\n- Enterprise and international procurement: some customers ask suppliers for one. Follow the buyer's own onboarding form.\n- US federal contracts and grants: these use the Unique Entity ID from SAM.gov, which replaced the DUNS Number on April 4, 2022. Register at SAM.gov instead.\n\nIf nobody on the list applies, record that and stop.",
+      "when": null,
+      "ref": null,
+      "options": [],
+      "notes": [],
+      "references": [
+        {
+          "kind": "url",
+          "url": "https://www.dnb.com/en-us/smb/duns/get-a-duns.html",
+          "title": "Dun & Bradstreet: How to get a D-U-N-S Number",
+          "description": null,
+          "role": "authored-guidance-source"
+        },
+        {
+          "kind": "url",
+          "url": "https://developer.apple.com/help/account/membership/D-U-N-S/",
+          "title": "Apple Developer: D-U-N-S Number",
+          "description": null,
+          "role": "authored-guidance-source"
+        },
+        {
+          "kind": "url",
+          "url": "https://developer.apple.com/help/account/membership/program-enrollment/",
+          "title": "Apple Developer: Program enrollment",
+          "description": null,
+          "role": "authored-guidance-source"
+        },
+        {
+          "kind": "url",
+          "url": "https://support.apple.com/guide/business/sign-up-and-verify-your-organization-axm402206497/web",
+          "title": "Apple: Sign up for Apple Business",
+          "description": null,
+          "role": "authored-guidance-source"
+        },
+        {
+          "kind": "url",
+          "url": "https://support.google.com/googleplay/android-developer/answer/13628312?hl=en",
+          "title": "Google Play: Information required for a developer account",
+          "description": null,
+          "role": "authored-guidance-source"
+        },
+        {
+          "kind": "url",
+          "url": "https://vsc.gsa.gov/drupal/node/181",
+          "title": "GSA Vendor Support Center: Use your Unique Entity ID",
+          "description": null,
+          "role": "authored-guidance-source"
+        },
+        {
+          "kind": "url",
+          "url": "https://sam.gov/entity-registration",
+          "title": "SAM.gov: Entity registration and the Unique Entity ID",
+          "description": null,
+          "role": "authored-guidance-source"
+        }
+      ],
+      "metadata": {
+        "route": "agent",
+        "reversibility": "reversible",
+        "estimatedMinutes": 10,
+        "execution": {
+          "category": "agent-native",
+          "basis": "local-work",
+          "rationale": "Compare the company's planned accounts and buyer requirements with the published rules and record whether a number is needed.",
+          "evidence": [
+            "open-processes/get-a-duns-number.json#/parts/0/guidance",
+            "https://www.dnb.com/en-us/smb/duns/get-a-duns.html",
+            "https://developer.apple.com/help/account/membership/D-U-N-S/",
+            "https://developer.apple.com/help/account/membership/program-enrollment/",
+            "https://support.apple.com/guide/business/sign-up-and-verify-your-organization-axm402206497/web",
+            "https://support.google.com/googleplay/android-developer/answer/13628312?hl=en",
+            "https://vsc.gsa.gov/drupal/node/181",
+            "https://sam.gov/entity-registration"
+          ],
+          "reviewRequired": false,
+          "automationEvidence": {
+            "status": "documented"
+          }
+        }
+      }
+    },
+    {
+      "id": "n2",
+      "kind": "step",
+      "title": "Check whether the company already has a number",
+      "guidance": "Search before requesting, because D&B may already have assigned one. A company enrolling with Apple can use Apple's lookup tool, which requires an Apple Account sign-in and asks for the legal entity name, headquarters address, mailing address and work contact details. Otherwise use D&B's free lookup. Try the address and phone number from before any move: D&B says a profile holding old details may not appear in a search. D-U-N-S Numbers are assigned by location, so select the record for the legal entity's headquarters and leave branch records alone. Stop at the search result; submitting a new request is a later, approved step.",
+      "when": null,
+      "ref": null,
+      "options": [],
+      "notes": [],
+      "references": [
+        {
+          "kind": "url",
+          "url": "https://my.dnb.com/lookup",
+          "role": "legacy-action-link",
+          "title": "D-U-N-S Number lookup",
+          "description": null
+        },
+        {
+          "kind": "url",
+          "url": "https://www.dnb.com/en-us/smb/duns/duns-lookup.html",
+          "title": "Dun & Bradstreet: D-U-N-S Number lookup",
+          "description": null,
+          "role": "authored-guidance-source"
+        },
+        {
+          "kind": "url",
+          "url": "https://developer.apple.com/help/account/membership/D-U-N-S/",
+          "title": "Apple Developer: D-U-N-S Number",
+          "description": null,
+          "role": "authored-guidance-source"
+        }
+      ],
+      "metadata": {
+        "route": "form",
+        "reversibility": "reversible",
+        "estimatedMinutes": 10,
+        "execution": {
+          "category": "human-online",
+          "basis": "human-work",
+          "rationale": "A company representative signs in to the lookup tool, supplies work contact details and identifies the correct legal entity.",
+          "evidence": [
+            "open-processes/get-a-duns-number.json#/parts/1/guidance",
+            "https://www.dnb.com/en-us/smb/duns/duns-lookup.html",
+            "https://developer.apple.com/help/account/membership/D-U-N-S/"
+          ],
+          "reviewRequired": true,
+          "automationEvidence": {
+            "status": "unverified"
+          }
+        }
+      }
+    },
+    {
+      "id": "n3",
+      "kind": "step",
+      "title": "Match the request details to the formation records",
+      "guidance": "Copy the legal name, including its suffix and punctuation, from the formation document, and the headquarters address from the current registry record. Apple rejects DBAs, trade names and branches, and Google Play requires the name and address in the linked payments profile to match D&B exactly. A fictional company formed as \"Example Robotics, Inc.\" uses that full name, even if its product is sold as \"Example\".\n\nFor a US request, D&B may ask for:\n\n- legal business name and address\n- business phone number\n- name of the owner, president or CEO\n- legal structure\n- year the business was created\n- primary industry\n- total full-time and part-time employees\n\nKeep the formation document ready for D&B's questions. Leave Social Security numbers and ITINs out of the worksheet. Google Play publishes an organization's legal name, D-U-N-S Number and legal address, so a founder using a home address should settle that before filing.",
+      "when": null,
+      "ref": null,
+      "options": [],
+      "notes": [],
+      "references": [
+        {
+          "kind": "url",
+          "url": "https://www.dnb.com/en-us/smb/duns/get-a-duns.html",
+          "title": "Dun & Bradstreet: How to get a D-U-N-S Number",
+          "description": null,
+          "role": "authored-guidance-source"
+        },
+        {
+          "kind": "url",
+          "url": "https://developer.apple.com/help/account/membership/D-U-N-S/",
+          "title": "Apple Developer: D-U-N-S Number",
+          "description": null,
+          "role": "authored-guidance-source"
+        },
+        {
+          "kind": "url",
+          "url": "https://support.google.com/googleplay/android-developer/answer/13628312?hl=en",
+          "title": "Google Play: Information required for a developer account",
+          "description": null,
+          "role": "authored-guidance-source"
+        }
+      ],
+      "metadata": {
+        "route": "agent",
+        "reversibility": "reversible",
+        "estimatedMinutes": 15,
+        "execution": {
+          "category": "agent-native",
+          "basis": "local-work",
+          "rationale": "Assemble the request worksheet from the formation documents and flag differences for the officer.",
+          "evidence": [
+            "open-processes/get-a-duns-number.json#/parts/2/guidance",
+            "https://www.dnb.com/en-us/smb/duns/get-a-duns.html",
+            "https://developer.apple.com/help/account/membership/D-U-N-S/",
+            "https://support.google.com/googleplay/android-developer/answer/13628312?hl=en"
+          ],
+          "reviewRequired": false,
+          "automationEvidence": {
+            "status": "documented"
+          }
+        }
+      }
+    },
+    {
+      "id": "n4",
+      "kind": "step",
+      "title": "Approve and submit the free request",
+      "guidance": "An authorized company officer reviews the worksheet, approves this submission and sends one request through one route.\n\n- Apple enrollment: if Apple's lookup finds no match, it offers to send the details to D&B for a free number. Apple says to allow up to 5 business days, and that paying to expedite does not shorten that wait.\n- Google Play or another US need: use D&B's request form and choose the matching category. D&B says normal processing can take up to 30 business days.\n- Outside the US: use the country's D&B office or network partner from D&B's directory. Apple describes the number as free in most jurisdictions, so check the local page for any charge.\n\nD&B also offers an optional paid expedite, with delivery in up to 8 business days after a complete form is submitted. The pages reviewed for this guide do not state the fee, so read it at checkout. Compare the deadline with the published wait before choosing. D&B says no product or service purchase is required to obtain, use or maintain the number; a sales call or credit-monitoring offer can be declined without affecting it. Any purchase needs its own approval.",
+      "when": null,
+      "ref": null,
+      "options": [],
+      "notes": [],
+      "references": [
+        {
+          "kind": "url",
+          "url": "https://www.dnb.com/en-us/smb/duns/get-a-duns.html#gadintro",
+          "role": "legacy-action-link",
+          "title": "D&B request form",
+          "description": null
+        },
+        {
+          "kind": "url",
+          "url": "https://www.dnb.com/en-us/smb/duns/get-a-duns.html",
+          "title": "Dun & Bradstreet: How to get a D-U-N-S Number",
+          "description": null,
+          "role": "authored-guidance-source"
+        },
+        {
+          "kind": "url",
+          "url": "https://www.dnb.com/en-us/marketing/dunsfile.html",
+          "title": "Dun & Bradstreet: Expedited D-U-N-S Number",
+          "description": null,
+          "role": "authored-guidance-source"
+        },
+        {
+          "kind": "url",
+          "url": "https://developer.apple.com/help/account/membership/D-U-N-S/",
+          "title": "Apple Developer: D-U-N-S Number",
+          "description": null,
+          "role": "authored-guidance-source"
+        },
+        {
+          "kind": "url",
+          "url": "https://developer.apple.com/help/account/membership/program-enrollment/",
+          "title": "Apple Developer: Program enrollment",
+          "description": null,
+          "role": "authored-guidance-source"
+        },
+        {
+          "kind": "url",
+          "url": "https://support.google.com/googleplay/android-developer/answer/13628312?hl=en",
+          "title": "Google Play: Information required for a developer account",
+          "description": null,
+          "role": "authored-guidance-source"
+        },
+        {
+          "kind": "url",
+          "url": "https://www.dnb.com/en-us/smb/duns/google-developers.html",
+          "title": "Dun & Bradstreet: Country and region directory",
+          "description": null,
+          "role": "authored-guidance-source"
+        }
+      ],
+      "metadata": {
+        "route": "form",
+        "reversibility": "painful",
+        "estimatedMinutes": 15,
+        "riskLevel": "medium",
+        "verify": {
+          "how": "The D&B or Apple confirmation for the submitted request is saved with the date, route and submitted details."
+        },
+        "geoResolutions": [
+          {
+            "country": "US",
+            "kind": "analog",
+            "label": "Submit the free D&B request or use Apple's lookup tool",
+            "guidance": "Use Apple's tool for Apple enrollment, or choose the matching category on the D&B form. D&B publishes normal processing of up to 30 business days.",
+            "actionUrl": "https://www.dnb.com/en-us/smb/duns/get-a-duns.html",
+            "actionLabel": "D&B request page"
+          },
+          {
+            "country": "UK",
+            "kind": "analog",
+            "label": "Search first, then use the D&B UK form",
+            "guidance": "D&B UK says registered businesses in the UK and Ireland are issued a number automatically, free of charge. Use its request form only after a lookup fails; it says it responds within five working days.",
+            "actionUrl": "https://www.dnb.co.uk/smb/duns/request-a-duns-number.html",
+            "actionLabel": "D&B UK request form"
+          },
+          {
+            "country": "IE",
+            "kind": "analog",
+            "label": "Search first, then use the D&B UK and Ireland form",
+            "guidance": "D&B says registered businesses in the UK and Ireland are issued a number automatically, free of charge. The shared form covers the Republic of Ireland after a lookup fails; D&B says it responds within five working days.",
+            "actionUrl": "https://www.dnb.co.uk/smb/duns/request-a-duns-number.html",
+            "actionLabel": "D&B UK and Ireland request form"
+          },
+          {
+            "country": "CA",
+            "kind": "analog",
+            "label": "Use the D&B Canada page",
+            "guidance": "D&B Canada publishes a free request with normal processing of up to 30 business days. Check its lookup before submitting.",
+            "actionUrl": "https://www.dnb.com/en-ca/smb/duns/get-a-duns.html",
+            "actionLabel": "D&B Canada request page"
+          },
+          {
+            "country": "FR",
+            "kind": "analog",
+            "label": "Use Altares, the D&B partner in France",
+            "guidance": "Altares describes itself as the exclusive D&B partner supplying the number in France, through Verif.com. It offers a free request through its customer service to find a company's number; distinguish that from its report products.",
+            "actionUrl": "https://www.altares.com/fr/nos-data/duns-number/",
+            "actionLabel": "Altares D-U-N-S page"
+          }
+        ],
+        "approvalRequired": true,
+        "approval": {
+          "mode": "every-run",
+          "reason": "The step is the named human decision or external submission itself; policies/AGENT_POLICY.md reserves it to a human with case-specific authorization on every run.",
+          "role": "authorized company officer",
+          "scope": "Submit one D-U-N-S Number request with the reviewed company details, and approve or decline paid expedite"
+        },
+        "execution": {
+          "category": "human-online",
+          "basis": "human-work",
+          "rationale": "The authorized officer reviews the company facts and personally submits the request to Dun & Bradstreet.",
+          "evidence": [
+            "open-processes/get-a-duns-number.json#/parts/3/guidance",
+            "https://www.dnb.com/en-us/smb/duns/get-a-duns.html",
+            "https://www.dnb.com/en-us/marketing/dunsfile.html",
+            "https://developer.apple.com/help/account/membership/D-U-N-S/",
+            "https://developer.apple.com/help/account/membership/program-enrollment/",
+            "https://support.google.com/googleplay/android-developer/answer/13628312?hl=en",
+            "https://www.dnb.com/en-us/smb/duns/google-developers.html"
+          ],
+          "reviewRequired": true,
+          "automationEvidence": {
+            "status": "unverified"
+          }
+        }
+      }
+    },
+    {
+      "id": "n5",
+      "kind": "step",
+      "title": "Answer verification and wait for the number",
+      "guidance": "A D&B representative may contact the company to validate the request. Apple notes that questions can cover business type or employee count and asks applicants to have registration documents ready. The officer answers from the worksheet and confirms that a caller or email is genuine through D&B's published contact route before sending documents. D&B emails the number once the details are authenticated. If an Apple-route request takes longer than two weeks, use the D&B support link on Apple's page. For other routes, contact D&B after the published wait and quote the saved confirmation rather than filing again.",
+      "when": null,
+      "ref": null,
+      "options": [],
+      "notes": [],
+      "references": [
+        {
+          "kind": "url",
+          "url": "https://service.dnb.com/en-us/landing-page",
+          "role": "legacy-action-link",
+          "title": "D&B service center",
+          "description": null
+        },
+        {
+          "kind": "url",
+          "url": "https://www.dnb.com/en-us/smb/duns/get-a-duns.html",
+          "title": "Dun & Bradstreet: How to get a D-U-N-S Number",
+          "description": null,
+          "role": "authored-guidance-source"
+        },
+        {
+          "kind": "url",
+          "url": "https://developer.apple.com/help/account/membership/D-U-N-S/",
+          "title": "Apple Developer: D-U-N-S Number",
+          "description": null,
+          "role": "authored-guidance-source"
+        }
+      ],
+      "metadata": {
+        "route": "person",
+        "reversibility": "reversible",
+        "estimatedMinutes": 60480,
+        "async": true,
+        "execution": {
+          "category": "human-online",
+          "basis": "human-work",
+          "rationale": "The officer answers Dun & Bradstreet's questions and supplies registration evidence; issuance is on Dun & Bradstreet's timetable.",
+          "evidence": [
+            "open-processes/get-a-duns-number.json#/parts/4/guidance",
+            "https://www.dnb.com/en-us/smb/duns/get-a-duns.html",
+            "https://developer.apple.com/help/account/membership/D-U-N-S/"
+          ],
+          "reviewRequired": true,
+          "automationEvidence": {
+            "status": "unverified"
+          }
+        }
+      }
+    },
+    {
+      "id": "n6",
+      "kind": "step",
+      "title": "Record the number and check the D&B details",
+      "guidance": "Save the nine-digit number in the company record with the legal entity, location, source email, date and the officer who manages the profile. Compare the D&B name, address and legal status with the formation records, then with the Apple, Google or buyer form that will use it. Use the number only after they agree. Apple says to allow up to 2 business days after issuance for D&B's data to reach it. The number does not expire, and D&B charges nothing to keep it.",
+      "when": null,
+      "ref": null,
+      "options": [],
+      "notes": [],
+      "references": [
+        {
+          "kind": "url",
+          "url": "https://www.dnb.com/en-us/smb/duns/get-a-duns.html",
+          "title": "Dun & Bradstreet: How to get a D-U-N-S Number",
+          "description": null,
+          "role": "authored-guidance-source"
+        },
+        {
+          "kind": "url",
+          "url": "https://developer.apple.com/help/account/membership/D-U-N-S/",
+          "title": "Apple Developer: D-U-N-S Number",
+          "description": null,
+          "role": "authored-guidance-source"
+        },
+        {
+          "kind": "url",
+          "url": "https://support.google.com/googleplay/android-developer/answer/13628312?hl=en",
+          "title": "Google Play: Information required for a developer account",
+          "description": null,
+          "role": "authored-guidance-source"
+        }
+      ],
+      "metadata": {
+        "route": "agent",
+        "reversibility": "reversible",
+        "estimatedMinutes": 10,
+        "producesArtifact": "duns-number",
+        "verify": {
+          "how": "The stored number matches the D&B record, and its legal name and address equal the formation records and the account that will use it."
+        },
+        "execution": {
+          "category": "agent-native",
+          "basis": "local-work",
+          "rationale": "Record the issued number and compare the supplied D&B details with the formation and account records.",
+          "evidence": [
+            "open-processes/get-a-duns-number.json#/parts/5/guidance",
+            "https://www.dnb.com/en-us/smb/duns/get-a-duns.html",
+            "https://developer.apple.com/help/account/membership/D-U-N-S/",
+            "https://support.google.com/googleplay/android-developer/answer/13628312?hl=en"
+          ],
+          "reviewRequired": false,
+          "automationEvidence": {
+            "status": "documented"
+          }
+        }
+      }
+    },
+    {
+      "id": "n7",
+      "kind": "step",
+      "title": "Correct mismatches and keep the record current",
+      "guidance": "Run this when the comparison fails, and after a move, name change or ownership change. D&B also recommends an annual review. An authorized officer approves each correction.\n\n- D&B details are wrong: US-based, non-public companies request free changes in D-U-N-S Profile Manager, which verifies that the user is an owner, director or officer. The officer completes identity checks directly with D&B and keeps personal identifiers out of company records. Elsewhere, contact the local D&B office or partner.\n- Apple says the organization is not listed as a legal entity: D&B holds a different legal status or has not verified it. Send complete registration documents through the D&B support link on Apple's page, then allow up to 2 business days for the update to reach Apple.\n- Google Play reports a mismatch: correct the D&B profile or the payments profile before Google's stated deadline, since apps can be removed after it. The D-U-N-S Number on an existing payments profile cannot be edited; a different number requires a new profile.\n- D&B shows the company as out of business: ask D&B to reinstate the profile.",
+      "when": null,
+      "ref": null,
+      "options": [],
+      "notes": [],
+      "references": [
+        {
+          "kind": "url",
+          "url": "https://www.dnb.com/en-us/smb/duns/duns-manager.html",
+          "title": "Dun & Bradstreet: D-U-N-S Profile Manager",
+          "description": null,
+          "role": "authored-guidance-source"
+        },
+        {
+          "kind": "url",
+          "url": "https://developer.apple.com/help/account/membership/D-U-N-S/",
+          "title": "Apple Developer: D-U-N-S Number",
+          "description": null,
+          "role": "authored-guidance-source"
+        },
+        {
+          "kind": "url",
+          "url": "https://support.google.com/googleplay/android-developer/answer/13628312?hl=en",
+          "title": "Google Play: Information required for a developer account",
+          "description": null,
+          "role": "authored-guidance-source"
+        },
+        {
+          "kind": "url",
+          "url": "https://support.google.com/googleplay/android-developer/answer/16260648?hl=en",
+          "title": "Google Play: Update developer identity details",
+          "description": null,
+          "role": "authored-guidance-source"
+        }
+      ],
+      "metadata": {
+        "route": "form",
+        "reversibility": "reversible",
+        "estimatedMinutes": 20,
+        "verify": {
+          "how": "A fresh lookup shows the corrected details, and the dependent account no longer reports a mismatch."
+        },
+        "approvalRequired": true,
+        "approval": {
+          "mode": "every-run",
+          "reason": "The step is the named human decision or external submission itself; policies/AGENT_POLICY.md reserves it to a human with case-specific authorization on every run.",
+          "role": "authorized company officer",
+          "scope": "Submit the reviewed correction to the D&B record or dependent account"
+        },
+        "execution": {
+          "category": "human-online",
+          "basis": "human-work",
+          "rationale": "The authorized officer completes Dun & Bradstreet's identity check and submits the approved correction.",
+          "evidence": [
+            "open-processes/get-a-duns-number.json#/parts/6/guidance",
+            "https://www.dnb.com/en-us/smb/duns/duns-manager.html",
+            "https://developer.apple.com/help/account/membership/D-U-N-S/",
+            "https://support.google.com/googleplay/android-developer/answer/13628312?hl=en",
+            "https://support.google.com/googleplay/android-developer/answer/16260648?hl=en"
+          ],
+          "reviewRequired": true,
+          "automationEvidence": {
+            "status": "unverified"
+          }
+        }
+      }
+    }
+  ],
+  "links": [
+    {
+      "from": "n1",
+      "to": "n2",
+      "when": "A named counterparty requires or accepts the number and the company chooses to use it."
+    },
+    {
+      "from": "n2",
+      "to": "n3",
+      "when": "No existing number is found."
+    },
+    {
+      "from": "n2",
+      "to": "n6",
+      "when": "The company already has a number."
+    },
+    {
+      "from": "n3",
+      "to": "n4",
+      "when": null
+    },
+    {
+      "from": "n4",
+      "to": "n5",
+      "when": null
+    },
+    {
+      "from": "n5",
+      "to": "n6",
+      "when": null
+    },
+    {
+      "from": "n6",
+      "to": "n7",
+      "when": "The details do not match, the company details change, or a periodic review is due."
+    }
+  ],
+  "references": [],
+  "notes": [],
+  "metadata": {
+    "phase": "formation",
+    "cadence": "once",
+    "geoScope": "global",
+    "complexity": "simple",
+    "reversibility": "painful",
+    "category": "company_formation",
+    "supportLevel": "partial",
+    "supportReason": "An agent can check the requirement, prepare the details and compare records. The officer submits the request, and Dun & Bradstreet verifies the company on its own timetable.",
+    "contextNeeded": [
+      {
+        "tool": "user_input",
+        "query": "platform, customer or agency asking for the number",
+        "tier": "user_input",
+        "required": true
+      },
+      {
+        "tool": "user_input",
+        "query": "formation document with the exact legal name and current headquarters address",
+        "tier": "user_input",
+        "required": true
+      }
+    ],
+    "produces": [
+      "duns-number"
+    ],
+    "requires": [],
+    "tags": [
+      "formation",
+      "identity",
+      "onboarding"
+    ],
+    "activeMinutes": 80,
+    "totalEstimatedMinutes": 60560,
+    "hasAsyncSteps": true,
+    "timeOrder": 216,
+    "annoyance": 3,
+    "risk": 2,
+    "growthImpact": 1
+  },
+  "entrySteps": [
+    "n1"
+  ],
+  "globalSlug": "get-a-duns-number",
+  "countryViews": [
+    {
+      "country": "US",
+      "title": "Get a D-U-N-S Number in United States",
+      "slug": "get-a-duns-number-in-united-states-us"
+    },
+    {
+      "country": "UK",
+      "title": "Get a D-U-N-S Number in United Kingdom",
+      "slug": "get-a-duns-number-in-united-kingdom-uk"
+    },
+    {
+      "country": "IE",
+      "title": "Get a D-U-N-S Number in Ireland",
+      "slug": "get-a-duns-number-in-ireland-ie"
+    },
+    {
+      "country": "CA",
+      "title": "Get a D-U-N-S Number in Canada",
+      "slug": "get-a-duns-number-in-canada-ca"
+    },
+    {
+      "country": "FR",
+      "title": "Get a D-U-N-S Number in France",
+      "slug": "get-a-duns-number-in-france-fr"
+    }
+  ],
+  "aliases": [
+    "get-a-d-u-n-s-number",
+    "get-a-duns-number-in-united-states-us",
+    "get-a-duns-number-in-united-kingdom-uk",
+    "get-a-duns-number-in-ireland-ie",
+    "get-a-duns-number-in-canada-ca",
+    "get-a-duns-number-in-france-fr"
+  ]
+}
