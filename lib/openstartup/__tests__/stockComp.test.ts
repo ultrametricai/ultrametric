@@ -1848,6 +1848,20 @@ describe('Income tax effects (ASC 718-740; ASC 718-20-55-20 to 55-23 as amended 
     // 500 × $6 + 500 × $4 = $5,000 of deductions at 20%.
     expect(t.periods[1].disqualifyingDispositionBenefit).toBe(1_000)
   })
+  it('value added to the options on the vest date is not part of early-exercised shares’ cost', () => {
+    const t = stockCompensationReport({
+      policy: { attribution: 'graded', forfeitures: 'as-occur' },
+      grants: [{ ...isoGrant, id: 'nso', fairValuePerUnit: 1, quantity: 100, tranches: [{ vestDate: '2025-06-01', quantity: 100 }] }],
+      events: [
+        { type: 'early-exercise', grantId: 'nso', date: '2025-02-01', quantity: 40 },
+        { type: 'modify', grantId: 'nso', date: '2025-06-01', kind: 'other', fairValueBefore: 1, fairValueAfter: 2 },
+      ],
+      tax: { rate: 0.25, treatments: [{ grantId: 'nso', treatment: 'deductible' }], deductions: [{ grantId: 'nso', date: '2025-06-01', amount: 0 }] },
+      report: years('2025-01-01', '2025-12-31'),
+    }).taxEffects
+    expect(t.periods[0].deferredTaxAssetWrittenOff).toBe(10)
+    expect(t.deferredTaxAssetEnding).toBe(30)
+  })
   it('an exercise keeps the cost of its units when a same-day modification follows', () => {
     const t = stockCompensationReport({
       policy: { attribution: 'graded', forfeitures: 'as-occur' },
@@ -2233,6 +2247,17 @@ describe('Earnings per share (ASC 260-10-45-22 to 45-29A; 45-60B to 45-68B)', ()
     // Last day of 181: 180 days at $10,000 and one at $5,000.
     expect(row('2025-06-30').averageUnrecognizedCost).toBe(9_972.38)
   })
+  it('value added before service starts leaves the proceeds as it is recognized', () => {
+    const r = stockCompensationReport({
+      policy: { attribution: 'graded', forfeitures: 'as-occur' },
+      grants: [{ id: 'c', type: 'option', grantDate: '2025-01-01', serviceStart: '2025-07-01', quantity: 1_000, exercisePrice: 0, expirationDate: '2035-01-01', fairValuePerUnit: 10, tranches: [{ vestDate: '2026-04-01', quantity: 1_000 }] }],
+      events: [{ type: 'modify', grantId: 'c', date: '2025-04-01', kind: 'other', fairValueBefore: 1, fairValueAfter: 3 }],
+      eps: { periods: [{ from: '2025-05-01', to: '2025-06-30', netIncome: 100_000, weightedAverageShares: 50_000, averageSharePrice: 20 }] },
+      report: years('2025-01-01', '2025-06-30'),
+    })
+    // $10,000 of original cost, plus $2,000 less the 30 to 91 of 365 days recognized since April 1.
+    within(r.eps.periods[0].grants[0].averageUnrecognizedCost, 10_000 + 2_000 * (1 - (30 + 91) / 2 / 365), 1)
+  })
   it('expired options leave neither cost in the proceeds nor a share of earnings', () => {
     const base: StockCompGrant = {
       id: 'x', type: 'option', grantDate: '2025-01-01', serviceStart: '2025-12-01', quantity: 1_000, exercisePrice: 0, expirationDate: '2025-06-30', fairValuePerUnit: 10,
@@ -2420,6 +2445,30 @@ describe('one set of outstanding units', () => {
     expect(r.optionRollForwards[0]).toMatchObject({ forfeited: { units: 140 }, expired: { units: 0 }, exercised: { units: 60 }, outstandingEnding: { units: 0 } })
     expect(r.totalExpense).toBe(600)
     expect(run(grant, [], '2025-01-01', '2026-12-31').totalExpense).toBe(0)
+  })
+  it.each([
+    ['2026-06-30', 0, 100, 0, 1_000],
+    ['2026-07-01', 0, 0, 100, 0],
+    ['2026-07-02', 0, 0, 100, 0],
+    ['2026-07-01', 50, 0, 50, 500],
+  ] as const)('expiry classifies vesting on %s with %s early-exercised shares', (vestDate, early, expired, forfeited, expense) => {
+    const grant = g({ quantity: 100, tranches: [{ vestDate, quantity: 100 }] })
+    const events: StockCompEvent[] = early ? [{ type: 'early-exercise', grantId: 'o', date: '2025-02-01', quantity: early }] : []
+    const atExpiry = run(grant, events, '2025-01-01', '2026-06-30')
+    expect(atExpiry.optionRollForwards[0].outstandingEnding.units).toBe(100)
+    const after = run(grant, events, '2025-01-01', '2026-12-31')
+    expect(after.optionRollForwards[0].expired.units).toBe(expired)
+    expect(after.optionRollForwards[0].forfeited.units).toBe(forfeited)
+    expect(after.totalExpense).toBe(expense)
+    if (early) expect(after.earlyExercise[0].vestedUnits).toBe(early)
+  })
+  it.each(['2026-06-15', '2026-07-01'])('expiry checks Method 2 original vesting at the last valid day: %s', (originalVest) => {
+    const grant = g({ quantity: 100, tranches: [{ vestDate: originalVest, quantity: 100 }] })
+    const r = run(grant, [{ type: 'modify', grantId: 'o', date: '2025-06-01', kind: 'change-vesting',
+      newTranches: [{ vestDate: '2027-01-01', quantity: 100 }],
+    }], '2025-01-01', '2026-12-31')
+    expect(r.optionRollForwards[0].forfeited.units).toBe(100)
+    expect(r.totalExpense).toBe(originalVest === '2026-06-15' ? 1_000 : 0)
   })
   it('early-exercised shares survive expiration', () => {
     const r = run(g(), [{ type: 'early-exercise', grantId: 'o', date: '2025-02-01', quantity: 200 }], '2026-01-01', '2026-12-31')
