@@ -1241,7 +1241,7 @@ function applyEvent(m: GrantModel, e: StockCompEvent, framework: Framework): voi
         const short = earlyParts[i]! - earlyUnits(target, d)
         if (short > 0) moveEarly(m, p, target, short, d)
         else if (short < 0) moveEarly(m, target, p, -short, d)
-        target.closed = { day: d, kind: 'forfeit', price: strikeNow }
+        target.closed = { day: d, kind: 'forfeit', price: ((take - earlyUnits(target, d)) * strikeNow + earlyValue(target, d)) / take }
         takeEarly(target, earlyUnits(target, d), d, 'repurchase')
         for (const l of target.layers) {
           if (l.kind === 'original') rebaseAll(l, d)
@@ -1249,8 +1249,9 @@ function applyEvent(m: GrantModel, e: StockCompEvent, framework: Framework): voi
         }
         return
       }
-      p.forfeits.push({ day: d, units: take, price: strikeNow })
-      takeEarly(p, earlyParts[i]!, d, 'repurchase')
+      const removed = takeEarly(p, earlyParts[i]!, d, 'repurchase')
+      const paid = -removed.reduce((sum, x) => sum + x.units * x.price, 0)
+      p.forfeits.push({ day: d, units: take, price: (plainParts[i]! * strikeNow + paid) / take })
     })
     if (e.exerciseDeadline !== undefined) {
       const deadline = day(e.exerciseDeadline, `${label}.exerciseDeadline`)
@@ -1324,7 +1325,7 @@ function applyEvent(m: GrantModel, e: StockCompEvent, framework: Framework): voi
       if (left === 0) break
       const take = Math.min(left, outstandingUnvested(m, p, d))
       const target = splitPiece(m, p, take, d)
-      target.closed = { day: d, kind: 'cancel', price: strikeNow }
+      target.closed = { day: d, kind: 'cancel', price: ((take - earlyUnits(target, d)) * strikeNow + earlyValue(target, d)) / take }
       takeEarly(target, earlyUnits(target, d), d, 'repurchase')
       for (const l of target.layers) rebaseAll(l, d)
       left -= take
@@ -1692,6 +1693,17 @@ function optionRollForward(models: GrantModel[], type: 'option' | 'sar', from: n
   if (ms.length === 0) return null
   const before = from - 1
   const price = (m: GrantModel, k: number) => latestAt(m.priceHistory, k).price
+  // Paid early lots keep their own strikes. Keep them separate because intrinsic value
+  // is nonlinear when the report price falls between two lot prices.
+  const pricedOutstanding = (m: GrantModel, k: number): { units: number; value: number }[] => m.pieces.flatMap((p) => {
+    const units = outstandingAll(m, p, k)
+    if (units <= 0) return []
+    const early = earlyUnvested(m, p, k)
+    return [
+      ...(units > early ? [{ units: units - early, value: price(m, k) }] : []),
+      ...(early > 0 ? p.early.filter((x) => x.day <= k).map((x) => ({ units: x.units, value: x.price })) : []),
+    ]
+  })
   const beg: { units: number; value: number }[] = []
   const granted: typeof beg = []
   const exercised: typeof beg = []
@@ -1703,10 +1715,7 @@ function optionRollForward(models: GrantModel[], type: 'option' | 'sar', from: n
   let repriced = 0
   for (const m of ms) {
     const inRange = (d: number) => d >= from && d <= to
-    if (m.grantDay <= before) {
-      const units = m.pieces.reduce((s, p) => s + outstandingAll(m, p, before), 0)
-      if (units > 0) beg.push({ units, value: price(m, before) })
-    }
+    if (m.grantDay <= before) beg.push(...pricedOutstanding(m, before))
     if (inRange(m.grantDay)) granted.push({ units: m.g.quantity, value: m.g.exercisePrice ?? 0 })
     for (const p of m.pieces) {
       for (const x of p.exercises) if (inRange(x.day)) exercised.push({ units: x.units, value: x.price ?? price(m, x.day) })
@@ -1717,7 +1726,12 @@ function optionRollForward(models: GrantModel[], type: 'option' | 'sar', from: n
         (p.closed.kind === 'forfeit' ? forfeited : cancelled).push({ units: baseUnits(p, p.closed.day), value: p.closed.price ?? price(m, p.closed.day) })
       const vd = vestDayAt(p, to)
       const short = inRange(vd) ? performanceShortfall(m, p, vd) : 0
-      if (short > 0) forfeited.push({ units: short, value: price(m, vd) })
+      if (short > 0) {
+        const held = earlyUnits(p, vd)
+        const repurchased = held - earlyAtVest(m, p, vd)
+        const paid = held > 0 ? earlyValue(p, vd) * repurchased / held : 0
+        forfeited.push({ units: short, value: ((short - repurchased) * price(m, vd) + paid) / short })
+      }
       // Early-exercised units count as exercised when they vest, at the price paid.
       const early = inRange(vd) ? earlyAtVest(m, p, vd) : 0
       if (early > 0) exercised.push({ units: early, value: earlyValue(p, vd) / earlyUnits(p, vd) })
@@ -1726,9 +1740,8 @@ function optionRollForward(models: GrantModel[], type: 'option' | 'sar', from: n
       if (h.from >= from && h.from <= to) repriced += m.pieces.reduce((s, p) => s + outstandingAll(m, p, h.from), 0)
     if (m.grantDay <= to) {
       const remaining = Math.max(0, (latestAt(m.expiryHistory, to).day - to) / 365.25)
-      const units = m.pieces.reduce((s, p) => s + outstandingAll(m, p, to), 0)
       const ex = m.pieces.reduce((s, p) => s + outstandingVested(m, p, to), 0)
-      if (units > 0) end.push({ units, value: price(m, to), years: remaining })
+      end.push(...pricedOutstanding(m, to).map((x) => ({ ...x, years: remaining })))
       if (ex > 0) exercisable.push({ units: ex, value: price(m, to), years: remaining })
     }
   }
@@ -1921,6 +1934,7 @@ function computeTaxEffects(
         const ex = day(x.exerciseDate, `${label}.exerciseDate`)
         if (ex < m.grantDay || d < ex) throw new RangeError(`${label}: dates must run grant, exercise, sale`)
         if (!Number.isInteger(x.units) || x.units <= 0) throw new RangeError(`${label}: units must be a positive integer`)
+        if (!(x.fairValueAtExercise >= 0 && x.salePrice >= 0 && (x.exercisePrice ?? 0) >= 0)) throw new RangeError(`${label}: prices must be >= 0`)
         // Each sale draws on the shares exercised (or early-exercised and not repurchased by the
         // sale) on its exercise date, less the shares earlier sales took from that date.
         let acquired = 0
@@ -1931,10 +1945,15 @@ function computeTaxEffects(
               acquired += y.units
               paid += y.units * (y.price ?? latestAt(m.priceHistory, y.day).price)
             }
+          // A performance shortfall repurchases early shares at vesting. The early-
+          // exercise report allocates the surviving shares and paid value proportionally.
+          const vd = vestDayAt(p, d)
+          const held = earlyUnits(p, vd)
+          const retained = d >= vd && !(p.closed && p.closed.day <= vd) && held > 0 ? earlyAtVest(m, p, vd) / held : 1
           for (const y of p.early)
             if (y.exercised === ex && y.day <= d) {
-              acquired += y.units
-              paid += y.units * y.price
+              acquired += y.units * retained
+              paid += y.units * y.price * retained
             }
         }
         const soldFromLot = (sold.get(ex) ?? 0) + x.units
