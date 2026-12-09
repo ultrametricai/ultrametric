@@ -100,6 +100,14 @@ waves where latency does not matter.
 - `seeds/*-supp-evidence.json` — supplemental evidence packs: verbatim passages from
   crawled pages that the generic extraction pass misses (operating windows, statutory
   fees, identity-proofing language), appended by their matching scripts.
+- `seeds/approved-products-pending.json` — roster records for approved products awaiting
+  their first judge pass. A rostered product needs a verdict for every cell (`lib/data.ts`
+  rejects the roster otherwise), so approved records wait here until they are judged.
+  Dispatching `.github/workflows/spike-engine.yml` with `bring_up: true` plus the arena
+  and product id moves one record into its arena's `products.json`, runs the scoped
+  stages (crawl → extract → collect-community → probe → judge → derive → logos →
+  intervals), and opens a PR carrying the roster row, evidence, verdicts, and derived
+  outputs together.
 - `golden/golden-cells.json` — cells whose correct verdict is established and explained,
   read by `scripts/calibration-check.ts` to measure judge calibration.
 
