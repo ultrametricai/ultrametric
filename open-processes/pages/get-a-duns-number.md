@@ -7,7 +7,7 @@
 
 ## Overview
 
-Get the nine-digit business identifier that Dun & Bradstreet issues for a company location: confirm who requires it, check for an existing number, match the formation records, submit the free request, answer verification and keep the record accurate.
+Get the nine-digit business identifier that Dun & Bradstreet issues for a company location: confirm who requires it, check for an existing number, match the legal name and headquarters address to company records, submit the free request, answer verification and keep the record accurate.
 
 | Field | Value |
 | --- | --- |
@@ -28,7 +28,8 @@ An agent can check the requirement, prepare the details and compare records. The
 | Information to gather | Required by the record |
 | --- | --- |
 | platform, customer or agency asking for the number | Yes |
-| formation document with the exact legal name and current headquarters address | Yes |
+| formation document with the exact legal name | Yes |
+| current headquarters address, confirmed by an officer | Yes |
 
 ## Geography
 
@@ -50,7 +51,7 @@ Use the recorded prerequisites and conditions to follow the path. Row order is f
 | --- | --- | --- | --- |
 | [1. Confirm which counterparty needs the number](#step-1) | agent-runnable | ~10 min | Entry step |
 | [2. Check whether the company already has a number](#step-2) | manual form/portal | ~10 min | [Step 1](#step-1) (A named counterparty requires or accepts the number and the company chooses to use it.) |
-| [3. Match the request details to the formation records](#step-3) | agent-runnable | ~15 min | [Step 2](#step-2) (No existing number is found.) |
+| [3. Match the request details to the company records](#step-3) | agent-runnable | ~15 min | [Step 2](#step-2) (No existing number is found.) |
 | [4. Approve and submit the free request](#step-4) | manual form/portal; human approval every run | ~15 min | [Step 3](#step-3) |
 | [5. Answer verification and wait for the number](#step-5) | human; includes waiting | ~42 d | [Step 4](#step-4) |
 | [6. Record the number and check the D&B details](#step-6) | agent-runnable | ~10 min | Alternatives: [Step 2](#step-2) (The company already has a number.); [Step 5](#step-5) |
@@ -98,14 +99,14 @@ Search before requesting, because D&B may already have assigned one. A company e
 
 <a id="step-3"></a>
 
-### 3. Match the request details to the formation records
+### 3. Match the request details to the company records
 
 agent-runnable · ~15 min
 
 
 *Follows step 2 (when No existing number is found).*
 
-Copy the legal name, including its suffix and punctuation, from the formation document, and the headquarters address from the current registry record. Apple rejects DBAs, trade names and branches, and Google Play requires the name and address in the linked payments profile to match D&B exactly. A fictional company formed as "Example Robotics, Inc." uses that full name, even if its product is sold as "Example".
+Copy the legal name, including its suffix and punctuation, from the formation document. Confirm the current headquarters address with the officer, and compare it with the headquarters or principal-office field wherever the formation or registry records carry one. A registered-agent or registered-office address can differ from headquarters, so use it only if it is also the headquarters. Apple rejects DBAs, trade names and branches, and Google Play requires the name and address in the linked payments profile to match D&B exactly. A fictional company formed as "Example Robotics, Inc." uses that full name, even if its product is sold as "Example".
 
 For a US request, D&B may ask for:
 
@@ -161,9 +162,9 @@ agent-runnable · ~10 min
 
 *Follows step 2 (when The company already has a number) or step 5.*
 
-Save the nine-digit number in the company record with the legal entity, location, source email, date and the officer who manages the profile. Compare the D&B name, address and legal status with the formation records, then with the Apple, Google or buyer form that will use it. Use the number only after they agree. Apple says to allow up to 2 business days after issuance for D&B's data to reach it. The number does not expire, and D&B charges nothing to keep it.
+Save the nine-digit number in the company record with the legal entity, location, source email, date and the officer who manages the profile. Compare the D&B legal name and status with the formation records, and the D&B address with the confirmed headquarters address. Then compare both with the Apple, Google or buyer form that will use it. Use the number only after they agree. Apple says to allow up to 2 business days after issuance for D&B's data to reach it. The number does not expire, and D&B charges nothing to keep it.
 
-- Verify: The stored number matches the D&B record, and its legal name and address equal the formation records and the account that will use it.
+- Verify: The stored number matches the D&B record, and its legal name equals the formation record, its address equals the confirmed headquarters address, and both match the account that will use it.
 - Produces: D-U-N-S Number
 - Sources: [Dun & Bradstreet: How to get a D-U-N-S Number](https://www.dnb.com/en-us/smb/duns/get-a-duns.html) · [Apple Developer: D-U-N-S Number](https://developer.apple.com/help/account/membership/D-U-N-S/) · [Google Play: Information required for a developer account](https://support.google.com/googleplay/android-developer/answer/13628312?hl=en)
 - If "The details do not match, the company details change, or a periodic review is due": continue at step 7

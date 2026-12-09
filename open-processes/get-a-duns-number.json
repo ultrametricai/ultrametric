@@ -3,7 +3,7 @@
   "id": "get-a-duns-number",
   "kind": "process",
   "title": "Get a D-U-N-S Number",
-  "summary": "Get the nine-digit business identifier that Dun & Bradstreet issues for a company location: confirm who requires it, check for an existing number, match the formation records, submit the free request, answer verification and keep the record accurate.",
+  "summary": "Get the nine-digit business identifier that Dun & Bradstreet issues for a company location: confirm who requires it, check for an existing number, match the legal name and headquarters address to company records, submit the free request, answer verification and keep the record accurate.",
   "outcomes": [],
   "guidance": null,
   "parts": [
@@ -147,8 +147,8 @@
     {
       "id": "n3",
       "kind": "step",
-      "title": "Match the request details to the formation records",
-      "guidance": "Copy the legal name, including its suffix and punctuation, from the formation document, and the headquarters address from the current registry record. Apple rejects DBAs, trade names and branches, and Google Play requires the name and address in the linked payments profile to match D&B exactly. A fictional company formed as \"Example Robotics, Inc.\" uses that full name, even if its product is sold as \"Example\".\n\nFor a US request, D&B may ask for:\n\n- legal business name and address\n- business phone number\n- name of the owner, president or CEO\n- legal structure\n- year the business was created\n- primary industry\n- total full-time and part-time employees\n\nKeep the formation document ready for D&B's questions. Leave Social Security numbers and ITINs out of the worksheet. Google Play publishes an organization's legal name, D-U-N-S Number and legal address, so a founder using a home address should settle that before filing.",
+      "title": "Match the request details to the company records",
+      "guidance": "Copy the legal name, including its suffix and punctuation, from the formation document. Confirm the current headquarters address with the officer, and compare it with the headquarters or principal-office field wherever the formation or registry records carry one. A registered-agent or registered-office address can differ from headquarters, so use it only if it is also the headquarters. Apple rejects DBAs, trade names and branches, and Google Play requires the name and address in the linked payments profile to match D&B exactly. A fictional company formed as \"Example Robotics, Inc.\" uses that full name, even if its product is sold as \"Example\".\n\nFor a US request, D&B may ask for:\n\n- legal business name and address\n- business phone number\n- name of the owner, president or CEO\n- legal structure\n- year the business was created\n- primary industry\n- total full-time and part-time employees\n\nKeep the formation document ready for D&B's questions. Leave Social Security numbers and ITINs out of the worksheet. Google Play publishes an organization's legal name, D-U-N-S Number and legal address, so a founder using a home address should settle that before filing.",
       "when": null,
       "ref": null,
       "options": [],
@@ -391,7 +391,7 @@
       "id": "n6",
       "kind": "step",
       "title": "Record the number and check the D&B details",
-      "guidance": "Save the nine-digit number in the company record with the legal entity, location, source email, date and the officer who manages the profile. Compare the D&B name, address and legal status with the formation records, then with the Apple, Google or buyer form that will use it. Use the number only after they agree. Apple says to allow up to 2 business days after issuance for D&B's data to reach it. The number does not expire, and D&B charges nothing to keep it.",
+      "guidance": "Save the nine-digit number in the company record with the legal entity, location, source email, date and the officer who manages the profile. Compare the D&B legal name and status with the formation records, and the D&B address with the confirmed headquarters address. Then compare both with the Apple, Google or buyer form that will use it. Use the number only after they agree. Apple says to allow up to 2 business days after issuance for D&B's data to reach it. The number does not expire, and D&B charges nothing to keep it.",
       "when": null,
       "ref": null,
       "options": [],
@@ -425,7 +425,7 @@
         "estimatedMinutes": 10,
         "producesArtifact": "duns-number",
         "verify": {
-          "how": "The stored number matches the D&B record, and its legal name and address equal the formation records and the account that will use it."
+          "how": "The stored number matches the D&B record, and its legal name equals the formation record, its address equals the confirmed headquarters address, and both match the account that will use it."
         },
         "execution": {
           "category": "agent-native",
@@ -573,7 +573,13 @@
       },
       {
         "tool": "user_input",
-        "query": "formation document with the exact legal name and current headquarters address",
+        "query": "formation document with the exact legal name",
+        "tier": "user_input",
+        "required": true
+      },
+      {
+        "tool": "user_input",
+        "query": "current headquarters address, confirmed by an officer",
         "tier": "user_input",
         "required": true
       }

@@ -31,7 +31,6 @@ Required artifacts:
 
 - Brand logo — from [Generate a brand logo](generate-a-brand-logo.md)
 - Privacy policy — from [Publish privacy policy & DPA](publish-privacy-policy-dpa.md)
-- D-U-N-S Number — from [Get a D-U-N-S Number](get-a-duns-number.md)
 
 | Information to gather | Required by the record |
 | --- | --- |
