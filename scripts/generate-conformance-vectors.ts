@@ -1058,8 +1058,9 @@ export const CONFORMANCE_MODULES: readonly ConformanceModuleDef[] = [
         source:
           'Holloway Guide to Raising Venture Capital, "Pro Rata Rights" ' +
           '(https://holloway.com/g/venture-capital/sections/pro-rata-rights) for the super pro rata multiple; the ' +
-          'proportional cutback is a module convention hand-derived in ' +
-          'lib/openstartup/__tests__/roundAllocation.test.ts',
+          'proportional cutback is a module convention; these numbers are hand-derived in ' +
+          'lib/openstartup/__tests__/roundAllocation.test.ts ("hand-derives the published ' +
+          'super-pro-rata-election-cutback conformance vector")',
         inputs: [
           {
             offeredShares: '1000',
@@ -1091,8 +1092,9 @@ export const CONFORMANCE_MODULES: readonly ConformanceModuleDef[] = [
           'keeps its 100, and the lead buys the remaining 750.',
         source:
           'NVCA Model Investors\' Rights Agreement §4.1(b) (Fall 2026 edition, download linked from ' +
-          'https://nvca.org/model-legal-documents/); arithmetic hand-derived in ' +
-          'lib/openstartup/__tests__/roundAllocation.test.ts',
+          'https://nvca.org/model-legal-documents/); these numbers are hand-derived in ' +
+          'lib/openstartup/__tests__/roundAllocation.test.ts ("hand-derives the published ' +
+          'nvca-ira-oversubscription conformance vector")',
         inputs: [
           {
             offeredShares: '1000',
