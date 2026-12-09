@@ -1514,7 +1514,8 @@ plus the average unrecognized cost of the units actually outstanding (ASC 260-10
 45-29A, as amended by ASU 2016-09), antidilutive awards and loss periods excluded (45-17 to
 45-19, 45-25); basic and diluted EPS by the two-class method for unvested awards with
 nonforfeitable dividends (45-60B, 45-61A, 45-67, 45-68B), diluted EPS taking the more
-dilutive result.
+dilutive result. Strike cash already received from early exercise is excluded from hypothetical
+exercise proceeds; the remaining compensation cost is included (Equity Methods, EPS Treatment).
 
 **Worked example.** The Codification's Example 1, Case B (ASC 718-20-55-25 to 55-32),
 replayed in `lib/openstartup/__tests__/stockComp.test.ts` with 20X5 mapped to 2025: Entity T

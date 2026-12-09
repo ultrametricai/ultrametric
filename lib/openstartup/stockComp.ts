@@ -110,8 +110,9 @@
 //   more dilutive of the two-class and treasury stock results. Awards with performance
 //   conditions are contingently issuable shares (45-31, 45-48 to 45-57) and stock-settled
 //   SARs issue a spread-dependent number of shares: both are listed for review, not computed.
-//   Early-exercised shares that have not vested stay in the treasury stock method as the
-//   options they were, since the exercise is not substantive. Only unvested participating
+//   Early-exercised shares that have not vested stay in the treasury stock method, with
+//   already-paid strike cash excluded from hypothetical proceeds (Equity Methods, December
+//   2021, EPS Treatment); their remaining compensation cost stays in proceeds. Only unvested participating
 //   awards are allocated earnings; vested awards that still carry dividend rights (45-61) are
 //   expected in the weighted-average share input.
 // - Disclosure tables: ASC 718-10-50-2(c) through (i) and (m).
@@ -2119,11 +2120,13 @@ function computeEps(
         last = n
         const u = units(pt)
         unitDays += u * len
-        // Early-exercised shares that have not vested carry the price already paid for them.
+        // Strike cash already received from early exercise is excluded from hypothetical
+        // proceeds (Equity Methods, Early Exercises, EPS Treatment). Their remaining
+        // compensation cost still enters averageUnrecognized below.
         const proceeds = m.pieces.reduce((s, p) => {
           const early = earlyUnvested(m, p, pt)
           const n = potential(p, pt)
-          return s + (n - early) * strikeOf(pt) + (early > 0 ? earlyValue(p, pt) : 0)
+          return s + (n - early) * strikeOf(pt)
         }, 0)
         proceedDays += proceeds * len
         unvestedDays += n * len

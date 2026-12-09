@@ -2143,7 +2143,7 @@ describe('Earnings per share (ASC 260-10-45-22 to 45-29A; 45-60B to 45-68B)', ()
     expect(r.grants[0].averageUnrecognizedCost).toBe(5_000)
     expect(r.incrementalShares).toBe(250)
   })
-  it('early-exercised shares keep the price paid for them in assumed proceeds', () => {
+  it('early-exercised shares have no further hypothetical exercise proceeds', () => {
     const g: StockCompGrant = { ...ex8, id: 'ee', quantity: 24_000, exercisePrice: 1, fairValuePerUnit: 0, forfeitureEstimates: undefined, tranches: [{ vestDate: '2028-01-01', quantity: 24_000 }] }
     const row = stockCompensationReport({
       policy: { attribution: 'graded', forfeitures: 'as-occur' },
@@ -2155,8 +2155,26 @@ describe('Earnings per share (ASC 260-10-45-22 to 45-29A; 45-60B to 45-68B)', ()
       eps: { periods: [{ from: '2025-01-02', to: '2025-12-31', netIncome: 1_000_000, weightedAverageShares: 1_000_000, averageSharePrice: 2 }] },
       report: years('2025-01-01', '2025-12-31'),
     }).eps.periods[0].grants[0]
-    // 12,000 × $1 + 12,000 × $0.50.
-    expect(row.assumedProceeds).toBe(18_000)
+    // The $12,000 already received is excluded. Only 12,000 unexercised options × $0.50 remain.
+    expect(row.assumedProceeds).toBe(6_000)
+  })
+  it('fully early-exercised shares dilute without hypothetical strike cash', () => {
+    const r = stockCompensationReport({
+      policy: { attribution: 'graded', forfeitures: 'as-occur' },
+      grants: [{ id: 'paid', type: 'option', grantDate: '2025-01-01', quantity: 1_000,
+        exercisePrice: 10, expirationDate: '2035-01-01', fairValuePerUnit: 0,
+        tranches: [{ vestDate: '2028-01-01', quantity: 1_000 }],
+      }],
+      events: [{ type: 'early-exercise', grantId: 'paid', date: '2025-01-01', quantity: 1_000 }],
+      eps: { periods: [{ from: '2025-01-02', to: '2025-12-31', netIncome: 10_000, weightedAverageShares: 1_000, averageSharePrice: 20 }] },
+      report: years('2025-01-01', '2025-12-31'),
+    })
+    // With no remaining compensation cost and all strike cash paid, no shares are hypothetically repurchased.
+    expect(r.eps.periods[0].grants[0].assumedProceeds).toBe(0)
+    expect(r.eps.periods[0].incrementalShares).toBe(1_000)
+    expect(r.eps.periods[0].diluted).toBe(5)
+    expect(r.earlyExercise[0].liabilityEnding).toBe(10_000)
+    expect(r.optionRollForwards[0].outstandingEnding.weightedAverageExercisePrice).toBe(10)
   })
   it('a front-loaded straight-line award holds its remaining cost at the vested-cost floor', () => {
     // 900 of 1,000 options vest in six months, the rest after two years: through most of 2026
