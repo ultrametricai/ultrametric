@@ -1471,6 +1471,42 @@ describe('Income tax effects (ASC 718-740; ASC 718-20-55-20 to 55-23 as amended 
     }).taxEffects
     expect(t.periods[1].disqualifyingDispositionBenefit).toBe(840)
   })
+  it('a sale uses the price paid at exercise when the option is repriced later that day', () => {
+    const t = stockCompensationReport({
+      policy: { attribution: 'graded', forfeitures: 'as-occur' },
+      grants: [isoGrant],
+      events: [
+        { type: 'exercise', grantId: 'iso', date: '2026-02-01', quantity: 500, sharePrice: 14 },
+        { type: 'modify', grantId: 'iso', date: '2026-02-01', kind: 'reprice', fairValueBefore: 5, fairValueAfter: 9, newExercisePrice: 5 },
+      ],
+      tax: {
+        rate: 0.2,
+        treatments: [{ grantId: 'iso', treatment: 'iso' }],
+        dispositions: [{ grantId: 'iso', date: '2026-06-01', exerciseDate: '2026-02-01', units: 500, fairValueAtExercise: 14, salePrice: 20 }],
+      },
+      report: years('2025-01-01', '2026-12-31'),
+    }).taxEffects
+    // 500 × ($14 − $10) × 20%.
+    expect(t.periods[1].disqualifyingDispositionBenefit).toBe(400)
+  })
+  it('early-exercised shares repurchased before the sale cannot be sold', () => {
+    expect(() =>
+      stockCompensationReport({
+        policy: { attribution: 'graded', forfeitures: 'as-occur' },
+        grants: [isoGrant],
+        events: [
+          { type: 'early-exercise', grantId: 'iso', date: '2025-02-01', quantity: 1_000, sharePrice: 12 },
+          { type: 'forfeit', grantId: 'iso', date: '2025-06-01' },
+        ],
+        tax: {
+          rate: 0.2,
+          treatments: [{ grantId: 'iso', treatment: 'iso' }],
+          dispositions: [{ grantId: 'iso', date: '2025-09-01', exerciseDate: '2025-02-01', units: 1_000, fairValueAtExercise: 12, salePrice: 20 }],
+        },
+        report: years('2025-01-01', '2025-12-31'),
+      }),
+    ).toThrow(/sales exceed the 0 shares/)
+  })
   it('sales draw on their own exercise dates: newer shares can sell first', () => {
     const t = stockCompensationReport({
       policy: { attribution: 'graded', forfeitures: 'as-occur' },

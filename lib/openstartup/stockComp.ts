@@ -653,6 +653,8 @@ interface EarlyEntry {
   /** 'lot' an early exercise; 'arrival' a lot moved in from a split piece; 'repurchase' and
    * 'transfer' reduce a lot. */
   kind: 'lot' | 'arrival' | 'repurchase' | 'transfer'
+  /** The day the lot was exercised (kept through transfers and repurchases). */
+  exercised: number
 }
 
 interface ModRecord {
@@ -1059,7 +1061,7 @@ function takeEarly(p: Piece, units: number, d: number, kind: 'repurchase' | 'tra
     const take = Math.min(left, remaining)
     if (take <= 0) continue
     const first = entries[0]!
-    const entry: EarlyEntry = { day: d, units: -take, price: first.price, sharePrice: first.sharePrice, lot, kind }
+    const entry: EarlyEntry = { day: d, units: -take, price: first.price, sharePrice: first.sharePrice, lot, kind, exercised: first.exercised }
     p.early.push(entry)
     out.push(entry)
     left -= take
@@ -1274,7 +1276,7 @@ function applyEvent(m: GrantModel, e: StockCompEvent, framework: Framework): voi
     let left = e.quantity
     for (const p of unvested) {
       const take = Math.min(left, open(p))
-      if (take > 0) p.early.push({ day: d, units: take, price: strikeNow, sharePrice: e.sharePrice, lot: m.lotSeq++, kind: 'lot' })
+      if (take > 0) p.early.push({ day: d, units: take, price: strikeNow, sharePrice: e.sharePrice, lot: m.lotSeq++, kind: 'lot', exercised: d })
       left -= take
       if (left === 0) break
     }
@@ -1896,19 +1898,30 @@ function computeTaxEffects(
         const ex = day(x.exerciseDate, `${label}.exerciseDate`)
         if (ex < m.grantDay || d < ex) throw new RangeError(`${label}: dates must run grant, exercise, sale`)
         if (!Number.isInteger(x.units) || x.units <= 0) throw new RangeError(`${label}: units must be a positive integer`)
-        // Each sale draws on the shares exercised (or early-exercised) on its exercise date,
-        // less the shares earlier sales took from that date.
-        const acquired = m.pieces.reduce(
-          (s, p) => s + p.exercises.reduce((n, y) => (y.day === ex ? n + y.units : n), 0) + p.early.reduce((n, y) => (y.kind === 'lot' && y.day === ex ? n + y.units : n), 0),
-          0,
-        )
+        // Each sale draws on the shares exercised (or early-exercised and not repurchased by the
+        // sale) on its exercise date, less the shares earlier sales took from that date.
+        let acquired = 0
+        let paid = 0
+        for (const p of m.pieces) {
+          for (const y of p.exercises)
+            if (y.day === ex) {
+              acquired += y.units
+              paid += y.units * (y.price ?? latestAt(m.priceHistory, y.day).price)
+            }
+          for (const y of p.early)
+            if (y.exercised === ex && y.day <= d) {
+              acquired += y.units
+              paid += y.units * y.price
+            }
+        }
         const soldFromLot = (sold.get(ex) ?? 0) + x.units
         sold.set(ex, soldFromLot)
         if (soldFromLot > acquired) throw new RangeError(`${label}: sales exceed the ${acquired} shares exercised on ${x.exerciseDate}`)
         // 26 U.S.C. §422(a)(1): disqualifying if within 2 years of grant or 1 year of exercise.
         if (iso(d) >= addMonthsClamped(m.g.grantDate, 24) && iso(d) >= addMonthsClamped(x.exerciseDate, 12))
           throw new RangeError(`${label}: the holding periods of 26 U.S.C. §422(a)(1) are met, so the sale is not a disqualifying disposition`)
-        const strike = x.exercisePrice ?? latestAt(m.priceHistory, ex).price
+        // The price paid for the shares of that date, unless stated.
+        const strike = x.exercisePrice ?? (acquired > 0 ? paid / acquired : latestAt(m.priceHistory, ex).price)
         // §422(c)(2): the ordinary income (and the employer's §421(b) deduction) is capped at the gain on sale.
         const perUnit = Math.max(0, Math.min(x.fairValueAtExercise - strike, x.salePrice - strike))
         const deduction = x.units * perUnit
