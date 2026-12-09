@@ -428,12 +428,13 @@ export interface TaxInputs {
   /** Enacted income tax rate (decimal) expected to apply when the deductions are taken. */
   rate?: number
   /** Per-grant treatment. Options need one ('deductible' for an NSO, 'iso' for an incentive
-   * stock option); RSUs, SARs and restricted stock default to 'deductible'. Restricted stock
-   * with a section 83(b) election has no later deduction: mark it 'nondeductible'. */
-  treatments?: { grantId: string; treatment: TaxTreatment }[]
-  /** Deductions stated by the preparer. When a grant has any, they replace the deductions
-   * derived from its exercise and settlement events. Restricted stock needs them for each
-   * vesting, and early-exercised options for the shares as they vest. */
+   * stock option); RSUs, SARs and restricted stock default to 'deductible'. For restricted
+   * stock and deductible early-exercised options, confirm deductionTiming. Upfront elections
+   * can create deferred tax liabilities, which this model does not compute. */
+  treatments?: { grantId: string; treatment: TaxTreatment; deductionTiming?: 'vesting' | 'upfront-election' }[]
+  /** Deductions stated by the preparer for modeled taxable events on their dates. Restricted
+   * stock and early-exercised options need them at vesting. Positive unmatched deductions
+   * require review; this model does not compute deferred tax liabilities. */
   deductions?: { grantId: string; date: string; amount: number }[]
   /** ISO disqualifying dispositions: shares sold before the holding periods end. */
   /** exercisePrice identifies the paid-price lot for a partial sale when that date has different exercise prices. */
@@ -554,7 +555,7 @@ export const StockCompInputSchema = z.object({
   tax: z
     .object({
       rate: z.number().optional(),
-      treatments: z.array(z.object({ grantId: z.string(), treatment: z.enum(['deductible', 'iso', 'nondeductible']) })).optional(),
+      treatments: z.array(z.object({ grantId: z.string(), treatment: z.enum(['deductible', 'iso', 'nondeductible']), deductionTiming: z.enum(['vesting', 'upfront-election']).optional() })).optional(),
       deductions: z.array(z.object({ grantId: z.string(), date: z.string(), amount: z.number() })).optional(),
       dispositions: z
         .array(
@@ -2390,6 +2391,7 @@ function computeTaxEffects(
   if (rate !== undefined && !(rate >= 0 && rate < 1)) throw new RangeError('tax.rate must be in [0, 1)')
   if (rate === undefined) missing.push('tax.rate: the enacted rate expected to apply when the deductions are taken')
   const treatments = new Map((tax?.treatments ?? []).map((t) => [t.grantId, t.treatment]))
+  const deductionTimings = new Map((tax?.treatments ?? []).map((t) => [t.grantId, t.deductionTiming]))
   const ids = new Set(models.map((m) => m.g.id))
   for (const id of [...treatments.keys(), ...(tax?.deductions ?? []).map((x) => x.grantId), ...(tax?.dispositions ?? []).map((x) => x.grantId)])
     if (!ids.has(id)) throw new RangeError(`tax inputs name unknown grant ${id}`)
@@ -2483,19 +2485,28 @@ function computeTaxEffects(
       grants.push(row)
       continue
     }
+    const timingNeeded = m.g.type === 'rsa' || m.pieces.some((p) => p.early.some((x) => x.kind === 'lot' && x.day <= to))
+    if (timingNeeded && deductionTimings.get(m.g.id) !== 'vesting') {
+      missing.push(`grant ${m.g.id}: deductionTiming must confirm vesting; upfront elections and deferred tax liabilities require review`)
+      continue
+    }
     const records = taxRecords(m, policy).filter((x) => x.day <= to)
-    // A stated deduction covers the records on its date (replacing derived ones); a date with
-    // no record is a deduction on its own. Records left without a deduction stay missing.
+    // A stated deduction covers the modeled taxable records on its date. An unmatched
+    // positive deduction may require a different timing model and stays uncomputed.
     const stated = new Map<number, number>()
     for (const x of (tax?.deductions ?? []).filter((y) => y.grantId === m.g.id)) {
       const d = day(x.date, 'tax.deductions.date')
       if (d <= to) stated.set(d, (stated.get(d) ?? 0) + x.amount)
     }
+    let unmatchedDeduction = false
     for (const [d, amount] of stated) {
       const onDay = records.filter((x) => x.day === d && x.what !== '')
-      if (onDay.length === 0) records.push({ day: d, cost: 0, deduction: amount, what: '' })
-      else onDay.forEach((x, i) => (x.deduction = i === 0 ? amount : 0))
+      if (onDay.length === 0 && amount > 0) {
+        unmatchedDeduction = true
+        missing.push(`deduction for grant ${m.g.id} on ${iso(d)}: no corresponding modeled taxable event; requires review`)
+      } else if (onDay.length > 0) onDay.forEach((x, i) => (x.deduction = i === 0 ? amount : 0))
     }
+    if (unmatchedDeduction) continue
     const unknown = records.filter((x) => x.deduction === null)
     if (unknown.length > 0) {
       missing.push(`deduction for grant ${m.g.id}: ${unknown.map((x) => x.what).join('; ')} (give sharePrice or tax.deductions)`)

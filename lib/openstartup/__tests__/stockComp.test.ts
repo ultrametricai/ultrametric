@@ -1892,7 +1892,7 @@ describe('Income tax effects (ASC 718-740; ASC 718-20-55-20 to 55-23 as amended 
         { type: 'early-exercise', grantId: 'nso', date: '2025-02-01', quantity: 40 },
         { type: 'modify', grantId: 'nso', date: '2025-06-01', kind: 'other', fairValueBefore: 1, fairValueAfter: 2 },
       ],
-      tax: { rate: 0.25, treatments: [{ grantId: 'nso', treatment: 'deductible' }], deductions: [{ grantId: 'nso', date: '2025-06-01', amount: 0 }] },
+      tax: { rate: 0.25, treatments: [{ grantId: 'nso', treatment: 'deductible', deductionTiming: 'vesting' }], deductions: [{ grantId: 'nso', date: '2025-06-01', amount: 0 }] },
       report: years('2025-01-01', '2025-12-31'),
     }).taxEffects
     expect(t.periods[0].deferredTaxAssetWrittenOff).toBe(10)
@@ -1985,11 +1985,45 @@ describe('Income tax effects (ASC 718-740; ASC 718-20-55-20 to 55-23 as amended 
     const t = stockCompensationReport({
       policy: { attribution: 'graded', forfeitures: 'as-occur' },
       grants: [rsa],
-      tax: { rate: 0.25, deductions: [{ grantId: 'rsa2', date: '2026-01-01', amount: 600 }] },
+      tax: { rate: 0.25, treatments: [{ grantId: 'rsa2', treatment: 'deductible', deductionTiming: 'vesting' }], deductions: [{ grantId: 'rsa2', date: '2026-01-01', amount: 600 }] },
       report: years('2025-01-01', '2027-12-31'),
     }).taxEffects
     expect(t.status).toBe('needs_review')
     expect(t.missing).toEqual(['deduction for grant rsa2: restricted stock vesting on 2027-01-01 (give sharePrice or tax.deductions)'])
+  })
+  it.each([undefined, 'upfront-election'] as const)('early-election timing %s requires liability-model review', (deductionTiming) => {
+    for (const type of ['option', 'rsa'] as const) {
+      const r = stockCompensationReport({
+        policy: { attribution: 'graded', forfeitures: 'as-occur' },
+        grants: [{ id: 'upfront', type, grantDate: '2025-01-01', quantity: 100, exercisePrice: 1,
+          purchasePrice: 1, expirationDate: '2035-01-01', fairValuePerUnit: 10,
+          tranches: [{ vestDate: '2026-01-01', quantity: 100 }],
+        }],
+        events: type === 'option' ? [{ type: 'early-exercise', grantId: 'upfront', date: '2025-01-01', quantity: 100, sharePrice: 11 }] : [],
+        tax: { rate: 0.25, treatments: [{ grantId: 'upfront', treatment: 'deductible', deductionTiming }],
+          deductions: [{ grantId: 'upfront', date: '2025-01-01', amount: 1_000 }],
+        },
+        report: years('2025-01-01', '2025-06-30'),
+      }).taxEffects
+      expect(r.status).toBe('needs_review')
+      expect(r.missing.join(' ')).toMatch(/deductionTiming/)
+      expect(r.grants).toEqual([])
+      expect(r.periods[0].incomeTaxBenefit).toBe(0)
+    }
+  })
+  it('a positive stated deduction without a modeled taxable event requires review', () => {
+    const r = stockCompensationReport({
+      policy: { attribution: 'graded', forfeitures: 'as-occur' },
+      grants: [isoGrant],
+      tax: { rate: 0.25, treatments: [{ grantId: 'iso', treatment: 'deductible' }],
+        deductions: [{ grantId: 'iso', date: '2025-01-01', amount: 1_000 }],
+      },
+      report: years('2025-01-01', '2025-06-30'),
+    }).taxEffects
+    expect(r.status).toBe('needs_review')
+    expect(r.missing.join(' ')).toMatch(/modeled taxable event/)
+    expect(r.grants).toEqual([])
+    expect(r.periods[0].incomeTaxBenefit).toBe(0)
   })
   it('RSUs deduct the share value at settlement; restricted stock needs its vesting deduction stated', () => {
     const rsu: StockCompGrant = { id: 'rsu', type: 'rsu', grantDate: '2025-01-01', quantity: 100, fairValuePerUnit: 10, tranches: [{ vestDate: '2026-01-01', quantity: 100 }] }
@@ -1997,7 +2031,7 @@ describe('Income tax effects (ASC 718-740; ASC 718-20-55-20 to 55-23 as amended 
       policy: { attribution: 'graded', forfeitures: 'as-occur' },
       grants: [rsu, { ...rsu, id: 'rsa', type: 'rsa' }],
       events: [{ type: 'exercise', grantId: 'rsu', date: '2026-01-01', quantity: 100, sharePrice: 15 }],
-      tax: { rate: 0.25 },
+      tax: { rate: 0.25, treatments: [{ grantId: 'rsa', treatment: 'deductible', deductionTiming: 'vesting' }] },
       report: years('2025-01-01', '2026-12-31'),
     })
     expect(r.taxEffects.missing).toEqual(['deduction for grant rsa: restricted stock vesting on 2026-01-01 (give sharePrice or tax.deductions)'])
@@ -2006,7 +2040,7 @@ describe('Income tax effects (ASC 718-740; ASC 718-20-55-20 to 55-23 as amended 
     const stated = stockCompensationReport({
       policy: { attribution: 'graded', forfeitures: 'as-occur' },
       grants: [{ ...rsu, id: 'rsa', type: 'rsa' }],
-      tax: { rate: 0.25, deductions: [{ grantId: 'rsa', date: '2026-01-01', amount: 800 }] },
+      tax: { rate: 0.25, treatments: [{ grantId: 'rsa', treatment: 'deductible', deductionTiming: 'vesting' }], deductions: [{ grantId: 'rsa', date: '2026-01-01', amount: 800 }] },
       report: years('2025-01-01', '2026-12-31'),
     })
     expect(stated.taxEffects.status).toBe('computed')
@@ -2660,7 +2694,7 @@ describe('properties', () => {
   it('a split changes no tax effect, and the deferred tax asset balances', () => {
     for (let seed = 1; seed <= 150; seed++) {
       const run = (ratio: number) =>
-        stockCompensationReport({ ...history(seed, '2029-06-01', ratio), tax: { rate: 0.25, treatments: [{ grantId: 'g', treatment: 'deductible' }], deductions: [1, 2, 3].map((y) => ({ grantId: 'g', date: `202${5 + y}-01-01`, amount: 0 })) } }).taxEffects
+        stockCompensationReport({ ...history(seed, '2029-06-01', ratio), tax: { rate: 0.25, treatments: [{ grantId: 'g', treatment: 'deductible', deductionTiming: 'vesting' }], deductions: [1, 2, 3].map((y) => ({ grantId: 'g', date: `202${5 + y}-01-01`, amount: 0 })) } }).taxEffects
       const plain = run(1)
       run(3).periods.forEach((p, i) => within(p.incomeTaxBenefit, plain.periods[i].incomeTaxBenefit, 0.02))
       const moved = plain.periods.reduce((n, p) => n + p.deferredTaxBenefit - p.deferredTaxAssetWrittenOff, plain.deferredTaxAssetBeginning)
