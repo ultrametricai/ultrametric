@@ -60,6 +60,8 @@ mode: prepare draft
 
 Assemble the current cap table, previous valuation report and date, recent financial statements, management forecasts and financing terms. Add material developments since the prior valuation, with their dates. Reconcile share counts and financial periods across the documents, and explain missing or provisional inputs so the valuation reviewer can distinguish evidence from assumptions. Keep this company information in the private valuation workspace.
 
+- Ultrametric Cap Table is built by Ultrametric Inc, which publishes these processes. It reads the cap table at a stated date with `get_cap_table` and `asOf`. Its 409A prototype tool returns a read-only allocation estimate; that estimate is not a fair market value determination or a 409A valuation and gives no exercise price.
+
 <a id="step-3"></a>
 
 ### 3. Ask qualified valuation and tax advisers to evaluate current fair market value, available methods, material changes, and the option exception.
