@@ -1,0 +1,106 @@
+{
+  "module": "capTableSchedules",
+  "entrypoint": "vestedScheduleShares",
+  "implementation": {
+    "file": "lib/openstartup/capTableSchedules.ts",
+    "sha256": "c9dd8b5267a5c5416f4c7deb2f20b355b6a76c4911a93b3465bdf034bc9593b0"
+  },
+  "readme": "open-modules/conformance/README.md",
+  "cases": [
+    {
+      "name": "cooley-four-year-one-year-cliff",
+      "description": "The Cooley GO founders-stock convention on a 4,800-share grant starting 2026-01-15, monthly over 48 months with a 12-month cliff: on the cliff anniversary 2027-01-15 the accrued 12 months vest at once (4,800 × 12/48 = 1,200), leaving 3,600 unvested and the next monthly vest on 2027-02-15.",
+      "source": "Cooley GO, \"Founder Basics: Founder's Stock, Vesting and Founder Departures\" (https://www.cooleygo.com/founder-basics-founders-stock/) states the convention; the numbers are hand-derived in lib/openstartup/__tests__/capTableSchedules.test.ts",
+      "inputs": [
+        {
+          "shares": "4800",
+          "start": "2026-01-15",
+          "months": 48,
+          "cliffMonths": 12,
+          "asOf": "2027-01-15"
+        }
+      ],
+      "expected": {
+        "vested": "1200",
+        "unvested": "3600",
+        "nextVestDate": "2027-02-15"
+      }
+    },
+    {
+      "name": "naspp-leave-extends-the-cliff",
+      "description": "The NASPP resume-and-extend leave policy on a 48,000-share four-year grant starting 2026-01-15 with a 12-month cliff: a 61-day leave from 2026-03-01 to 2026-05-01 (exclusive) stops the clock, so the cliff moves from 2027-01-15 to 2027-03-17 and releases 12,000 shares there; the next vest date 2027-04-17 is the month-13 anniversary 2027-02-15 shifted by the same 61 days.",
+      "source": "NASPP blog, Baker McKenzie Global Equity Services, \"Leave of Absence Policies for Equity Awards\" (2022-11-09, https://www.naspp.com/blog/equity-awards-and-leave-of-absence-policies) states the policy; the day arithmetic is hand-derived in lib/openstartup/__tests__/capTableSchedules.test.ts",
+      "inputs": [
+        {
+          "shares": "48000",
+          "start": "2026-01-15",
+          "months": 48,
+          "cliffMonths": 12,
+          "pauses": [
+            {
+              "start": "2026-03-01",
+              "end": "2026-05-01"
+            }
+          ],
+          "asOf": "2027-03-17"
+        }
+      ],
+      "expected": {
+        "vested": "12000",
+        "unvested": "36000",
+        "nextVestDate": "2027-04-17"
+      }
+    },
+    {
+      "name": "cooley-double-trigger-50-pct",
+      "description": "Double-trigger acceleration on a 48,000-share four-year grant starting 2026-01-01: termination on 2027-07-01 (the second trigger) finds 18 months vested (18,000) and accelerates 50% of the 30,000 unvested shares, so 33,000 are vested and accrual stops with no next vest date.",
+      "source": "Cooley GO, \"Pulling the Trigger(s): What are Single-Trigger and Double-Trigger Acceleration and How Do They Work?\" (https://www.cooleygo.com/what-are-single-and-double-trigger-acceleration-and-how-do-they-work/) defines the triggers; the arithmetic is hand-derived in lib/openstartup/__tests__/capTableSchedules.test.ts",
+      "inputs": [
+        {
+          "shares": "48000",
+          "start": "2026-01-01",
+          "months": 48,
+          "cliffMonths": 12,
+          "terminatedAt": "2027-07-01",
+          "asOf": "2028-07-01",
+          "accelerations": [
+            {
+              "date": "2027-07-01",
+              "pct": 50
+            }
+          ]
+        }
+      ],
+      "expected": {
+        "vested": "33000",
+        "unvested": "15000",
+        "nextVestDate": null
+      }
+    },
+    {
+      "name": "acceleration-floors-exact-ratios",
+      "description": "Percentage flooring with exact integer ratios: a 4,800-share 48-month grant with no cliff has 1,200 vested at month 12; a 33.3333% acceleration on that date covers 3,600 × 33.3333% = 1,199.99988, which floors to 1,199 accelerated shares for 2,399 vested in all.",
+      "source": "Module convention (accelerated shares floor on exact integer ratios), hand-derived in lib/openstartup/__tests__/capTableSchedules.test.ts",
+      "inputs": [
+        {
+          "shares": "4800",
+          "start": "2026-01-15",
+          "months": 48,
+          "cliffMonths": 0,
+          "accelerations": [
+            {
+              "date": "2027-01-15",
+              "pct": 33.3333
+            }
+          ],
+          "asOf": "2027-01-15"
+        }
+      ],
+      "expected": {
+        "vested": "2399",
+        "unvested": "2401",
+        "nextVestDate": "2027-02-15"
+      }
+    }
+  ]
+}

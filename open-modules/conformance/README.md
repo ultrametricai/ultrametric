@@ -72,6 +72,12 @@ and are not edited by hand.
 Modules without a vector file: `grant409aSanity` (its tests state there is deliberately
 no published valuation example to replay; the module refuses to value companies),
 `capTableCodec` (a permalink encoding with round-trip tests, not numeric arithmetic), and
-the decimal-contract modules `capTableDecimal`, `capTableSchedules`,
-`capTableInternational` and `roundAllocation`, whose worked examples are replayed in
-`lib/openstartup/__tests__/` but are not published here.
+`capTableDecimal` (the decimal cap-table interface; its Ashurst Perkins Coie SAFE tables
+and Cooley GO discount example are replayed in
+`lib/openstartup/__tests__/capTableDecimal.test.ts`).
+
+A vector file exercises its module's one registered entrypoint, so exports beyond that
+entrypoint are validated in `lib/openstartup/__tests__/` without a published vector:
+`noteAccruedInterest` (`capTableSchedules`); `convertAmount`, `checkBspceGrant` and the
+standalone limit helpers (`capTableInternational`); `proRataBasisShares`, `planClosings`
+and `payToPlayParticipation` (`roundAllocation`).
