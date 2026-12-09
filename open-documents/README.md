@@ -227,8 +227,7 @@ where no well-accepted form is free to use. For these documents, use the standar
 Where several are listed, the order states no preference. Each record's `license_note` states
 the publisher's terms.
 
-The RSU award and the consents work with any equity plan: they name the company's plan and
-attach no plan text. Confirm the plan permits RSUs before using the RSU award.
+The RSU award and the consents name the company's plan without attaching plan text. Confirm the plan permits RSUs before using the RSU award.
 
 The templates are licensed under CC BY 4.0 with an added permission: a copy filled in,
 negotiated or signed for a transaction needs no credit
