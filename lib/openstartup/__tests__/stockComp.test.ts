@@ -651,6 +651,38 @@ describe('Share splits after grant (ASC 718-20-35-2A, 35-6; Example 13, Case A)'
     expect(plain.totalExpense).toBe(1_234_500)
     expect(split.totalExpense).toBe(plain.totalExpense)
   })
+  it.each([2, 0.5, 4])('a %s split preserves modeled modification cost without re-rounding', (ratio) => {
+    const input: StockCompInput = {
+      policy: { attribution: 'graded', forfeitures: 'as-occur' },
+      grants: [{
+        id: 'modeled-modification', type: 'option', grantDate: '2024-01-01',
+        quantity: 1_000_000, exercisePrice: 0, expirationDate: '2030-01-01', fairValuePerUnit: 1,
+        tranches: [{ vestDate: '2025-01-01', quantity: 1_000_000 }],
+      }],
+      events: [{
+        type: 'modify', grantId: 'modeled-modification', date: '2024-07-01', kind: 'other',
+        valuationBefore: { sharePrice: 1.2345, exercisePrice: 0, volatility: 0.2, expectedTermYears: 1, riskFreeRate: 0 },
+        valuationAfter: { sharePrice: 1.3456, exercisePrice: 0, volatility: 0.2, expectedTermYears: 1, riskFreeRate: 0 },
+      }],
+      report: years('2024-01-01', '2025-01-02'),
+    }
+    // Zero strike and no dividends give call value S. Incremental cost is
+    // (1.3456 - 1.2345) × 1,000,000 = 111,100, regardless of a later split.
+    const plain = stockCompensationReport(input)
+    expect(plain.totalExpense).toBe(1_111_100)
+    const split = stockCompensationReport({ ...input, splits: [{ date: '2024-10-01', ratio }] })
+    expect(split.totalExpense).toBe(plain.totalExpense)
+    expect(split.modifications[0].incrementalCost).toBe(111_100)
+    expect(split.modifications[0].fairValueBefore).toBe(1.2345 / ratio)
+    expect(split.modifications[0].fairValueAfter).toBe(1.3456 / ratio)
+    // An explicitly supplied value retains precedence over its modeled alternative.
+    const override = stockCompensationReport({
+      ...input,
+      events: [{ ...input.events![0], fairValueBefore: 1, fairValueAfter: 1.5 } as StockCompEvent],
+      splits: [{ date: '2024-10-01', ratio }],
+    })
+    expect(override.totalExpense).toBe(1_500_000)
+  })
   it('a reverse split that leaves fractional units is refused', () => {
     expect(() =>
       stockCompensationReport({ ...base, events: [], splits: [{ date: '2026-01-15', ratio: 1 / 7 }] }),
