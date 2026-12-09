@@ -1321,6 +1321,22 @@ describe('Early exercise of unvested options (ASC 718-10-55-31(a))', () => {
     )
     expect(r.earlyExercise[0]).toMatchObject({ repurchasedUnits: 100, liabilityReleased: 200, liabilityEnding: 400 })
   })
+  it('a lot repurchase after a vesting extension releases that lot’s price', () => {
+    const g = small([{ vestDate: '2027-01-01', quantity: 200 }])
+    const r = runSmall(
+      g,
+      [
+        { type: 'early-exercise', grantId: 's', date: '2026-03-01', quantity: 100 },
+        { type: 'modify', grantId: 's', date: '2026-04-01', kind: 'reprice', fairValueBefore: 1, fairValueAfter: 1, newExercisePrice: 2 },
+        { type: 'early-exercise', grantId: 's', date: '2026-05-01', quantity: 100 },
+        { type: 'modify', grantId: 's', date: '2026-06-01', kind: 'change-vesting', newTranches: [{ vestDate: '2028-01-01', quantity: 200 }] },
+        { type: 'forfeit', grantId: 's', date: '2027-03-01', quantity: 100, earlyExercised: true, earlyExercisedOn: '2026-05-01' },
+      ],
+      '2027-01-01',
+      '2027-12-31',
+    )
+    expect(r.earlyExercise[0]).toMatchObject({ repurchasedUnits: 100, liabilityReleased: 200, liabilityEnding: 400 })
+  })
   it('a fully repurchased lot without a share price leaves the known gains reported', () => {
     const g = small([{ vestDate: '2027-01-01', quantity: 100 }], 2)
     const r = runSmall(
@@ -1827,6 +1843,30 @@ describe('Earnings per share (ASC 260-10-45-22 to 45-29A; 45-60B to 45-68B)', ()
     }).eps.periods[0]
     expect(r.grants[0].averageUnrecognizedCost).toBe(10_000)
     expect(r.incrementalShares).toBe(0)
+  })
+  it('cost a cancellation recognized before service starts leaves the EPS proceeds', () => {
+    // 1,000 zero-strike options at $10, service from July 1; 500 cancelled in February. From
+    // March to June the other 500 carry $5,000: 500 − $5,000 ÷ $20 = 250 shares.
+    const g: StockCompGrant = {
+      id: 'c',
+      type: 'option',
+      grantDate: '2025-01-01',
+      serviceStart: '2025-07-01',
+      quantity: 1_000,
+      exercisePrice: 0,
+      expirationDate: '2035-01-01',
+      fairValuePerUnit: 10,
+      tranches: [{ vestDate: '2028-07-01', quantity: 1_000 }],
+    }
+    const r = stockCompensationReport({
+      policy: { attribution: 'graded', forfeitures: 'as-occur' },
+      grants: [g],
+      events: [{ type: 'cancel', grantId: 'c', date: '2025-02-01', quantity: 500 }],
+      eps: { periods: [{ from: '2025-03-01', to: '2025-06-30', netIncome: 100_000, weightedAverageShares: 50_000, averageSharePrice: 20 }] },
+      report: years('2025-01-01', '2025-06-30'),
+    }).eps.periods[0]
+    expect(r.grants[0].averageUnrecognizedCost).toBe(5_000)
+    expect(r.incrementalShares).toBe(250)
   })
   it('vested options of a participating grant dilute the two-class result', () => {
     // 1,000 common shares, 100 unvested participating shares kept out of the treasury stock

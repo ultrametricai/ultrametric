@@ -1303,10 +1303,10 @@ function applyEvent(m: GrantModel, e: StockCompEvent, framework: Framework): voi
         // Method 2: the units would have vested under the original schedule, so their
         // grant-date cost stays recognized and only the incremental cost reverses.
         const target = splitPiece(m, p, take, d)
-        // The closed piece carries exactly the early-exercised shares this forfeiture takes.
-        const short = earlyParts[i]! - earlyUnits(target, d)
-        if (short > 0) moveEarly(m, p, target, short, d, lotDay)
-        else if (short < 0) moveEarly(m, target, p, -short, d)
+        // The closed piece carries exactly the early-exercised shares this forfeiture takes
+        // (of the named lot, when there is one).
+        moveEarly(m, target, p, earlyUnits(target, d), d)
+        moveEarly(m, p, target, earlyParts[i]!, d, lotDay)
         target.closed = { day: d, kind: 'forfeit', price: strikeNow }
         takeEarly(target, earlyUnits(target, d), d, 'repurchase')
         for (const l of target.layers) {
@@ -2005,6 +2005,8 @@ function computeEps(
       const unrec = (t: number, k: number) => {
         if (k >= m.serviceStart) return Math.max(0, grantCost(m, far, k, actual) - grantCost(m, t, k, actual))
         return m.pieces.reduce((s, p) => {
+          // A cancelled piece's cost is already recognized.
+          if (p.closed && p.closed.day <= k) return s
           const fv = p.layers.reduce((x, l) => (l.kind === 'original' || l.start <= k) && !(l.endedAt !== undefined && l.endedAt <= k) ? x + l.fv : x, 0)
           return s + costUnits(m, p, k, false) * fv
         }, 0)
