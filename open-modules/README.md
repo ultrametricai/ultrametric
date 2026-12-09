@@ -63,7 +63,7 @@ lines; edit the map, rerun the script.
 | --- | --- | --- | --- | --- |
 | [Cap table](#cap-table) | Issuance, pools, SAFE conversion, priced-round PPS, dilution waterfall | Incorporate the company · Sign the founder agreement & split equity · Set up cap table · Update cap table · Audit cap table · Raise pre-seed funding · Close a priced equity round · Issue employee equity awards · Convert fundraising instruments at the priced round · Handle a co-founder departure | YC Post-Money Safe User Guide (Appendix II) | verified + property-tested |
 | [Vesting mechanics](#vesting-mechanics) | Cliff/periodic/back-loaded schedules, acceleration, departures | Incorporate the company · Sign the founder agreement & split equity · Issue employee equity awards · Hire first employee · Hire an executive · Handle a co-founder departure | Cooley GO; Amazon 5/15/40/40; FAST grid | verified + property-tested |
-| [Decimal vesting schedules and note interest](#decimal-vesting-schedules-and-note-interest) | Decimal-string vesting, leaves, milestones, acceleration and note interest | Issue employee equity awards · Handle a co-founder departure · Raise on a convertible note | Cooley GO; NASPP; New York Fed; FINRA | verified + property-tested |
+| [Decimal vesting schedules and note interest](#decimal-vesting-schedules-and-note-interest) | Decimal-string vesting, leaves, milestones, acceleration and note interest | Raise pre-seed funding · Issue employee equity awards · Convert fundraising instruments at the priced round · Handle a co-founder departure | Cooley GO; NASPP; New York Fed; FINRA | verified + property-tested |
 | [Multi-currency amounts and UK and EU equity plans](#multi-currency-amounts-and-uk-and-eu-equity-plans) | Stated-rate currency conversion, EMI and CSOP limits, EMI notification deadlines, BSPCE conditions | Issue employee equity awards | HMRC ETASSUM41230 example; FA 2024 s 13; BOFiP BOI-RSA-ES-20-40-10 example | verified; always `needsReview` |
 | [83(b) election math](#83b-election-math) | Tax-at-grant vs tax-at-vesting, forfeiture cost, the election statement and filing status | Incorporate the company · Sign the founder agreement & split equity · Change the company legal form · Recover from a missed 83(b) deadline | Rev. Proc. 2012-29 (all six examples) | verified |
 | [QSBS (§ 1202)](#qsbs--1202) | Eligibility checklist, holding clock, exclusion %, per-issuer cap | Incorporate the company · Change the company legal form | IRC § 1202 (re-derived caps) | verified, checklist-shaped |
@@ -234,6 +234,8 @@ law rule `us-fed.83b-filing-period`.
 
 ### Decimal vesting schedules and note interest
 
+**Serves:** [Raise pre-seed funding](https://ultrametric.ai/processes/raise-pre-seed-funding) · [Issue employee equity awards](https://ultrametric.ai/processes/issue-employee-equity-awards) · [Convert fundraising instruments at the priced round](https://ultrametric.ai/processes/convert-fundraising-instruments-at-the-priced-round) · [Handle a co-founder departure](https://ultrametric.ai/processes/handle-a-co-founder-departure)
+
 `lib/openstartup/capTableSchedules.ts` calculates whole vested shares and accrued
 note interest from supplied contract terms. Dates use `YYYY-MM-DD` in UTC. Invalid
 inputs raise `RangeError`; the grant and note documents determine which terms apply.
@@ -285,6 +287,8 @@ Anniversary compounding and acceleration allocation are module conventions;
 these calculations do not determine trigger eligibility or authorize external actions.
 
 ### Multi-currency amounts and UK and EU equity plans
+
+**Serves:** [Issue employee equity awards](https://ultrametric.ai/processes/issue-employee-equity-awards)
 
 `lib/openstartup/capTableInternational.ts` converts decimal-string amounts between
 currencies and checks UK and French equity plan conditions. Each threshold cites a rule
@@ -764,6 +768,8 @@ Provisions in Venture Capital Transactions"
 Cooley GO glossary, "Secondary Sale" (https://www.cooleygo.com/glossary/secondary-sale/).
 
 ### Decimal pro rata allocation and multiple closings
+
+**Serves:** [Close a priced equity round](https://ultrametric.ai/processes/close-a-priced-equity-round) · [Convert fundraising instruments at the priced round](https://ultrametric.ai/processes/convert-fundraising-instruments-at-the-priced-round)
 
 `lib/openstartup/roundAllocation.ts` allocates the shares a priced round offers between
 holders with pro rata rights and the new investors, and lays the round out across an

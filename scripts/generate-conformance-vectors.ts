@@ -14,6 +14,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import * as antiDilution from '../lib/openstartup/antiDilution'
 import * as capTable from '../lib/openstartup/capTable'
+import * as capTableInternational from '../lib/openstartup/capTableInternational'
+import * as capTableSchedules from '../lib/openstartup/capTableSchedules'
 import * as convertibleNote from '../lib/openstartup/convertibleNote'
 import * as deFranchiseTax from '../lib/openstartup/deFranchiseTax'
 import * as deadlines from '../lib/openstartup/deadlines'
@@ -26,6 +28,7 @@ import * as payrollTax from '../lib/openstartup/payrollTax'
 import * as qsbs from '../lib/openstartup/qsbs'
 import * as rdCredit from '../lib/openstartup/rdCredit'
 import * as round from '../lib/openstartup/round'
+import * as roundAllocation from '../lib/openstartup/roundAllocation'
 import * as roundComposer from '../lib/openstartup/roundComposer'
 import * as rule701 from '../lib/openstartup/rule701'
 import * as runway from '../lib/openstartup/runway'
@@ -167,6 +170,21 @@ const ABC_ROUND = { name: 'Series A', preMoney: 15_000_000, newMoney: 5_000_000,
 const SPRINGMEYER_SERIES_A = { name: 'Series A', preferredShares: 4_000_000, originalIssuePrice: 2, conversionPriceBefore: 2 } as const
 const SPRINGMEYER_DOWN_ROUND = { newShares: 5_000_000, considerationDollars: 5_000_000 } as const
 
+// Thirteen £250,000 EMI grants, each to its own employee at a £1 market value, all on one
+// date: the thirteenth takes the company's unexercised EMI total from £3,000,000 to
+// £3,250,000, so the company limit in force at that date decides it.
+const UK_EMI_TEAM = (grantDate: string) =>
+  Array.from({ length: 13 }, (_, i) => ({
+    id: `grant-${i + 1}`,
+    holderId: `employee-${i + 1}`,
+    plan: 'emi',
+    grantDate,
+    shares: '250000',
+    marketValueGbp: '1',
+  }))
+
+const SCHEDULES_TEST = 'lib/openstartup/__tests__/capTableSchedules.test.ts'
+
 export const CONFORMANCE_MODULES: readonly ConformanceModuleDef[] = [
   {
     id: 'antiDilution',
@@ -284,6 +302,208 @@ export const CONFORMANCE_MODULES: readonly ConformanceModuleDef[] = [
             },
           ],
         },
+      },
+    ],
+  },
+  {
+    id: 'capTableInternational',
+    ns: capTableInternational,
+    fn: 'checkUkPlanLimits',
+    cases: [
+      {
+        name: 'etassum41230-csop-into-emi-headroom',
+        description:
+          'The HMRC ETASSUM41230 example: an employee holds an unexercised CSOP option over £60,000 of shares ' +
+          '(60,000 shares at a £1 grant-date market value, granted 2024-01-10, within the £60,000 CSOP limit), so a ' +
+          '250,000-share EMI grant on 2024-06-01 reaches £310,000 against the £250,000 individual limit and qualifies ' +
+          'for 190,000 shares only (£190,000 of headroom, £60,000 of excess). The EMI notification deadline is ' +
+          '2025-07-06, 6 July after the 2024-25 tax year of grant (FA 2024 s 13).',
+        source:
+          'HMRC Employee Tax Advantaged Share Scheme User Manual, ETASSUM41230 ' +
+          '(https://www.gov.uk/hmrc-internal-manuals/employee-tax-advantaged-share-scheme-user-manual/etassum41230), ' +
+          'via rule cards uk.emi-individual-limit and uk.emi-notification-deadline in open-law/UK/',
+        inputs: [
+          [
+            { id: 'csop-1', holderId: 'employee-1', plan: 'csop', grantDate: '2024-01-10', shares: '60000', marketValueGbp: '1' },
+            { id: 'emi-1', holderId: 'employee-1', plan: 'emi', grantDate: '2024-06-01', shares: '250000', marketValueGbp: '1' },
+          ],
+        ],
+        expected: {
+          grants: [
+            { id: 'csop-1', plan: 'csop', status: 'within_limits', qualifyingShares: '60000', findings: [] },
+            {
+              id: 'emi-1',
+              plan: 'emi',
+              status: 'over_limit',
+              qualifyingShares: '190000',
+              findings: [
+                { code: 'EMI_INDIVIDUAL_LIMIT', ruleId: 'uk.emi-individual-limit', limitGbp: '250000', valueGbp: '310000', excessGbp: '60000' },
+              ],
+              notificationDeadline: '2025-07-06',
+            },
+          ],
+          needsReview: true,
+        },
+      },
+      {
+        name: 'csop-individual-limit-prohibits-the-grant',
+        description:
+          'The CSOP individual limit: a holder with an unexercised £40,000 CSOP option (40,000 shares at £1) is ' +
+          'granted 30,000 more at £1 in 2025, taking the total to £70,000 against the £60,000 limit in force from ' +
+          '6 April 2023. Sch 4 para 6 prohibits the grant rather than preserving a part, so the second grant reports ' +
+          'zero qualifying shares, a £10,000 excess, and the 20,000-share grant that would have fit.',
+        source:
+          'ITEPA 2003 Sch 4 para 6 and Finance (No. 2) Act 2023 s 16, via rule card uk.csop-individual-limit in ' +
+          'open-law/UK/; arithmetic hand-derived in lib/openstartup/__tests__/capTableInternational.test.ts',
+        inputs: [
+          [
+            { id: 'csop-a', holderId: 'employee-1', plan: 'csop', grantDate: '2025-01-01', shares: '40000', marketValueGbp: '1' },
+            { id: 'csop-b', holderId: 'employee-1', plan: 'csop', grantDate: '2025-02-01', shares: '30000', marketValueGbp: '1' },
+          ],
+        ],
+        expected: {
+          grants: [
+            { id: 'csop-a', status: 'within_limits', qualifyingShares: '40000' },
+            {
+              id: 'csop-b',
+              status: 'over_limit',
+              qualifyingShares: '0',
+              findings: [
+                { code: 'CSOP_INDIVIDUAL_LIMIT', ruleId: 'uk.csop-individual-limit', limitGbp: '60000', valueGbp: '70000', excessGbp: '10000' },
+              ],
+            },
+          ],
+          needsReview: true,
+        },
+      },
+      {
+        name: 'emi-company-limit-3m-before-6-april-2026',
+        description:
+          'The EMI company limit before 6 April 2026: thirteen £250,000 grants on 2026-01-15. The twelfth closes the ' +
+          'company total at exactly £3,000,000 and stays within limits; the thirteenth reaches £3,250,000 against the ' +
+          '£3,000,000 limit, leaving no room at the £1 value, so it qualifies for zero shares.',
+        source:
+          'ITEPA 2003 Sch 5 para 7, via rule card uk.emi-company-option-limit in open-law/UK/; arithmetic ' +
+          'hand-derived in lib/openstartup/__tests__/capTableInternational.test.ts',
+        inputs: [UK_EMI_TEAM('2026-01-15')],
+        expected: {
+          grants: [
+            {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {},
+            { id: 'grant-12', status: 'within_limits', qualifyingShares: '250000' },
+            {
+              id: 'grant-13',
+              status: 'over_limit',
+              qualifyingShares: '0',
+              findings: [
+                { code: 'EMI_COMPANY_LIMIT', ruleId: 'uk.emi-company-option-limit', limitGbp: '3000000', valueGbp: '3250000', excessGbp: '250000' },
+              ],
+            },
+          ],
+          needsReview: true,
+        },
+      },
+      {
+        name: 'emi-company-limit-6m-from-6-april-2026',
+        description:
+          'The same thirteen grants on 2026-05-01: the £6,000,000 company limit from 6 April 2026 (FA 2026 s 13) ' +
+          'leaves the £3,250,000 total within limits, and every grant qualifies in full with the 2027-07-06 ' +
+          'notification deadline for the 2026-27 tax year of grant.',
+        source:
+          'ITEPA 2003 Sch 5 para 7 as amended by Finance Act 2026 s 13, via rule card uk.emi-company-option-limit ' +
+          'in open-law/UK/',
+        inputs: [UK_EMI_TEAM('2026-05-01')],
+        expected: {
+          grants: [
+            {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {},
+            { id: 'grant-13', status: 'within_limits', qualifyingShares: '250000', findings: [], notificationDeadline: '2027-07-06' },
+          ],
+          needsReview: true,
+        },
+      },
+    ],
+  },
+  {
+    id: 'capTableSchedules',
+    ns: capTableSchedules,
+    fn: 'vestedScheduleShares',
+    cases: [
+      {
+        name: 'cooley-four-year-one-year-cliff',
+        description:
+          'The Cooley GO founders-stock convention on a 4,800-share grant starting 2026-01-15, monthly over 48 ' +
+          'months with a 12-month cliff: on the cliff anniversary 2027-01-15 the accrued 12 months vest at once ' +
+          '(4,800 × 12/48 = 1,200), leaving 3,600 unvested and the next monthly vest on 2027-02-15.',
+        source:
+          'Cooley GO, "Founder Basics: Founder\'s Stock, Vesting and Founder Departures" ' +
+          '(https://www.cooleygo.com/founder-basics-founders-stock/) states the convention; the numbers are ' +
+          `hand-derived in ${SCHEDULES_TEST}`,
+        inputs: [{ shares: '4800', start: '2026-01-15', months: 48, cliffMonths: 12, asOf: '2027-01-15' }],
+        expected: { vested: '1200', unvested: '3600', nextVestDate: '2027-02-15' },
+      },
+      {
+        name: 'naspp-leave-extends-the-cliff',
+        description:
+          'The NASPP resume-and-extend leave policy on a 48,000-share four-year grant starting 2026-01-15 with a ' +
+          '12-month cliff: a 61-day leave from 2026-03-01 to 2026-05-01 (exclusive) stops the clock, so the cliff ' +
+          'moves from 2027-01-15 to 2027-03-17 and releases 12,000 shares there; the next vest date 2027-04-17 is ' +
+          'the month-13 anniversary 2027-02-15 shifted by the same 61 days.',
+        source:
+          'NASPP blog, Baker McKenzie Global Equity Services, "Leave of Absence Policies for Equity Awards" ' +
+          '(2022-11-09, https://www.naspp.com/blog/equity-awards-and-leave-of-absence-policies) states the policy; ' +
+          `the day arithmetic is hand-derived in ${SCHEDULES_TEST}`,
+        inputs: [
+          {
+            shares: '48000',
+            start: '2026-01-15',
+            months: 48,
+            cliffMonths: 12,
+            pauses: [{ start: '2026-03-01', end: '2026-05-01' }],
+            asOf: '2027-03-17',
+          },
+        ],
+        expected: { vested: '12000', unvested: '36000', nextVestDate: '2027-04-17' },
+      },
+      {
+        name: 'cooley-double-trigger-50-pct',
+        description:
+          'Double-trigger acceleration on a 48,000-share four-year grant starting 2026-01-01: termination on ' +
+          '2027-07-01 (the second trigger) finds 18 months vested (18,000) and accelerates 50% of the 30,000 ' +
+          'unvested shares, so 33,000 are vested and accrual stops with no next vest date.',
+        source:
+          'Cooley GO, "Pulling the Trigger(s): What are Single-Trigger and Double-Trigger Acceleration and How Do ' +
+          'They Work?" (https://www.cooleygo.com/what-are-single-and-double-trigger-acceleration-and-how-do-they-work/) ' +
+          `defines the triggers; the arithmetic is hand-derived in ${SCHEDULES_TEST}`,
+        inputs: [
+          {
+            shares: '48000',
+            start: '2026-01-01',
+            months: 48,
+            cliffMonths: 12,
+            terminatedAt: '2027-07-01',
+            asOf: '2028-07-01',
+            accelerations: [{ date: '2027-07-01', pct: 50 }],
+          },
+        ],
+        expected: { vested: '33000', unvested: '15000', nextVestDate: null },
+      },
+      {
+        name: 'acceleration-floors-exact-ratios',
+        description:
+          'Percentage flooring with exact integer ratios: a 4,800-share 48-month grant with no cliff has 1,200 ' +
+          'vested at month 12; a 33.3333% acceleration on that date covers 3,600 × 33.3333% = 1,199.99988, which ' +
+          'floors to 1,199 accelerated shares for 2,399 vested in all.',
+        source: `Module convention (accelerated shares floor on exact integer ratios), hand-derived in ${SCHEDULES_TEST}`,
+        inputs: [
+          {
+            shares: '4800',
+            start: '2026-01-15',
+            months: 48,
+            cliffMonths: 0,
+            accelerations: [{ date: '2027-01-15', pct: 33.3333 }],
+            asOf: '2027-01-15',
+          },
+        ],
+        expected: { vested: '2399', unvested: '2401', nextVestDate: '2027-02-15' },
       },
     ],
   },
@@ -783,6 +1003,116 @@ export const CONFORMANCE_MODULES: readonly ConformanceModuleDef[] = [
         expected: {
           adjustments: [{ conversionPriceAfter: 1.4444, asConvertedAfter: 5_538_631 }],
           fullyDilutedAfter: 18_538_631,
+        },
+      },
+    ],
+  },
+  {
+    id: 'roundAllocation',
+    ns: roundAllocation,
+    fn: 'allocateProRata',
+    cases: [
+      {
+        name: 'yc-appendix-ii-investor-b-pro-rata',
+        description:
+          'YC Appendix II Example 1 as a decimal-string allocation: Investor B\'s 1,176,470 conversion shares over ' +
+          'the 11,764,705 Company Capitalization entitle it to floor(4,486,719 × 1,176,470 / 11,764,705) = 448,671 ' +
+          'of the Series A shares under its safe side letter. The purchase is carved out of the new investors not ' +
+          'marked lead: the lead keeps its 3,589,375 and the other new investors fall from 897,344 to 448,673, with ' +
+          'no shares unsold.',
+        source: `${YC_GUIDE}, Appendix II Example 1, with the YC Pro Rata Side Letter ratio (download linked from https://www.ycombinator.com/documents); replayed in lib/openstartup/__tests__/roundAllocation.test.ts`,
+        inputs: [
+          {
+            offeredShares: '4486719',
+            rights: [
+              { holderId: 'investor-b', source: 'safe_side_letter', heldShares: '1176470', basisShares: '11764705', takeUp: 'full' },
+            ],
+            newInvestors: [
+              { holderId: 'lead', shares: '3589375', lead: true },
+              { holderId: 'other-new-investors', shares: '897344' },
+            ],
+          },
+        ],
+        expected: {
+          rights: [
+            { holderId: 'investor-b', entitlementShares: '448671', electedShares: '448671', cutbackShares: '0', oversubscriptionShares: '0', allocatedShares: '448671' },
+          ],
+          newInvestors: [
+            { holderId: 'lead', requestedShares: '3589375', allocatedShares: '3589375', cutbackShares: '0' },
+            { holderId: 'other-new-investors', requestedShares: '897344', allocatedShares: '448673', cutbackShares: '448671' },
+          ],
+          proRataShares: '448671',
+          newInvestorShares: '4038048',
+          unsoldShares: '0',
+          needsReview: true,
+        },
+      },
+      {
+        name: 'super-pro-rata-election-cutback',
+        description:
+          'A super pro rata election over the shares offered: holder A (300 of 1,000 basis shares at a 2× multiple) ' +
+          'is entitled to 600 of the 1,000 offered and holder B (500 of 1,000) to 500. The 1,100 elected shares are ' +
+          'cut back in proportion under the largest remainder (1,000 × 600/1,100 = 545.45 and 1,000 × 500/1,100 = ' +
+          '454.54, with the leftover share to the larger remainder): A keeps 545 and B 455, and the lead\'s request ' +
+          'is carved back to zero.',
+        source:
+          'Holloway Guide to Raising Venture Capital, "Pro Rata Rights" ' +
+          '(https://holloway.com/g/venture-capital/sections/pro-rata-rights) for the super pro rata multiple; the ' +
+          'proportional cutback is a module convention hand-derived in ' +
+          'lib/openstartup/__tests__/roundAllocation.test.ts',
+        inputs: [
+          {
+            offeredShares: '1000',
+            rights: [
+              { holderId: 'holder-a', source: 'investors_rights', heldShares: '300', basisShares: '1000', multiple: '2', takeUp: 'full' },
+              { holderId: 'holder-b', source: 'investors_rights', heldShares: '500', basisShares: '1000', takeUp: 'full' },
+            ],
+            newInvestors: [{ holderId: 'lead', shares: '1000', lead: true }],
+          },
+        ],
+        expected: {
+          rights: [
+            { holderId: 'holder-a', entitlementShares: '600', electedShares: '600', cutbackShares: '55', allocatedShares: '545', proRataPct: '60.00000000' },
+            { holderId: 'holder-b', entitlementShares: '500', electedShares: '500', cutbackShares: '45', allocatedShares: '455', proRataPct: '50.00000000' },
+          ],
+          newInvestors: [{ holderId: 'lead', requestedShares: '1000', allocatedShares: '0', cutbackShares: '1000' }],
+          proRataShares: '1000',
+          newInvestorShares: '0',
+          unsoldShares: '0',
+          needsReview: true,
+        },
+      },
+      {
+        name: 'nvca-ira-oversubscription-of-unsubscribed-shares',
+        description:
+          'NVCA IRA §4.1(b) oversubscription: holder A takes its 100-share entitlement in full and asks for up to ' +
+          '50 more; holder B elects 100 of its 200-share entitlement. The 100 unsubscribed entitlement shares are ' +
+          're-offered to the Fully Exercising Investor and capped at its 50-share request, so A is allocated 150, B ' +
+          'keeps its 100, and the lead buys the remaining 750.',
+        source:
+          'NVCA Model Investors\' Rights Agreement §4.1(b) (Fall 2026 edition, download linked from ' +
+          'https://nvca.org/model-legal-documents/); arithmetic hand-derived in ' +
+          'lib/openstartup/__tests__/roundAllocation.test.ts',
+        inputs: [
+          {
+            offeredShares: '1000',
+            rights: [
+              { holderId: 'holder-a', source: 'investors_rights', heldShares: '100', basisShares: '1000', takeUp: 'full', oversubscribeShares: '50' },
+              { holderId: 'holder-b', source: 'investors_rights', heldShares: '200', basisShares: '1000', takeUp: 'partial', partialShares: '100' },
+            ],
+            newInvestors: [{ holderId: 'lead', shares: '750', lead: true }],
+          },
+        ],
+        expected: {
+          rights: [
+            { holderId: 'holder-a', entitlementShares: '100', electedShares: '100', cutbackShares: '0', oversubscriptionShares: '50', allocatedShares: '150' },
+            { holderId: 'holder-b', entitlementShares: '200', electedShares: '100', cutbackShares: '0', oversubscriptionShares: '0', allocatedShares: '100' },
+          ],
+          newInvestors: [{ holderId: 'lead', requestedShares: '750', allocatedShares: '750', cutbackShares: '0' }],
+          proRataShares: '250',
+          newInvestorShares: '750',
+          unsoldShares: '0',
+          needsReview: true,
         },
       },
     ],

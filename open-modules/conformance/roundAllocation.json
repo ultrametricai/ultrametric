@@ -1,0 +1,204 @@
+{
+  "module": "roundAllocation",
+  "entrypoint": "allocateProRata",
+  "implementation": {
+    "file": "lib/openstartup/roundAllocation.ts",
+    "sha256": "33052ee823ddd6ef7d2758ff53ae316910a7c55e39c2b0ad0968fb7c1ba6391a"
+  },
+  "readme": "open-modules/conformance/README.md",
+  "cases": [
+    {
+      "name": "yc-appendix-ii-investor-b-pro-rata",
+      "description": "YC Appendix II Example 1 as a decimal-string allocation: Investor B's 1,176,470 conversion shares over the 11,764,705 Company Capitalization entitle it to floor(4,486,719 × 1,176,470 / 11,764,705) = 448,671 of the Series A shares under its safe side letter. The purchase is carved out of the new investors not marked lead: the lead keeps its 3,589,375 and the other new investors fall from 897,344 to 448,673, with no shares unsold.",
+      "source": "YC Post-Money Safe User Guide, Feb 2023 (PDF linked from https://www.ycombinator.com/documents), Appendix II Example 1, with the YC Pro Rata Side Letter ratio (download linked from https://www.ycombinator.com/documents); replayed in lib/openstartup/__tests__/roundAllocation.test.ts",
+      "inputs": [
+        {
+          "offeredShares": "4486719",
+          "rights": [
+            {
+              "holderId": "investor-b",
+              "source": "safe_side_letter",
+              "heldShares": "1176470",
+              "basisShares": "11764705",
+              "takeUp": "full"
+            }
+          ],
+          "newInvestors": [
+            {
+              "holderId": "lead",
+              "shares": "3589375",
+              "lead": true
+            },
+            {
+              "holderId": "other-new-investors",
+              "shares": "897344"
+            }
+          ]
+        }
+      ],
+      "expected": {
+        "rights": [
+          {
+            "holderId": "investor-b",
+            "entitlementShares": "448671",
+            "electedShares": "448671",
+            "cutbackShares": "0",
+            "oversubscriptionShares": "0",
+            "allocatedShares": "448671"
+          }
+        ],
+        "newInvestors": [
+          {
+            "holderId": "lead",
+            "requestedShares": "3589375",
+            "allocatedShares": "3589375",
+            "cutbackShares": "0"
+          },
+          {
+            "holderId": "other-new-investors",
+            "requestedShares": "897344",
+            "allocatedShares": "448673",
+            "cutbackShares": "448671"
+          }
+        ],
+        "proRataShares": "448671",
+        "newInvestorShares": "4038048",
+        "unsoldShares": "0",
+        "needsReview": true
+      }
+    },
+    {
+      "name": "super-pro-rata-election-cutback",
+      "description": "A super pro rata election over the shares offered: holder A (300 of 1,000 basis shares at a 2× multiple) is entitled to 600 of the 1,000 offered and holder B (500 of 1,000) to 500. The 1,100 elected shares are cut back in proportion under the largest remainder (1,000 × 600/1,100 = 545.45 and 1,000 × 500/1,100 = 454.54, with the leftover share to the larger remainder): A keeps 545 and B 455, and the lead's request is carved back to zero.",
+      "source": "Holloway Guide to Raising Venture Capital, \"Pro Rata Rights\" (https://holloway.com/g/venture-capital/sections/pro-rata-rights) for the super pro rata multiple; the proportional cutback is a module convention hand-derived in lib/openstartup/__tests__/roundAllocation.test.ts",
+      "inputs": [
+        {
+          "offeredShares": "1000",
+          "rights": [
+            {
+              "holderId": "holder-a",
+              "source": "investors_rights",
+              "heldShares": "300",
+              "basisShares": "1000",
+              "multiple": "2",
+              "takeUp": "full"
+            },
+            {
+              "holderId": "holder-b",
+              "source": "investors_rights",
+              "heldShares": "500",
+              "basisShares": "1000",
+              "takeUp": "full"
+            }
+          ],
+          "newInvestors": [
+            {
+              "holderId": "lead",
+              "shares": "1000",
+              "lead": true
+            }
+          ]
+        }
+      ],
+      "expected": {
+        "rights": [
+          {
+            "holderId": "holder-a",
+            "entitlementShares": "600",
+            "electedShares": "600",
+            "cutbackShares": "55",
+            "allocatedShares": "545",
+            "proRataPct": "60.00000000"
+          },
+          {
+            "holderId": "holder-b",
+            "entitlementShares": "500",
+            "electedShares": "500",
+            "cutbackShares": "45",
+            "allocatedShares": "455",
+            "proRataPct": "50.00000000"
+          }
+        ],
+        "newInvestors": [
+          {
+            "holderId": "lead",
+            "requestedShares": "1000",
+            "allocatedShares": "0",
+            "cutbackShares": "1000"
+          }
+        ],
+        "proRataShares": "1000",
+        "newInvestorShares": "0",
+        "unsoldShares": "0",
+        "needsReview": true
+      }
+    },
+    {
+      "name": "nvca-ira-oversubscription-of-unsubscribed-shares",
+      "description": "NVCA IRA §4.1(b) oversubscription: holder A takes its 100-share entitlement in full and asks for up to 50 more; holder B elects 100 of its 200-share entitlement. The 100 unsubscribed entitlement shares are re-offered to the Fully Exercising Investor and capped at its 50-share request, so A is allocated 150, B keeps its 100, and the lead buys the remaining 750.",
+      "source": "NVCA Model Investors' Rights Agreement §4.1(b) (Fall 2026 edition, download linked from https://nvca.org/model-legal-documents/); arithmetic hand-derived in lib/openstartup/__tests__/roundAllocation.test.ts",
+      "inputs": [
+        {
+          "offeredShares": "1000",
+          "rights": [
+            {
+              "holderId": "holder-a",
+              "source": "investors_rights",
+              "heldShares": "100",
+              "basisShares": "1000",
+              "takeUp": "full",
+              "oversubscribeShares": "50"
+            },
+            {
+              "holderId": "holder-b",
+              "source": "investors_rights",
+              "heldShares": "200",
+              "basisShares": "1000",
+              "takeUp": "partial",
+              "partialShares": "100"
+            }
+          ],
+          "newInvestors": [
+            {
+              "holderId": "lead",
+              "shares": "750",
+              "lead": true
+            }
+          ]
+        }
+      ],
+      "expected": {
+        "rights": [
+          {
+            "holderId": "holder-a",
+            "entitlementShares": "100",
+            "electedShares": "100",
+            "cutbackShares": "0",
+            "oversubscriptionShares": "50",
+            "allocatedShares": "150"
+          },
+          {
+            "holderId": "holder-b",
+            "entitlementShares": "200",
+            "electedShares": "100",
+            "cutbackShares": "0",
+            "oversubscriptionShares": "0",
+            "allocatedShares": "100"
+          }
+        ],
+        "newInvestors": [
+          {
+            "holderId": "lead",
+            "requestedShares": "750",
+            "allocatedShares": "750",
+            "cutbackShares": "0"
+          }
+        ],
+        "proRataShares": "250",
+        "newInvestorShares": "750",
+        "unsoldShares": "0",
+        "needsReview": true
+      }
+    }
+  ]
+}
