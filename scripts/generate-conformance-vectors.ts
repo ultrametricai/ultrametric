@@ -1525,6 +1525,226 @@ export const CONFORMANCE_MODULES: readonly ConformanceModuleDef[] = [
         },
       },
       {
+        name: 'asc718-early-exercise-not-substantive',
+        description:
+          '4,800 options at $1 (12-month cliff, then monthly over 48 months, $0.6312 fair value) all exercised two weeks after ' +
+          'grant. Cost follows the original vesting; in the second year 2,100 shares vest, $2,100 of the $4,800 liability moves ' +
+          'to equity and those shares count as exercised; 2,700 shares stay unvested and outside basic EPS.',
+        source:
+          'ASC 718-10-55-31(a) as reproduced in Grant Thornton (June 2019) §7.6.3, pp. 147-148; Equity Methods, "Stock Option Early Exercises: ' +
+          'Accounting Considerations" (December 2021, https://equitymethods.com/articles/stock-option-early-exercises-accounting-considerations/); ' +
+          'fictional figures, arithmetic in lib/openstartup/__tests__/stockComp.test.ts',
+        inputs: [
+          {
+            policy: { attribution: 'graded', forfeitures: 'as-occur' },
+            grants: [
+              {
+                id: 'early',
+                type: 'option',
+                grantDate: '2026-03-15',
+                quantity: 4_800,
+                exercisePrice: 1,
+                expirationDate: '2036-03-15',
+                fairValuePerUnit: 0.6312,
+                tranches: stockComp.tranchesFromSchedule({ quantity: 4_800, start: '2026-03-15', months: 48, cliffMonths: 12 }),
+              },
+            ],
+            events: [{ type: 'early-exercise', grantId: 'early', date: '2026-04-01', quantity: 4_800, sharePrice: 1 }],
+            report: { from: '2027-01-01', to: '2027-12-31', frequency: 'year' },
+          },
+        ],
+        expected: {
+          earlyExercise: [{ liabilityBeginning: 4_800, vestedUnits: 2_100, reclassifiedToEquity: 2_100, liabilityEnding: 2_700, unvestedSharesEnding: 2_700 }],
+          optionRollForwards: [{ exercised: { units: 2_100 }, exercisableEnding: { units: 0 } }],
+        },
+      },
+      {
+        name: 'asc718-example1-case-a-tax-effects-at-exercise',
+        description:
+          'Example 1, Case A with a 35% enacted rate: a $1,407,753 deferred tax asset in 20X5 ($4,022,151 × .35). At exercise ' +
+          '(share price $60) the $3,843,405 asset is written off, the current benefit is $7,849,023 (747,526 × $30 × .35) and the ' +
+          '$4,005,618 excess benefit goes to income tax expense.',
+        source:
+          'FASB Accounting Standards Update No. 2016-09 (March 2016), amended paragraphs 718-20-55-12 to 55-21, pp. 17-20 — ' +
+          'https://storage.fasb.org/ASU%202016-09.pdf',
+        tolerance: 1,
+        inputs: [
+          {
+            policy: { attribution: 'graded', forfeitures: 'estimate' },
+            grants: [
+              {
+                id: 'case-a',
+                type: 'option',
+                grantDate: '2025-01-01',
+                quantity: 900_000,
+                exercisePrice: 30,
+                expirationDate: '2035-01-01',
+                fairValuePerUnit: 14.69,
+                tranches: [{ vestDate: '2028-01-01', quantity: 900_000 }],
+                forfeitureEstimates: [
+                  { asOf: '2025-01-01', annualRate: 0.03 },
+                  { asOf: '2026-12-31', annualRate: 0.06 },
+                ],
+              },
+            ],
+            events: [
+              { type: 'forfeit', grantId: 'case-a', date: '2025-07-01', quantity: 45_000 },
+              { type: 'forfeit', grantId: 'case-a', date: '2026-07-01', quantity: 50_526 },
+              { type: 'forfeit', grantId: 'case-a', date: '2027-07-01', quantity: 56_948 },
+              { type: 'exercise', grantId: 'case-a', date: '2028-01-01', quantity: 747_526, sharePrice: 60 },
+            ],
+            tax: { rate: 0.35, treatments: [{ grantId: 'case-a', treatment: 'deductible' }] },
+            report: { from: '2025-01-01', to: '2028-12-31', frequency: 'year' },
+          },
+        ],
+        expected: {
+          taxEffects: {
+            status: 'computed',
+            periods: [
+              { label: '2025', deferredTaxBenefit: 1_407_753 },
+              {},
+              {},
+              { label: '2028', deferredTaxAssetWrittenOff: 3_843_405, currentTaxBenefit: 7_849_023, excessTaxBenefit: 4_005_618 },
+            ],
+            deferredTaxAssetEnding: 0,
+          },
+        },
+      },
+      {
+        name: 'asc718-iso-disqualifying-disposition',
+        description:
+          '1,000 ISOs at $10 exercised when the share is worth $14 and sold seven months later at $20, a 21% rate: no deferred ' +
+          'tax asset as cost is recognized; the disposition deduction, the lesser of the $4 spread and the $10 gain, gives $840 ' +
+          'in the year of sale.',
+        source:
+          'ASC 718-740-25-3 as reproduced in Grant Thornton (June 2019) §9.6; 26 U.S.C. §422(a)(1), (c)(2) and §421(b) ' +
+          '(https://www.law.cornell.edu/uscode/text/26/422, https://www.law.cornell.edu/uscode/text/26/421); fictional figures',
+        inputs: [
+          {
+            policy: { attribution: 'graded', forfeitures: 'as-occur' },
+            grants: [
+              {
+                id: 'iso',
+                type: 'option',
+                grantDate: '2025-01-01',
+                quantity: 1_000,
+                exercisePrice: 10,
+                expirationDate: '2035-01-01',
+                fairValuePerUnit: 2.5,
+                tranches: [{ vestDate: '2026-01-01', quantity: 1_000 }],
+              },
+            ],
+            events: [{ type: 'exercise', grantId: 'iso', date: '2026-02-01', quantity: 1_000, sharePrice: 14 }],
+            tax: {
+              rate: 0.21,
+              treatments: [{ grantId: 'iso', treatment: 'iso' }],
+              dispositions: [{ grantId: 'iso', date: '2026-09-01', exerciseDate: '2026-02-01', units: 1_000, lossWouldBeRecognized: true, fairValueAtExercise: 14, salePrice: 20 }],
+            },
+            report: { from: '2025-01-01', to: '2026-12-31', frequency: 'year' },
+          },
+        ],
+        expected: {
+          taxEffects: {
+            periods: [
+              { deferredTaxBenefit: 0 },
+              { disqualifyingDispositionBenefit: 840, incomeTaxBenefit: 840 },
+            ],
+            deferredTaxAssetEnding: 0,
+          },
+        },
+      },
+      {
+        name: 'asc260-example8-treasury-stock-method',
+        description:
+          '900,000 options at $30 with a $14.69 grant-date value, 15,000 forfeited during the year (two forfeitures of 7,500 with ' +
+          '273 and 92 days left reproduce the illustration\'s ratable 892,500 average), average share price $44, net income ' +
+          '$97,385,602 and 25,000,000 weighted-average shares: assumed proceeds $37,719,050, 35,249 incremental shares, basic ' +
+          'EPS $3.90, diluted $3.89.',
+        source:
+          'ASC 260-10-55-68 to 55-70 (Example 8) as amended by FASB Accounting Standards Update No. 2016-09, pp. 7-9 — ' +
+          'https://storage.fasb.org/ASU%202016-09.pdf; also reproduced in Grant Thornton (June 2019) §10.1.1',
+        inputs: [
+          {
+            policy: { attribution: 'graded', forfeitures: 'estimate' },
+            grants: [
+              {
+                id: 'ex8',
+                type: 'option',
+                grantDate: '2025-01-01',
+                quantity: 900_000,
+                exercisePrice: 30,
+                expirationDate: '2035-01-01',
+                fairValuePerUnit: 14.69,
+                tranches: [{ vestDate: '2028-01-01', quantity: 900_000 }],
+                forfeitureEstimates: [{ asOf: '2025-01-01', annualRate: 0.03 }],
+              },
+            ],
+            events: [
+              { type: 'forfeit', grantId: 'ex8', date: '2025-04-03', quantity: 7_500 },
+              { type: 'forfeit', grantId: 'ex8', date: '2025-10-01', quantity: 7_500 },
+            ],
+            eps: { periods: [{ from: '2025-01-01', to: '2025-12-31', netIncome: 97_385_602, weightedAverageShares: 25_000_000, averageSharePrice: 44 }] },
+            report: { from: '2025-01-01', to: '2025-12-31', frequency: 'year' },
+          },
+        ],
+        expected: {
+          eps: {
+            status: 'computed',
+            periods: [
+              {
+                basic: 3.9,
+                diluted: 3.89,
+                incrementalShares: 35_249,
+                dilutedShares: 25_035_249,
+                grants: [{ averageUnits: 892_500, averageUnrecognizedCost: 10_944_050, assumedProceeds: 37_719_050 }],
+              },
+            ],
+          },
+        },
+      },
+      {
+        name: 'asc260-example9-case-d-two-class-method',
+        description:
+          '25,000 common shares and 5,000 unvested awards with nonforfeitable 1:1 dividends, net income $100,000, a $1.50 dividend, ' +
+          '300 awards not expected to vest: $7,050 distributed to the awards, $55,450 undistributed ($1.85 a share), basic EPS ' +
+          '$3.35 for common stock and $3.26 for the awards.',
+        source: GT_SOURCE + 'ASC 260-10-55-76A to 55-76C (§10.1.4)',
+        inputs: [
+          {
+            policy: { attribution: 'graded', forfeitures: 'estimate' },
+            grants: [
+              {
+                id: 'rsa',
+                type: 'rsa',
+                grantDate: '2025-01-01',
+                quantity: 5_000,
+                fairValuePerUnit: 10,
+                tranches: [{ vestDate: '2028-01-01', quantity: 5_000 }],
+                forfeitureEstimates: [
+                  { asOf: '2025-01-01', expectedToVest: 4_800 },
+                  { asOf: '2026-12-31', expectedToVest: 4_700 },
+                ],
+              },
+            ],
+            eps: {
+              periods: [{ from: '2026-01-01', to: '2026-12-31', netIncome: 100_000, weightedAverageShares: 25_000, averageSharePrice: 20, dividendsPerShare: 1.5 }],
+              participatingGrantIds: ['rsa'],
+            },
+            report: { from: '2026-01-01', to: '2026-12-31', frequency: 'year' },
+          },
+        ],
+        expected: {
+          eps: {
+            periods: [
+              {
+                basic: 3.35,
+                twoClass: { distributedToAwards: 7_050, undistributedEarnings: 55_450, undistributedPerShare: 1.85, awardsEps: 3.26 },
+              },
+            ],
+          },
+        },
+      },
+      {
         name: 'asc718-cash-settled-sar-remeasurement',
         description:
           'Cash-settled SARs: 821,406 expected to vest, remeasured to $10 at the end of 20X5; one third of $8,214,060 = $2,738,020.',
