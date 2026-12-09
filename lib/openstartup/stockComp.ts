@@ -1122,7 +1122,11 @@ function moveEarly(m: GrantModel, from: Piece, to: Piece, units: number, d: numb
 function takeEarly(p: Piece, units: number, d: number, kind: 'repurchase' | 'transfer', exercised?: number): EarlyEntry[] {
   const out: EarlyEntry[] = []
   let left = units
-  const lots = [...new Set(p.early.filter((x) => exercised === undefined || x.exercised === exercised).map((x) => x.lot))].sort((a, b) => a - b)
+  // Oldest exercise first: a lot moved between pieces keeps its exercise date.
+  const exercisedOn = new Map(p.early.map((x) => [x.lot, x.exercised]))
+  const lots = [...new Set(p.early.filter((x) => exercised === undefined || x.exercised === exercised).map((x) => x.lot))].sort(
+    (a, b) => exercisedOn.get(a)! - exercisedOn.get(b)! || a - b,
+  )
   for (const lot of lots) {
     if (left <= 0) break
     const entries = p.early.filter((x) => x.lot === lot && x.day <= d)
@@ -1305,8 +1309,14 @@ function applyEvent(m: GrantModel, e: StockCompEvent, framework: Framework): voi
         const target = splitPiece(m, p, take, d)
         // The closed piece carries exactly the early-exercised shares this forfeiture takes
         // (of the named lot, when there is one).
-        moveEarly(m, target, p, earlyUnits(target, d), d)
-        moveEarly(m, p, target, earlyParts[i]!, d, lotDay)
+        if (lotDay !== undefined) {
+          moveEarly(m, target, p, earlyUnits(target, d), d)
+          moveEarly(m, p, target, earlyParts[i]!, d, lotDay)
+        } else {
+          const short = earlyParts[i]! - earlyUnits(target, d)
+          if (short > 0) moveEarly(m, p, target, short, d)
+          else if (short < 0) moveEarly(m, target, p, -short, d)
+        }
         target.closed = { day: d, kind: 'forfeit', price: strikeNow }
         takeEarly(target, earlyUnits(target, d), d, 'repurchase')
         for (const l of target.layers) {

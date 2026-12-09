@@ -1321,6 +1321,23 @@ describe('Early exercise of unvested options (ASC 718-10-55-31(a))', () => {
     )
     expect(r.earlyExercise[0]).toMatchObject({ repurchasedUnits: 100, liabilityReleased: 200, liabilityEnding: 400 })
   })
+  it('repeated repurchases after a vesting extension take the oldest shares first', () => {
+    const g = small([{ vestDate: '2027-01-01', quantity: 200 }])
+    const r = runSmall(
+      g,
+      [
+        { type: 'early-exercise', grantId: 's', date: '2026-03-01', quantity: 100 },
+        { type: 'modify', grantId: 's', date: '2026-04-01', kind: 'reprice', fairValueBefore: 1, fairValueAfter: 1, newExercisePrice: 2 },
+        { type: 'early-exercise', grantId: 's', date: '2026-05-01', quantity: 100 },
+        { type: 'modify', grantId: 's', date: '2026-06-01', kind: 'change-vesting', newTranches: [{ vestDate: '2028-01-01', quantity: 200 }] },
+        { type: 'forfeit', grantId: 's', date: '2027-03-01', quantity: 50, earlyExercised: true },
+        { type: 'forfeit', grantId: 's', date: '2027-04-01', quantity: 50, earlyExercised: true },
+      ],
+      '2027-01-01',
+      '2027-12-31',
+    )
+    expect(r.earlyExercise[0]).toMatchObject({ repurchasedUnits: 100, liabilityReleased: 400, liabilityEnding: 200 })
+  })
   it('a lot repurchase after a vesting extension releases that lot’s price', () => {
     const g = small([{ vestDate: '2027-01-01', quantity: 200 }])
     const r = runSmall(
