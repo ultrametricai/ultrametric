@@ -1475,11 +1475,33 @@ describe('one set of outstanding units', () => {
     expect(run(g(), [{ type: 'forfeit', grantId: 'o', date: '2026-07-01', quantity: 100 }, { type: 'expire', grantId: 'o', date: '2026-07-01' }], '2026-01-01', '2026-12-31')).toEqual(silent)
     expect(run(g(), [], '2026-01-01', '2026-06-30').optionRollForwards[0].outstandingEnding.units).toBe(200)
   })
-  it('a termination deadline lapses vested options; an extension recorded late keeps them', () => {
+  it('a termination deadline lapses vested options; an extension must precede the lapse', () => {
     const left: StockCompEvent = { type: 'forfeit', grantId: 'o', date: '2026-02-01', exerciseDeadline: '2026-03-01' }
+    const extend = (date: string): StockCompEvent => ({ type: 'modify', grantId: 'o', date, kind: 'extend-term', fairValueBefore: 0, fairValueAfter: 0, newExpirationDate: '2028-01-01' })
     expect(run(g(), [left], '2026-01-01', '2026-12-31').optionRollForwards[0].expired.units).toBe(100)
-    const extend: StockCompEvent = { type: 'modify', grantId: 'o', date: '2026-04-01', kind: 'extend-term', fairValueBefore: 0, fairValueAfter: 0, newExpirationDate: '2028-01-01' }
-    expect(run(g(), [left, extend], '2026-01-01', '2026-12-31').optionRollForwards[0].outstandingEnding.units).toBe(100)
+    expect(run(g(), [left, extend('2026-03-01')], '2026-01-01', '2026-12-31').optionRollForwards[0].outstandingEnding.units).toBe(100)
+    // An extension after the lapse, in or past the report, cannot rewrite it.
+    for (const date of ['2026-04-01', '2027-01-01']) expect(() => run(g(), [left, extend(date)], '2026-01-01', '2026-12-31')).toThrow(/after expiration requires review/)
+    expect(() => run(g(), [extend('2027-01-01')], '2026-01-01', '2026-12-31')).toThrow(/expired on 2026-06-30/)
+  })
+  it('a later event never rewrites an earlier period', () => {
+    const events: StockCompEvent[] = [
+      { type: 'exercise', grantId: 'o', date: '2026-02-01', quantity: 10 },
+      { type: 'modify', grantId: 'o', date: '2026-06-30', kind: 'extend-term', fairValueBefore: 1, fairValueAfter: 2, newExpirationDate: '2026-12-31' },
+      { type: 'forfeit', grantId: 'o', date: '2026-09-01' },
+    ]
+    for (let n = 0; n < events.length; n++)
+      expect(run(g(), events.slice(0, n + 1), '2026-01-01', '2026-01-31').optionRollForwards).toEqual(run(g(), [], '2026-01-01', '2026-01-31').optionRollForwards)
+    expect(run(g(), events, '2026-01-01', '2026-08-31').optionRollForwards).toEqual(run(g(), events.slice(0, 2), '2026-01-01', '2026-08-31').optionRollForwards)
+  })
+  it('a repurchase after expiration takes the surviving early-exercised shares', () => {
+    const r = run(g({ tranches: [{ vestDate: '2028-01-01', quantity: 200 }] }), [
+      { type: 'early-exercise', grantId: 'o', date: '2025-02-01', quantity: 60 },
+      { type: 'forfeit', grantId: 'o', date: '2026-07-01', quantity: 140 },
+      { type: 'forfeit', grantId: 'o', date: '2026-09-01', quantity: 20 },
+    ], '2026-01-01', '2026-12-31')
+    expect(r.earlyExercise[0]).toMatchObject({ repurchasedUnits: 20, liabilityEnding: 160 })
+    expect(r.optionRollForwards[0].forfeited.units).toBe(160)
   })
   it('early-exercised shares survive expiration', () => {
     const r = run(g(), [{ type: 'early-exercise', grantId: 'o', date: '2025-02-01', quantity: 200 }], '2026-01-01', '2026-12-31')
@@ -1537,6 +1559,16 @@ describe('quantities keep one unit base', () => {
       report: years('2025-01-01', '2025-12-31'),
     })
     within(r.totalExpense + r.unrecognizedCost, 60 * 8, 0.02)
+  })
+  it('a split between vestings never takes back vested units', () => {
+    const r = stockCompensationReport({
+      policy,
+      grants: [{ ...two(), tranches: [60, 1, 39].map((quantity, i) => ({ vestDate: `${2026 + i}-01-01`, quantity })), performance: [{ asOf: '2025-01-01', probable: true, quantity: 1 }] }],
+      splits: [{ date: '2026-06-01', ratio: 10 }],
+      report: { from: '2025-01-01', to: '2028-12-31', frequency: 'year' },
+    })
+    expect(r.optionRollForwards[0].exercisableEnding.units).toBe(10)
+    expect(r.totalExpense).toBe(8)
   })
   it('a Type III modification leaves units that had already vested at their cost', () => {
     const r = stockCompensationReport({
