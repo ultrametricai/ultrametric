@@ -2014,6 +2014,28 @@ describe('Earnings per share (ASC 260-10-45-22 to 45-29A; 45-60B to 45-68B)', ()
     expect(row.averageUnrecognizedCost).toBeGreaterThan(890)
     expect(row.averageUnrecognizedCost).toBeLessThan(910)
   })
+  it('expired options leave diluted EPS without an expire event', () => {
+    const g: StockCompGrant = {
+      id: 'x',
+      type: 'option',
+      grantDate: '2020-01-01',
+      quantity: 1_000,
+      exercisePrice: 0,
+      expirationDate: '2025-06-30',
+      fairValuePerUnit: 1,
+      tranches: [{ vestDate: '2021-01-01', quantity: 1_000 }],
+    }
+    const run = (from: string, to: string) =>
+      stockCompensationReport({
+        policy: { attribution: 'graded', forfeitures: 'as-occur' },
+        grants: [g],
+        eps: { periods: [{ from, to, netIncome: 10_000, weightedAverageShares: 1_000, averageSharePrice: 20 }] },
+        report: years('2025-01-01', '2026-12-31'),
+      }).eps.periods[0]
+    expect(run('2026-01-01', '2026-12-31').diluted).toBe(10)
+    // Outstanding for 181 of 365 days in 2025.
+    expect(run('2025-01-01', '2025-12-31').incrementalShares).toBe(Math.round((1_000 * 181) / 365))
+  })
   it('vested options of a participating grant dilute the two-class result', () => {
     // 1,000 common shares, 100 unvested participating shares kept out of the treasury stock
     // method by their remaining cost, and 1,000 vested zero-strike options of another

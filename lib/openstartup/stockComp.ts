@@ -1937,6 +1937,8 @@ function changeDays(m: GrantModel): number[] {
     if (p.closed) out.push(p.closed.day)
   }
   for (const h of m.priceHistory) out.push(h.from)
+  // Options stop counting the day after they expire.
+  for (const h of m.expiryHistory) out.push(h.from, h.day + 1)
   return out.filter((d) => Number.isFinite(d))
 }
 
@@ -2001,8 +2003,12 @@ function computeEps(
       let unvestedDays = 0
       // Vested restricted stock is issued and outstanding (in weightedAverageShares); only its
       // unvested shares are potential shares.
-      const units = (pt: number) =>
-        m.pieces.reduce((s, p) => s + (m.g.type === 'rsa' ? outstandingUnvested(m, p, pt) : outstandingAll(m, p, pt)), 0)
+      // After expiration (or a termination's exercise deadline) an option is gone even without
+      // an expire event; early-exercised shares still subject to vesting remain.
+      const expired = (pt: number) => m.g.type === 'option' && pt > latestAt(m.expiryHistory, pt).day
+      const potential = (p: Piece, pt: number) =>
+        expired(pt) ? earlyUnvested(m, p, pt) : m.g.type === 'rsa' ? outstandingUnvested(m, p, pt) : outstandingAll(m, p, pt)
+      const units = (pt: number) => m.pieces.reduce((s, p) => s + potential(p, pt), 0)
       let first = -1
       let last = -1
       let vestedDays = 0
@@ -2017,12 +2023,12 @@ function computeEps(
         // Early-exercised shares that have not vested carry the price already paid for them.
         const proceeds = m.pieces.reduce((s, p) => {
           const early = earlyUnvested(m, p, pt)
-          const n = m.g.type === 'rsa' ? outstandingUnvested(m, p, pt) : outstandingAll(m, p, pt)
+          const n = potential(p, pt)
           return s + (n - early) * strikeOf(pt) + (early > 0 ? earlyValue(p, pt) : 0)
         }, 0)
         proceedDays += proceeds * len
         unvestedDays += n * len
-        if (m.g.type === 'option') {
+        if (m.g.type === 'option' && !expired(pt)) {
           const v = m.pieces.reduce((s, p) => s + outstandingVested(m, p, pt), 0)
           vestedDays += v * len
           vestedProceedDays += v * strikeOf(pt) * len
