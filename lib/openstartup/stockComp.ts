@@ -1966,7 +1966,7 @@ function taxRecords(m: GrantModel, policy: StockCompPolicy): TaxRecord[] {
       // give a deduction: their asset is written off at the vest date.
       const kept = wholeOutcome(m, p, vd, isVested, 'cost') - vestedUnits(m, p, vd)
       if (kept > 0) {
-        const value = p.layers.reduce((s, l) => (l.condition !== 'vest' && l.start <= vd && !(l.endedAt !== undefined && l.endedAt <= vd) ? s + l.fv : s), 0)
+        const value = p.layers.reduce((s, l) => (l.fixedUnits === undefined && l.condition !== 'vest' && l.start <= vd && !(l.endedAt !== undefined && l.endedAt <= vd) ? s + l.fv : s), 0)
         out.push({ day: vd, cost: kept * value, deduction: 0, what: '' })
       }
       const early = earlyAtVest(m, p, vd)

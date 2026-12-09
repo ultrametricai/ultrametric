@@ -1843,6 +1843,26 @@ describe('Income tax effects (ASC 718-740; ASC 718-20-55-20 to 55-23 as amended 
     expect(t.deferredTaxAssetEnding).toBe(0)
     expect(t.periods[3].excessTaxBenefit).toBe(-51_415)
   })
+  it('failed units exclude a cost layer added only to the units that vested', () => {
+    const t = stockCompensationReport({
+      policy: { attribution: 'graded', forfeitures: 'as-occur' },
+      grants: [{ ...isoGrant, id: 'nso', quantity: 100, fairValuePerUnit: 1,
+        tranches: [{ vestDate: '2026-01-01', quantity: 100 }],
+        performance: [{ asOf: '2025-01-01', probable: true },
+          { asOf: '2026-01-01', conditionId: 'raised', probable: true, quantity: 50 }],
+      }],
+      events: [
+        { type: 'modify', grantId: 'nso', date: '2025-06-01', kind: 'other', probability: 'probable-to-improbable',
+          fairValueBefore: 1, fairValueAfter: 1, modifiedConditionId: 'raised' },
+        { type: 'modify', grantId: 'nso', date: '2026-01-01', kind: 'other', fairValueBefore: 1, fairValueAfter: 2 },
+      ],
+      tax: { rate: 0.25, treatments: [{ grantId: 'nso', treatment: 'deductible' }] },
+      report: years('2025-01-01', '2026-12-31'),
+    }).taxEffects
+    // Only the 50 failed units' original $1 cost is written off; the 50 vested units carry $2 each.
+    expect(t.periods[1].deferredTaxAssetWrittenOff).toBe(12.5)
+    expect(t.deferredTaxAssetEnding).toBe(25)
+  })
   it('a cancelled unvested award writes its deferred tax asset off at cancellation', () => {
     const t = stockCompensationReport({
       policy: { attribution: 'graded', forfeitures: 'as-occur' },
