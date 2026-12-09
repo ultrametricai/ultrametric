@@ -693,7 +693,7 @@ interface GrantModel {
   /** Restated units per unit in force on day d (later splits). */
   splitFactor: (d: number) => number
   /** Units that lapsed when the award expired without being recorded as lapsed. */
-  lapsed?: number
+  lapsed?: { day: number; unvested: number; total: number }
 }
 
 const sumUnits = (xs: readonly { day: number; units: number }[], k: number): number =>
@@ -1136,7 +1136,8 @@ function wholeOutcome(m: GrantModel, p: Piece, k: number, done: (x: Piece, k: nu
     // Whole units on the vest date; a later whole-ratio split restates them without rounding again.
     const f = m.splitFactor(vestDayAt(x, k))
     const step = Number.isInteger(f) ? f : 1
-    const after = Math.round(cumulative / step + 1e-9) * step
+    // Never below what earlier tranches already took in coarser (pre-split) units.
+    const after = Math.max(before, Math.round(cumulative / step + 1e-9) * step)
     if (x === p) return after - before
     before = after
   }
@@ -1253,13 +1254,17 @@ function lapse(m: GrantModel, by: number, framework: Framework): void {
   const vested = m.pieces.reduce((s, p) => s + outstandingVested(m, p, d), 0)
   if (unvested > 0) applyEvent(m, { type: 'forfeit', ...at, quantity: unvested }, framework)
   if (vested > 0) applyEvent(m, { type: 'expire', ...at, quantity: vested }, framework)
-  m.lapsed = unvested + vested
+  m.lapsed = { day: d, unvested, total: unvested + vested }
 }
-/** A later record of units that have already lapsed. */
-function recordsLapse(m: GrantModel, e: StockCompEvent): boolean {
-  if (e.type === 'expire') return (e.quantity ?? 0) <= m.lapsed!
-  if (e.type === 'cancel' || (e.type === 'forfeit' && !e.earlyExercised)) return e.quantity !== undefined && e.quantity <= m.lapsed!
-  return false
+/** A record of units that have already lapsed: any expiry, the lapse-day forfeiture of the
+ * unvested units, or a forfeiture or cancellation no surviving early-exercised share explains. */
+function recordsLapse(m: GrantModel, e: StockCompEvent, d: number): boolean {
+  const lapsed = m.lapsed!
+  if (e.type === 'expire') return (e.quantity ?? 0) <= lapsed.total
+  if (e.type !== 'cancel' && !(e.type === 'forfeit' && !e.earlyExercised)) return false
+  if (e.quantity === undefined || e.quantity > lapsed.total) return false
+  if (d === lapsed.day && e.type === 'forfeit' && e.quantity === lapsed.unvested) return true
+  return e.quantity > m.pieces.reduce((s, p) => s + earlyUnvested(m, p, d), 0)
 }
 
 function applyEvent(m: GrantModel, e: StockCompEvent, framework: Framework): void {
@@ -2285,9 +2290,11 @@ export function stockCompensationReport(rawInput: StockCompInput): StockCompRepo
   for (const { e, d } of events) {
     const m = byId.get(e.grantId)
     if (!m) throw new RangeError(`event ${e.type} on ${e.date} names unknown grant ${e.grantId}`)
-    // An extension recorded after the old date revives the award, so it does not lapse first.
-    if (!(e.type === 'modify' && e.newExpirationDate !== undefined)) lapse(m, d, framework)
-    if (m.lapsed !== undefined && recordsLapse(m, e)) continue
+    lapse(m, d, framework)
+    // The lapse stands in every report; reviving the award is a new grant to measure.
+    if (m.lapsed && e.type === 'modify' && e.newExpirationDate !== undefined)
+      throw new RangeError(`event modify on ${e.date} for grant ${e.grantId}: the award expired on ${iso(m.lapsed.day - 1)}; an extension after expiration requires review (record a new grant)`)
+    if (m.lapsed && recordsLapse(m, e, d)) continue
     applyEvent(m, e, framework)
   }
   for (const { model } of built) lapse(model, Infinity, framework)

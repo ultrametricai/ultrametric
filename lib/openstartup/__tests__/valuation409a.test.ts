@@ -285,7 +285,7 @@ describe('safe forms reach the 409A prototype through the shared breakpoint sche
     expect(schedule.securities.find((s) => s.name === 'Pre-money safe')?.shares).toBe(2_500_000)
     const r = estimate409aPrototype({ structure, method: { method: 'opm-forward', equityValue: 20 * M, option: CPA_OPTION }, dlom: { method: 'none' } })
     expect(r.classes.reduce((sum, c) => sum + c.value, 0)).toBeCloseTo(20 * M, 4)
-    expect(r.classes.find((c) => c.class === 'Safes')?.value).toBeGreaterThan(3 * M)
+    expect(r.classes.find((c) => c.class === 'SAFEs')?.value).toBeGreaterThan(3 * M)
   })
 })
 
