@@ -14,15 +14,16 @@ coverage, so this wave does not remove them from the research queue.
 
 The replay script checks its explicit markers, HTTP statuses and POST response.
 It does not revalidate every excerpt clause or every historical observation.
-No judge or derive ran. The rejudge queue requires separate scoped approval and
-review of retained judgments before publication. The invalid Quo-only command
-has been removed because it cannot reconcile the retained Aircall judgment, and
-the entries for the other arenas with retained judgments (authenticator-apps,
-mobile-payments, observability, compliance-screening) are blocked the same way:
-every retained cell in those arenas publishes a value that differs from the raw
-judge cache (verified against rankings-engine/cache/refresh-retention and the
-raw judge caches), so a scoped run rejects an untouched sibling before the
-target product is judged.
+No judge or derive ran. The rejudge queue requires separate scoped approval
+before publication. The five entries for arenas with retained judgments
+(authenticator-apps, mobile-payments, observability, compliance-screening,
+business-phone) were blocked while every retained cell in those arenas published
+a value that differed from the raw judge cache, which makes a scoped run reject
+an untouched sibling before the target product is judged. The reviewed
+reconciliation plan
+`docs/adjudications/2026-12-09-retained-judgment-reconciliation.md` aligned
+those raw caches with the published grades on 2026-12-09, so the five entries
+carry executable commands again.
 
 Original wave inputs remain in commit `e66e59c5beed3f4e6f8621c3f460c95e5c49735a`.
 Quo and Alloy wave-10 inputs remain in commit
