@@ -40,6 +40,29 @@
 //   modifications measure the modified award at its modification-date fair value and drop the
 //   original grant-date cost (ASC 718-20-55-116 to 55-117). Repricing, exercise-window or term
 //   extension, acceleration and other modifications share this mechanism.
+// - The four modification types of ASC 718-20-55-109 to 55-119 (Example 14), by the probability
+//   of vesting before and after: Type I probable-to-probable and Type II probable-to-improbable
+//   keep the original grant-date cost (the award is expensed if it vests under either the
+//   original or the modified condition) and add any incremental value, measured on the greater
+//   of the units expected to vest under either condition (55-114); Type III
+//   improbable-to-probable and Type IV improbable-to-improbable drop the original cost and
+//   measure the modified award at its modification-date fair value, which accrues only while
+//   the modified condition is probable (55-117, 55-119).
+// - Vesting-schedule changes ('change-vesting'): the unvested units move to new vest dates. Under
+//   Type I the unrecognized original cost plus any incremental cost is spread over the new
+//   remaining service period, and units forfeited after their original vest date but before the
+//   new one keep their grant-date cost while the incremental cost is reversed: Method 2 of the
+//   FASB Statement 123R Resource Group (May 26, 2005), as described in Grant Thornton §8.10.1.
+//   The other acceptable method (Method 1) is a policy election this module does not model.
+// - Share splits recorded after the grant date (input.splits): an equity restructuring
+//   (ASC Master Glossary) whose award adjustments are modifications (ASC 718-20-35-6). When the
+//   award's antidilution terms adjust units and exercise price so fair value, vesting
+//   conditions and classification are unchanged, there is no modification accounting
+//   (ASC 718-20-35-2A; Example 13, Case A, ASC 718-20-55-104). Units, exercise prices and
+//   per-unit fair values are restated retroactively for every period presented (SAB Topic 4C;
+//   ASC 260-10-55-12 for per-share data), so total cost is unchanged. A discretionary or
+//   value-changing adjustment is recorded as a 'modify' event with its fair values
+//   (ASC 718-20-55-105, 55-106). A grant listed in unadjustedGrantIds keeps its units and price.
 // - Cancellations without a concurrent replacement: unrecognized cost is recognized at the
 //   cancellation date (ASC 718-20-35-9).
 // - Cash-settled SARs are liabilities remeasured at each reporting date until settlement
@@ -63,6 +86,11 @@
 // - ASC 718-20-55-94 to 55-101 (Example 12, Cases A and C): repricing of vested and unvested
 //   options, $2,593,915 recognized at once; $3.23 incremental plus $9.79 unrecognized.
 // - ASC 718-20-55-116 to 55-117 (Example 14, Case C): improbable-to-probable, $80,000.
+// - ASC 718-20-55-113 to 55-115 (Example 14, Case B): probable-to-improbable, no incremental
+//   cost, $146,900 if the original target is met; ASC 718-20-55-118 to 55-119 (Case D):
+//   improbable-to-improbable, $80,000 if the modified target is met, $0 otherwise.
+// - Grant Thornton §8.10.1 (Resource Group, Method 2): $8 options, four-year vesting, repriced
+//   and extended to five years after two: $4 remaining plus $2 incremental over three years.
 // - ASC 718-20-55-135 to 55-136: cash-settled SARs remeasured to $10, liability $2,738,020.
 // - SAB 110 footnote 77: simplified expected term 6.25 years
 //   (https://www.sec.gov/interps/account/sab110.htm).
@@ -236,9 +264,12 @@ export type StockCompEvent =
       type: 'modify'
       grantId: string
       date: string
-      kind: 'reprice' | 'accelerate' | 'extend-term' | 'other'
-      /** 'improbable-to-probable' is ASC 718's Type III modification. */
-      probability?: 'probable-to-probable' | 'improbable-to-probable'
+      kind: 'reprice' | 'accelerate' | 'extend-term' | 'change-vesting' | 'other'
+      /** ASC 718-20-55-109 to 55-119: Type I probable-to-probable (default), Type II
+       * probable-to-improbable, Type III improbable-to-probable, Type IV
+       * improbable-to-improbable. After a Type III or IV modification the grant's performance
+       * assessments describe the modified condition. */
+      probability?: ModificationProbability
       fairValueBefore?: number
       fairValueAfter?: number
       valuationBefore?: ModificationValuation
@@ -248,7 +279,36 @@ export type StockCompEvent =
       /** 'accelerate': units vesting on the modification date (default: all unvested),
        * taken from the latest-vesting tranches first. */
       quantity?: number
+      /** 'change-vesting': the new schedule for every unvested unit, in units of the award at
+       * the modification date. Quantities sum to the unvested units, which move in vesting
+       * order (earliest-vesting units to the earliest new date). */
+      newTranches?: { vestDate: string; quantity: number }[]
+      /** The modified performance condition, when it differs from the original: the grant's
+       * assessments with this conditionId decide whether the units vest from the modification
+       * date. Under Types I and II the original condition's assessments keep deciding the
+       * grant-date cost (cost is recognized if the award would vest under either condition,
+       * 55-112 and 55-115); the incremental cost and, under Types III and IV, the replacement
+       * cost follow the modified condition. */
+      modifiedConditionId?: string
     }
+
+export type ModificationProbability =
+  | 'probable-to-probable'
+  | 'probable-to-improbable'
+  | 'improbable-to-probable'
+  | 'improbable-to-improbable'
+
+/** A share split (or reverse split, or stock dividend expressed as a ratio) recorded after
+ * grant. Grants dated before the split are restated by `ratio` (new shares per old share);
+ * events, assessments, estimates and remeasurements dated before the split are read in
+ * pre-split units and restated with them. */
+export interface StockSplit {
+  date: string
+  /** New shares per old share: 2 for a 2-for-1 split, 0.1 for a 1-for-10 reverse split. */
+  ratio: number
+  /** Grants whose terms were not adjusted for the split (no antidilution provision). */
+  unadjustedGrantIds?: string[]
+}
 
 export interface StockCompPolicy {
   /** ASC 718-10-35-8 election for service-only graded vesting. */
@@ -272,6 +332,7 @@ export interface StockCompInput {
   policy: StockCompPolicy
   grants: StockCompGrant[]
   events?: StockCompEvent[]
+  splits?: StockSplit[]
   report: StockCompReportSpec
 }
 
@@ -355,8 +416,8 @@ export const StockCompEventSchema = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('modify'),
     ...base,
-    kind: z.enum(['reprice', 'accelerate', 'extend-term', 'other']),
-    probability: z.enum(['probable-to-probable', 'improbable-to-probable']).optional(),
+    kind: z.enum(['reprice', 'accelerate', 'extend-term', 'change-vesting', 'other']),
+    probability: z.enum(['probable-to-probable', 'probable-to-improbable', 'improbable-to-probable', 'improbable-to-improbable']).optional(),
     fairValueBefore: z.number().optional(),
     fairValueAfter: z.number().optional(),
     valuationBefore: ModificationValuationSchema.optional(),
@@ -364,8 +425,15 @@ export const StockCompEventSchema = z.discriminatedUnion('type', [
     newExercisePrice: z.number().optional(),
     newExpirationDate: z.string().optional(),
     quantity: z.number().optional(),
+    newTranches: z.array(z.object({ vestDate: z.string(), quantity: z.number() })).optional(),
+    modifiedConditionId: z.string().optional(),
   }),
 ])
+const StockSplitSchema = z.object({
+  date: z.string(),
+  ratio: z.number(),
+  unadjustedGrantIds: z.array(z.string()).optional(),
+})
 export const StockCompInputSchema = z.object({
   framework: z.enum(['us-gaap', 'ifrs']).optional(),
   policy: z.object({
@@ -374,6 +442,7 @@ export const StockCompInputSchema = z.object({
   }),
   grants: z.array(StockCompGrantSchema),
   events: z.array(StockCompEventSchema).optional(),
+  splits: z.array(StockSplitSchema).optional(),
   report: z.object({
     from: z.string(),
     to: z.string(),
@@ -462,6 +531,9 @@ interface Layer {
   endedAt?: number | undefined
   /** Units fixed at creation (incremental cost on units already vested). */
   fixedUnits?: number | undefined
+  /** 'vest': the layer's units follow the vesting condition (a modified condition) rather
+   * than the original condition that governs grant-date cost. */
+  condition?: 'vest' | undefined
   tranche: Segment[]
   award: Segment[]
 }
@@ -480,16 +552,27 @@ interface Piece {
   forfeits: { day: number; units: number; price?: number }[]
   exercises: { day: number; units: number; payout: number; sharePrice?: number | undefined; price?: number }[]
   expiries: { day: number; units: number; price?: number }[]
-  closed?: { day: number; kind: 'cancel'; price?: number }
+  /** 'forfeit' closes units forfeited after their original vest date under a Type I vesting
+   * change (Method 2): their grant-date cost stays recognized. */
+  closed?: { day: number; kind: 'cancel' | 'forfeit'; price?: number }
   cancelledVested: { day: number; units: number; price?: number }[]
   layers: Layer[]
+  /** Set by a probable-to-probable or probable-to-improbable vesting change. */
+  vestingChanged?: boolean
+  /** A modified performance condition that decides vesting from `from`. */
+  vestConditions: { from: number; conditionId: string }[]
+  /** A Type III or IV modification discarded the original condition from this day: later
+   * cost follows the modified condition only. */
+  conditionReplacedAt?: number
 }
 
 interface ModRecord {
   grantId: string
   date: string
   kind: string
-  probability: 'probable-to-probable' | 'improbable-to-probable'
+  probability: ModificationProbability
+  /** ASC 718-20-55-109 to 55-119. */
+  modificationType: 'I' | 'II' | 'III' | 'IV'
   fairValueBefore: number
   fairValueAfter: number
   incrementalPerUnit: number
@@ -558,18 +641,52 @@ function baseUnits(p: Piece, k: number): number {
   return grantedAt(p, k) - sumUnits(p.forfeits, k)
 }
 
-function performanceFactor(m: GrantModel, p: Piece, k: number): number {
-  const list = (m.g.performance ?? []).filter((a) => a.conditionId === p.conditionId)
-  const conditioned = p.conditionId !== undefined || list.length > 0
+/** 'vest' reads the condition that decides whether units vest, which a modification may
+ * have replaced; 'cost' is the grant-date cost of Types I and II, kept when the award vests
+ * under either the original or the modified condition (ASC 718-20-55-112, 55-115). */
+type Mode = 'cost' | 'vest'
+
+/** The modified condition in force on day k, if any. */
+function vestConditionAt(p: Piece, k: number): string | undefined {
+  let out: string | undefined
+  for (const c of p.vestConditions) if (c.from <= k) out = c.conditionId
+  return out
+}
+
+function performanceFactor(m: GrantModel, p: Piece, k: number, mode: Mode = 'cost'): number {
+  const modified = vestConditionAt(p, k)
+  if (modified === undefined) return conditionFactor(m, p, k, p.conditionId)
+  const vest = conditionFactor(m, p, k, modified, true)
+  if (mode === 'vest' || (p.conditionReplacedAt !== undefined && p.conditionReplacedAt <= k)) return vest
+  return Math.max(vest, conditionFactor(m, p, k, p.conditionId))
+}
+
+function conditionFactor(m: GrantModel, p: Piece, k: number, cond: string | undefined, modified = false): number {
+  const list = (m.g.performance ?? []).filter((a) => a.conditionId === cond)
+  const conditioned = cond !== undefined || list.length > 0
   if (!conditioned) return 1
   const a = latestDated(list, (x) => x.asOf, 'performance.asOf', k)
   if (!a || !a.probable) return 0
   if (a.quantity === undefined) return 1
+  if (modified && a.quantity > 0) {
+    // The input does not allocate a quantified modified outcome across different original
+    // condition groups. Reusing each group's denominator would count that outcome repeatedly.
+    // Ignore pieces not yet created so later splits do not change earlier reporting periods.
+    const assigned = m.pieces.filter((x) => grantedAt(x, k) > 0 && vestConditionAt(x, k) === cond)
+    const originalGroups = new Set(assigned.map((x) => x.conditionId))
+    if (originalGroups.size > 1)
+      throw new RangeError(`grant ${m.g.id}: modified condition ${cond} has a quantity spanning multiple original condition groups; its allocation requires review`)
+    // A partial acceleration can put only part of an original group under this condition.
+    const modifiedUnits = assigned.reduce((sum, x) => sum + grantedAt(x, k), 0)
+    if (a.quantity > modifiedUnits)
+      throw new RangeError(`grant ${m.g.id}: modified condition ${cond} quantity must not exceed its ${modifiedUnits} modified units`)
+    return a.quantity / modifiedUnits
+  }
   const denom =
     p.conditionId === undefined
       ? m.g.quantity
       : m.g.tranches.filter((t) => t.conditionId === p.conditionId).reduce((s, t) => s + t.quantity, 0)
-  return a.quantity / denom
+  return Math.min(1, a.quantity / denom)
 }
 
 function estimatedUnits(m: GrantModel, p: Piece, factor: number, k: number): number | null {
@@ -584,10 +701,10 @@ function estimatedUnits(m: GrantModel, p: Piece, factor: number, k: number): num
 }
 
 /** Units carrying cost for a piece, known as of day k. */
-function costUnits(m: GrantModel, p: Piece, k: number, estimate: boolean): number {
-  const factor = outcomeFactor(m, p, k)
+function costUnits(m: GrantModel, p: Piece, k: number, estimate: boolean, mode: Mode = 'cost'): number {
+  const factor = outcomeFactor(m, p, k, mode)
   const actual = Math.round(baseUnits(p, k) * factor * 1e6) / 1e6
-  if (serviceComplete(p, k) && !(p.closed && p.closed.day <= k)) return wholeOutcome(m, p, k, serviceComplete)
+  if (serviceComplete(p, k) && !(p.closed && p.closed.day <= k)) return wholeOutcome(m, p, k, serviceComplete, mode)
   if (serviceComplete(p, k) || !estimate) return actual
   const est = estimatedUnits(m, p, factor, k)
   return est === null ? actual : Math.min(est, actual)
@@ -619,10 +736,12 @@ function grantCost(m: GrantModel, t: number, k: number, policy: StockCompPolicy)
       if (vested) vestedFloor += paid + out * liabilityFv(m, k)
       continue
     }
+    let qVest: number | undefined
     for (const l of p.layers) {
       if (l.start > k || l.start > t) continue
       if (l.endedAt !== undefined && l.endedAt <= k && l.endedAt <= t) continue
-      const amount = (l.fixedUnits ?? q) * l.fv
+      if (l.condition === 'vest' && qVest === undefined) qVest = costUnits(m, p, k, estimate, 'vest')
+      const amount = (l.fixedUnits ?? (l.condition === 'vest' ? qVest! : q)) * l.fv
       const f = fracAt(straight ? l.award : l.tranche, t, k)
       attributed += amount * f
       if (vested) vestedFloor += amount * (l.fixedUnits !== undefined ? 1 : fracAt(l.tranche, t, k))
@@ -648,7 +767,10 @@ interface GrantValuation {
   grantDateFairValue: number
 }
 
-function valueGrant(g: StockCompGrant, framework: Framework): { fv: number[]; term: (number | null)[]; vol: number | null; method: GrantValuation['method'] } {
+/** `splitFactor` > 1 (or < 1) when the grant was restated for later splits: valuation inputs
+ * stay in grant-date terms (the exercise and purchase prices are scaled back) and each modeled
+ * value is divided by the factor without re-rounding, so total cost is unchanged. */
+function valueGrant(g: StockCompGrant, framework: Framework, splitFactor = 1): { fv: number[]; term: (number | null)[]; vol: number | null; method: GrantValuation['method'] } {
   const n = g.tranches.length
   const stated = g.tranches.map((t) => t.fairValuePerUnit ?? g.fairValuePerUnit)
   for (const v of stated) if (v !== undefined && !(v >= 0)) throw new RangeError(`${g.id}: fairValuePerUnit must be >= 0`)
@@ -658,9 +780,10 @@ function valueGrant(g: StockCompGrant, framework: Framework): { fv: number[]; te
   const v = g.valuation
   if (!v) throw new RangeError(`${g.id}: supply fairValuePerUnit or valuation inputs`)
   if (!(v.sharePrice >= 0)) throw new RangeError(`${g.id}: valuation.sharePrice must be >= 0`)
-  if (g.type === 'rsu') return { fv: stated.map((s) => s ?? v.sharePrice), term: Array(n).fill(null), vol: null, method: 'share-price' }
+  const f = splitFactor
+  if (g.type === 'rsu') return { fv: stated.map((s) => s ?? v.sharePrice / f), term: Array(n).fill(null), vol: null, method: 'share-price' }
   if (g.type === 'rsa') {
-    const fv = Math.max(0, v.sharePrice - (g.purchasePrice ?? 0))
+    const fv = Math.max(0, v.sharePrice - (g.purchasePrice ?? 0) * f) / f
     return { fv: stated.map((s) => s ?? fv), term: Array(n).fill(null), vol: null, method: 'share-price-less-purchase-price' }
   }
   let vol = v.volatility
@@ -687,10 +810,13 @@ function valueGrant(g: StockCompGrant, framework: Framework): { fv: number[]; te
     return (Math.max(...vestYears) + contractual) / 2
   }
   const terms = g.tranches.map((_, i) => termFor(perTranche ? i : null))
-  const strike = g.exercisePrice ?? 0
-  const fv = terms.map((T, i) =>
-    stated[i] ?? roundPrice(blackScholesCall(v.sharePrice, strike, { volatility: vol!, termYears: T, riskFreeRate: v.riskFreeRate!, dividendYield: v.dividendYield ?? 0 })),
-  )
+  const strike = (g.exercisePrice ?? 0) * f
+  const fv = terms.map((T, i) => {
+    const s = stated[i]
+    if (s !== undefined) return s
+    const value = roundPrice(blackScholesCall(v.sharePrice, strike, { volatility: vol!, termYears: T, riskFreeRate: v.riskFreeRate!, dividendYield: v.dividendYield ?? 0 }))
+    return f === 1 ? value : value / f
+  })
   return { fv, term: terms, vol, method: 'black-scholes' }
 }
 
@@ -698,7 +824,12 @@ function trancheSegments(start: number, end: number): Segment[] {
   return [{ from: start, fromFrac: 0, end }]
 }
 
-function buildGrant(g: StockCompGrant, framework: Framework): { model: GrantModel; valuation: GrantValuation } {
+function buildGrant(
+  g: StockCompGrant,
+  framework: Framework,
+  splitFactor = 1,
+  modifiedConditions: ReadonlySet<string> = new Set(),
+): { model: GrantModel; valuation: GrantValuation } {
   const label = `grant ${g.id}`
   if (!Number.isInteger(g.quantity) || g.quantity <= 0) throw new RangeError(`${label}: quantity must be a positive integer`)
   const grantDay = day(g.grantDate, `${label}.grantDate`)
@@ -732,16 +863,21 @@ function buildGrant(g: StockCompGrant, framework: Framework): { model: GrantMode
     day(a.asOf, `${label}.performance.asOf`)
     const denom =
       a.conditionId === undefined ? g.quantity : g.tranches.filter((t) => t.conditionId === a.conditionId).reduce((s, t) => s + t.quantity, 0)
-    if (denom === 0) throw new RangeError(`${label}: performance conditionId ${a.conditionId} matches no tranche`)
-    if (a.quantity !== undefined && !(a.quantity >= 0 && a.quantity <= denom))
-      throw new RangeError(`${label}: performance quantity must be in [0, ${denom}]`)
+    const modified = denom === 0 && a.conditionId !== undefined && modifiedConditions.has(a.conditionId)
+    if (denom === 0 && !modified)
+      throw new RangeError(`${label}: performance conditionId ${a.conditionId} matches no tranche or modified condition`)
+    // A modified condition's quantity is in units of the original condition it replaces, at
+    // most the grant.
+    const bound = modified ? g.quantity : denom
+    if (a.quantity !== undefined && !(a.quantity >= 0 && a.quantity <= bound))
+      throw new RangeError(`${label}: performance quantity must be in [0, ${bound}]`)
   }
   for (const r of g.remeasurements ?? []) {
     day(r.date, `${label}.remeasurements.date`)
     if (!(r.fairValuePerUnit >= 0)) throw new RangeError(`${label}: remeasured fairValuePerUnit must be >= 0`)
   }
   if (g.remeasurements?.length && !liability) throw new RangeError(`${label}: remeasurements apply only to cash-settled SARs`)
-  const val = valueGrant(g, framework)
+  const val = valueGrant(g, framework, splitFactor)
   const vestDays = g.tranches.map((t) => day(t.vestDate, 'vestDate'))
   const awardEnd = Math.max(...vestDays)
   const pieces: Piece[] = g.tranches.map((t, i) => ({
@@ -755,6 +891,7 @@ function buildGrant(g: StockCompGrant, framework: Framework): { model: GrantMode
     exercises: [],
     expiries: [],
     cancelledVested: [],
+    vestConditions: [],
     layers: [
       {
         kind: 'original',
@@ -812,6 +949,7 @@ function splitPiece(m: GrantModel, p: Piece, units: number, d: number): Piece {
     exercises: [],
     expiries: [],
     cancelledVested: [],
+    vestConditions: [...p.vestConditions],
     vestHistory: [...p.vestHistory],
     layers: p.layers.map((l) => ({ ...l, tranche: [...l.tranche], award: [...l.award] })),
   }
@@ -829,20 +967,20 @@ function rebaseAll(l: Layer, at: number): void {
 /** The performance outcome is fixed on the vest date (an assessment dated that day counts),
  * or on the cancellation date for cancelled units: later assessments do not change units
  * that have already vested, been forfeited or been cancelled. */
-function outcomeFactor(m: GrantModel, p: Piece, k: number): number {
+function outcomeFactor(m: GrantModel, p: Piece, k: number, mode: Mode = 'cost'): number {
   const fixedOn = p.closed && p.closed.day <= k ? p.closed.day : vestDayAt(p, k)
-  return performanceFactor(m, p, Math.min(k, fixedOn))
+  return performanceFactor(m, p, Math.min(k, fixedOn), mode)
 }
 /** Units that vested: the outcome at the vest date in whole units. Pieces of one condition
  * are taken in vesting order and each gets the rounded cumulative outcome less the rounded
  * cumulative before it, so the total equals the rounded outcome and an earlier piece's
  * allocation never changes when a later one vests. */
 function vestedUnits(m: GrantModel, p: Piece, k: number): number {
-  return wholeOutcome(m, p, k, isVested)
+  return wholeOutcome(m, p, k, isVested, 'vest')
 }
 /** The whole-unit outcome of pieces that are `done` by day k (vested for the share tables,
  * service-complete for cost), so expense and the vested counts use the same units. */
-function wholeOutcome(m: GrantModel, p: Piece, k: number, done: (x: Piece, k: number) => boolean): number {
+function wholeOutcome(m: GrantModel, p: Piece, k: number, done: (x: Piece, k: number) => boolean, mode: Mode = 'cost'): number {
   if (!done(p, k)) return 0
   if (p.closed && p.closed.day <= k) return 0
   const group = m.pieces
@@ -853,7 +991,7 @@ function wholeOutcome(m: GrantModel, p: Piece, k: number, done: (x: Piece, k: nu
   let cumulative = 0
   for (const { x } of group) {
     before = Math.round(cumulative + 1e-9)
-    cumulative += baseUnits(x, k) * outcomeFactor(m, x, k)
+    cumulative += baseUnits(x, k) * outcomeFactor(m, x, k, mode)
     if (x === p) return Math.round(cumulative + 1e-9) - before
   }
   return 0
@@ -889,13 +1027,15 @@ function splitInteger(total: number, weights: readonly number[]): number[] {
   return out
 }
 
+function modificationFairValue(v: ModificationValuation): number {
+  return roundPrice(blackScholesCall(v.sharePrice, v.exercisePrice, { volatility: v.volatility, termYears: v.expectedTermYears, riskFreeRate: v.riskFreeRate, dividendYield: v.dividendYield ?? 0 }))
+}
+
 function fairValuesForMod(m: GrantModel, e: Extract<StockCompEvent, { type: 'modify' }>): { before: number; after: number } {
-  const bs = (v: ModificationValuation) =>
-    roundPrice(blackScholesCall(v.sharePrice, v.exercisePrice, { volatility: v.volatility, termYears: v.expectedTermYears, riskFreeRate: v.riskFreeRate, dividendYield: v.dividendYield ?? 0 }))
-  const before = e.fairValueBefore ?? (e.valuationBefore ? bs(e.valuationBefore) : undefined)
-  const after = e.fairValueAfter ?? (e.valuationAfter ? bs(e.valuationAfter) : undefined)
+  const before = e.fairValueBefore ?? (e.valuationBefore ? modificationFairValue(e.valuationBefore) : undefined)
+  const after = e.fairValueAfter ?? (e.valuationAfter ? modificationFairValue(e.valuationAfter) : undefined)
   if (before === undefined || after === undefined) {
-    if (e.kind === 'accelerate' && before === undefined && after === undefined) return { before: 0, after: 0 }
+    if ((e.kind === 'accelerate' || e.kind === 'change-vesting') && before === undefined && after === undefined) return { before: 0, after: 0 }
     throw new RangeError(`grant ${m.g.id}: modification on ${e.date} needs fair values (or valuation inputs) before and after`)
   }
   if (!(before >= 0) || !(after >= 0)) throw new RangeError(`grant ${m.g.id}: modification fair values must be >= 0`)
@@ -915,16 +1055,29 @@ function applyEvent(m: GrantModel, e: StockCompEvent, framework: Framework): voi
     const qty = e.quantity ?? available
     if (!Number.isInteger(qty) || qty < 0 || qty > available)
       throw new RangeError(`${label}: forfeit quantity must be an integer up to the ${available} unvested units`)
+    const takes: [Piece, number][] = []
     if (e.allocation === 'latest-first') {
       let left = qty
       for (const p of [...unvested].sort((a, b) => vestDayAt(b, d) - vestDayAt(a, d))) {
         const take = Math.min(left, outstandingUnvested(m, p, d))
-        if (take > 0) p.forfeits.push({ day: d, units: take, price: strikeNow })
+        if (take > 0) takes.push([p, take])
         left -= take
       }
     } else {
       const parts = splitInteger(qty, unvested.map((p) => outstandingUnvested(m, p, d)))
-      unvested.forEach((p, i) => parts[i]! > 0 && p.forfeits.push({ day: d, units: parts[i]!, price: strikeNow }))
+      unvested.forEach((p, i) => parts[i]! > 0 && takes.push([p, parts[i]!]))
+    }
+    for (const [p, take] of takes) {
+      if (p.vestingChanged && p.vestHistory[0]!.vestDay <= d) {
+        // Method 2: the units would have vested under the original schedule, so their
+        // grant-date cost stays recognized and only the incremental cost reverses.
+        const target = splitPiece(m, p, take, d)
+        target.closed = { day: d, kind: 'forfeit', price: strikeNow }
+        for (const l of target.layers) {
+          if (l.kind === 'original') rebaseAll(l, d)
+          else if (l.endedAt === undefined) l.endedAt = d
+        }
+      } else p.forfeits.push({ day: d, units: take, price: strikeNow })
     }
     if (e.exerciseDeadline !== undefined) {
       const deadline = day(e.exerciseDeadline, `${label}.exerciseDeadline`)
@@ -990,16 +1143,32 @@ function applyEvent(m: GrantModel, e: StockCompEvent, framework: Framework): voi
   }
   // modify
   const probability = e.probability ?? 'probable-to-probable'
-  if (probability === 'improbable-to-probable' && framework === 'ifrs')
-    throw new RangeError(`${label}: IFRS 2 measures an improbable-to-probable modification differently (grant-date value plus incremental value, by ultimate outcome); not modeled`)
+  const originalImprobable = probability === 'improbable-to-probable' || probability === 'improbable-to-improbable'
+  if (originalImprobable && framework === 'ifrs')
+    throw new RangeError(`${label}: IFRS 2 measures a modification of an award not expected to vest differently (grant-date value plus incremental value, by ultimate outcome); not modeled`)
+  if (originalImprobable && e.fairValueAfter === undefined && e.valuationAfter === undefined)
+    throw new RangeError(`${label}: a Type ${probability === 'improbable-to-probable' ? 'III' : 'IV'} modification needs the modified award's fair value (ASC 718-20-55-116, 55-118)`)
   const { before, after } = fairValuesForMod(m, e)
-  const type3 = probability === 'improbable-to-probable'
-  const incremental = type3 ? after : Math.max(0, after - before)
+  const modificationType = MOD_TYPE[probability]
+  // Type III and IV replace the original award: its grant-date cost is dropped and the modified
+  // award's modification-date fair value accrues while the modified condition is probable.
+  const replace = originalImprobable
+  const incremental = replace ? after : Math.max(0, after - before)
   if (e.newExercisePrice !== undefined) {
     if (!(e.newExercisePrice >= 0)) throw new RangeError(`${label}: newExercisePrice must be >= 0`)
     m.priceHistory.push({ from: d, price: e.newExercisePrice })
   }
   if (e.newExpirationDate !== undefined) m.expiryHistory.push({ from: d, day: day(e.newExpirationDate, `${label}.newExpirationDate`) })
+  if (e.newTranches !== undefined && e.kind !== 'change-vesting') throw new RangeError(`${label}: newTranches apply only to kind 'change-vesting'`)
+  // A modified condition reaches the units the modification covers that have not vested,
+  // before any vest date moves (an acceleration covers only the units it accelerates).
+  const condition = (p: Piece) => {
+    if (e.modifiedConditionId === undefined || isVested(p, d)) return
+    p.vestConditions.push({ from: d, conditionId: e.modifiedConditionId })
+    // The earliest replacement stands: later ones do not revive the original condition.
+    if (originalImprobable) p.conditionReplacedAt = Math.min(p.conditionReplacedAt ?? d, d)
+  }
+  if (e.kind !== 'accelerate') for (const p of live()) condition(p)
   // An acceleration modifies only the units it accelerates; other modifications reach every
   // outstanding unit.
   let targets: Piece[] | null = null
@@ -1014,42 +1183,105 @@ function applyEvent(m: GrantModel, e: StockCompEvent, framework: Framework): voi
       if (left === 0) break
       const take = Math.min(left, outstandingUnvested(m, p, d))
       const target = splitPiece(m, p, take, d)
+      condition(target)
       target.vestHistory.push({ from: d, vestDay: d })
       for (const l of target.layers) rebaseAll(l, d)
       targets.push(target)
       left -= take
     }
   }
+  if (e.kind === 'change-vesting') changeVesting(m, e, d, label, !replace)
   let affected = 0
   for (const p of targets ?? live()) {
     const vestedUnits = outstandingVested(m, p, d)
     const unvestedUnits = outstandingUnvested(m, p, d)
     if (vestedUnits + unvestedUnits === 0) continue
     affected += vestedUnits + unvestedUnits
-    if (type3) for (const l of p.layers) if (l.endedAt === undefined) l.endedAt = d
+    if (replace) for (const l of p.layers) if (l.endedAt === undefined) l.endedAt = d
     if (incremental === 0) continue
     const vd = vestDayAt(p, d)
     const vestedNow = isVested(p, d)
     p.layers.push({
-      kind: type3 ? 'replacement' : 'incremental',
+      kind: replace ? 'replacement' : 'incremental',
       fv: incremental,
       start: d,
       fixedUnits: vestedNow ? vestedUnits : undefined,
+      // Types III and IV: the replacement follows the modified condition alone. Types I and II:
+      // the incremental value is measured on the greater of the units qualifying under either
+      // condition (55-114), which is the cost mode.
+      condition: replace && vestConditionAt(p, d) !== undefined ? 'vest' : undefined,
       tranche: [{ from: d, fromFrac: 0, end: vestedNow ? d : vd }],
       award: [{ from: d, fromFrac: 0, end: vestedNow ? d : Math.max(m.awardEnd, d) }],
     })
   }
+  // Type IV: the modified award is not expected to vest at the modification date, so no cost
+  // is expected then (55-118); its fair value is recognized if the condition becomes probable.
+  const expectedPerUnit = probability === 'improbable-to-improbable' ? 0 : incremental
   m.mods.push({
     grantId: m.g.id,
     date: e.date,
     kind: e.kind,
     probability,
+    modificationType,
     fairValueBefore: before,
     fairValueAfter: after,
-    incrementalPerUnit: roundPrice(incremental),
+    incrementalPerUnit: roundPrice(expectedPerUnit),
     unitsAffected: affected,
-    incrementalCost: round2(incremental * affected),
+    incrementalCost: round2(expectedPerUnit * affected),
   })
+}
+
+const MOD_TYPE: Record<ModificationProbability, ModRecord['modificationType']> = {
+  'probable-to-probable': 'I',
+  'probable-to-improbable': 'II',
+  'improbable-to-probable': 'III',
+  'improbable-to-improbable': 'IV',
+}
+
+/** Move every unvested unit to the new schedule, earliest-vesting units first. With `rebase`
+ * (Types I and II) each live cost layer spreads its unattributed fraction over the new
+ * remaining service period (Resource Group Method 2); Types III and IV end the original layers
+ * instead, and the replacement layer starts on the new schedule. */
+function changeVesting(m: GrantModel, e: Extract<StockCompEvent, { type: 'modify' }>, d: number, label: string, rebase: boolean): void {
+  const schedule = (e.newTranches ?? []).map((t) => ({ vestDay: day(t.vestDate, `${label}.newTranches.vestDate`), quantity: t.quantity }))
+  if (schedule.length === 0) throw new RangeError(`${label}: 'change-vesting' needs newTranches`)
+  for (const t of schedule) {
+    if (!Number.isInteger(t.quantity) || t.quantity <= 0) throw new RangeError(`${label}: newTranches quantities must be positive integers`)
+    if (t.vestDay < d) throw new RangeError(`${label}: a new vest date precedes the modification`)
+  }
+  schedule.sort((a, b) => a.vestDay - b.vestDay)
+  const unvested = m.pieces
+    .filter((p) => !(p.closed && p.closed.day <= d) && outstandingUnvested(m, p, d) > 0)
+    .sort((a, b) => vestDayAt(a, d) - vestDayAt(b, d) || a.origin - b.origin)
+  const total = unvested.reduce((s, p) => s + outstandingUnvested(m, p, d), 0)
+  const wanted = schedule.reduce((s, t) => s + t.quantity, 0)
+  if (wanted !== total) throw new RangeError(`${label}: newTranches must sum to the ${total} unvested units`)
+  // The award's service now ends on the new schedule's last date (earlier or later).
+  const newEnd = Math.max(d, ...schedule.map((t) => t.vestDay))
+  let si = 0
+  let leftInTranche = schedule[0]!.quantity
+  for (const p of unvested) {
+    let rest = outstandingUnvested(m, p, d)
+    while (rest > 0) {
+      const take = Math.min(rest, leftInTranche)
+      // The last slice of the piece is the piece itself; earlier slices split off.
+      const target = take === rest ? p : splitPiece(m, p, take, d)
+      const vestDay = schedule[si]!.vestDay
+      target.vestHistory.push({ from: d, vestDay })
+      if (rebase) {
+        target.vestingChanged = true
+        for (const l of target.layers) {
+          if (l.endedAt !== undefined || l.fixedUnits !== undefined) continue
+          l.tranche.push({ from: d, fromFrac: fracAt(l.tranche, d - 1, d - 1), end: vestDay })
+          l.award.push({ from: d, fromFrac: fracAt(l.award, d - 1, d - 1), end: newEnd })
+        }
+      }
+      rest -= take
+      leftInTranche -= take
+      if (leftInTranche === 0 && si < schedule.length - 1) leftInTranche = schedule[++si]!.quantity
+    }
+  }
+  m.awardEnd = newEnd
 }
 
 // ---------------------------------------------------------------------------
@@ -1144,6 +1376,8 @@ export interface StockCompReport {
   grantPeriods: { grantId: string; label: string; expense: number }[]
   totalExpense: number
   modifications: ModRecord[]
+  /** Share splits after grant, restated retroactively. */
+  splits: SplitRestatement[]
   optionRollForwards: OptionRollForward[]
   nonvestedRollForward: NonvestedRollForward | null
   disclosures: {
@@ -1230,7 +1464,8 @@ function optionRollForward(models: GrantModel[], type: 'option' | 'sar', from: n
       for (const x of p.forfeits) if (inRange(x.day)) forfeited.push({ units: x.units, value: x.price ?? price(m, x.day) })
       for (const x of p.expiries) if (inRange(x.day)) expired.push({ units: x.units, value: x.price ?? price(m, x.day) })
       for (const x of p.cancelledVested) if (inRange(x.day)) cancelled.push({ units: x.units, value: x.price ?? price(m, x.day) })
-      if (p.closed && inRange(p.closed.day)) cancelled.push({ units: baseUnits(p, p.closed.day), value: p.closed.price ?? price(m, p.closed.day) })
+      if (p.closed && inRange(p.closed.day))
+        (p.closed.kind === 'forfeit' ? forfeited : cancelled).push({ units: baseUnits(p, p.closed.day), value: p.closed.price ?? price(m, p.closed.day) })
       const vd = vestDayAt(p, to)
       const short = inRange(vd) ? performanceShortfall(m, p, vd) : 0
       if (short > 0) forfeited.push({ units: short, value: price(m, vd) })
@@ -1305,6 +1540,119 @@ function nonvestedRollForward(models: GrantModel[], from: number, to: number): N
   }
 }
 
+// ---------------------------------------------------------------------------
+// Share splits after grant
+// ---------------------------------------------------------------------------
+
+export interface SplitRestatement {
+  date: string
+  ratio: number
+  grantsRestated: string[]
+  grantsNotAdjusted: string[]
+}
+
+/** Units × factor, which must land on a whole unit. */
+function restateUnits(q: number, f: number, what: string): number {
+  const x = q * f
+  const r = Math.round(x)
+  if (Math.abs(x - r) > 1e-6) throw new RangeError(`${what}: ${q} units × split factor ${f} leaves a fractional unit; record the rounded post-split award (and any cash in lieu) instead`)
+  return r
+}
+
+/**
+ * Restate grants, events and dated inputs for share splits recorded after each grant's date,
+ * retroactively (SAB Topic 4C; ASC 260-10-55-12). An item dated before a split is in pre-split
+ * units; an item dated on or after it is already in post-split units. Per-unit amounts divide
+ * by the factor and unit counts multiply by it, so every grant's total cost is unchanged.
+ */
+/** A copy of `o` with the listed number fields scaled by k: `div` per-unit amounts, `units`
+ * whole-unit counts, `mul` other counts. Absent fields stay absent (callers compile under
+ * exactOptionalPropertyTypes). */
+function rescale<T extends object>(o: T, k: number, what: string, f: { div?: (keyof T)[]; units?: (keyof T)[]; mul?: (keyof T)[] }): T {
+  const out = { ...o } as Record<string, unknown>
+  const each = (keys: (keyof T)[] | undefined, fn: (v: number) => number) => {
+    for (const key of keys ?? []) {
+      const v = out[key as string]
+      if (typeof v === 'number') out[key as string] = fn(v)
+    }
+  }
+  each(f.div, (v) => v / k)
+  each(f.units, (v) => restateUnits(v, k, what))
+  each(f.mul, (v) => v * k)
+  return out as T
+}
+
+export function restateForSplits(input: StockCompInput): { input: StockCompInput; splits: SplitRestatement[]; factors: Map<string, number> } {
+  const splits = [...(input.splits ?? [])]
+  const factors = new Map<string, number>()
+  if (splits.length === 0) return { input, splits: [], factors }
+  const ids = new Set(input.grants.map((g) => g.id))
+  for (const sp of splits) {
+    day(sp.date, 'splits.date')
+    if (!(Number.isFinite(sp.ratio) && sp.ratio > 0) || sp.ratio === 1) throw new RangeError(`split on ${sp.date}: ratio must be a positive number other than 1`)
+    for (const id of sp.unadjustedGrantIds ?? []) if (!ids.has(id)) throw new RangeError(`split on ${sp.date}: unadjustedGrantIds names unknown grant ${id}`)
+  }
+  // The factor for an item of grant g dated `on`: every adjusting split after both the grant
+  // date and the item's date.
+  const factorFor = (g: StockCompGrant, on: string): number =>
+    splits.reduce((f, sp) => (sp.date > g.grantDate && sp.date > on && !(sp.unadjustedGrantIds ?? []).includes(g.id) ? f * sp.ratio : f), 1)
+  const byId = new Map(input.grants.map((g) => [g.id, g]))
+  const touches = (g: StockCompGrant) => splits.some((sp) => sp.date > g.grantDate && !(sp.unadjustedGrantIds ?? []).includes(g.id))
+  const grants = input.grants.map((g): StockCompGrant => {
+    // Offsetting splits can leave the grant's factor at 1 while items dated between them
+    // still need restating, so any adjusting split after the grant restates the dated inputs.
+    if (!touches(g)) return g
+    const f = factorFor(g, g.grantDate)
+    factors.set(g.id, f)
+    const label = `grant ${g.id}`
+    // Restated on its own so a quantity that disagrees with the tranches still fails.
+    // Valuation inputs stay in grant-date terms; valueGrant divides the modeled value.
+    const out = rescale(g, f, label, { div: ['exercisePrice', 'purchasePrice', 'fairValuePerUnit'], units: ['quantity'] })
+    out.tranches = g.tranches.map((t) => rescale(t, f, label, { div: ['fairValuePerUnit'], units: ['quantity'] }))
+    if (g.performance) out.performance = g.performance.map((a) => rescale(a, factorFor(g, a.asOf), `${label} performance`, { units: ['quantity'] }))
+    if (g.forfeitureEstimates)
+      out.forfeitureEstimates = g.forfeitureEstimates.map((e) => {
+        const k = factorFor(g, e.asOf)
+        const r = rescale(e, k, label, { mul: ['expectedToVest'] })
+        if (e.expectedToVestByTranche) r.expectedToVestByTranche = e.expectedToVestByTranche.map((x) => x * k)
+        return r
+      })
+    if (g.remeasurements) out.remeasurements = g.remeasurements.map((r) => rescale(r, factorFor(g, r.date), label, { div: ['fairValuePerUnit'] }))
+    return out
+  })
+  const events = input.events?.map((e): StockCompEvent => {
+    const g = byId.get(e.grantId)
+    if (!g) return e
+    const k = factorFor(g, e.date)
+    if (k === 1) return e
+    const label = `event ${e.type} on ${e.date} for grant ${e.grantId}`
+    if (e.type !== 'modify') return rescale(e, k, label, { units: ['quantity'], div: ['sharePrice' as keyof typeof e] })
+    const out = rescale(e, k, label, { units: ['quantity'], div: ['fairValueBefore', 'fairValueAfter', 'newExercisePrice'] })
+    // Measure and round in the modification-date units, then divide once. Rounding
+    // the model again on restated prices can change total compensation cost.
+    if (e.valuationBefore) {
+      out.valuationBefore = rescale(e.valuationBefore, k, label, { div: ['sharePrice', 'exercisePrice'] })
+      out.fairValueBefore ??= modificationFairValue(e.valuationBefore) / k
+    }
+    if (e.valuationAfter) {
+      out.valuationAfter = rescale(e.valuationAfter, k, label, { div: ['sharePrice', 'exercisePrice'] })
+      out.fairValueAfter ??= modificationFairValue(e.valuationAfter) / k
+    }
+    if (e.newTranches) out.newTranches = e.newTranches.map((t) => rescale(t, k, label, { units: ['quantity'] }))
+    return out
+  })
+  // The report-end share price is restated for splits after `to`.
+  const endFactor = splits.reduce((f, sp) => (sp.date > input.report.to ? f * sp.ratio : f), 1)
+  const report = rescale(input.report, endFactor, 'report', { div: ['sharePriceAtEnd'] })
+  const restated = splits.map((sp) => ({
+    date: sp.date,
+    ratio: sp.ratio,
+    grantsRestated: input.grants.filter((g) => g.grantDate < sp.date && !(sp.unadjustedGrantIds ?? []).includes(g.id)).map((g) => g.id),
+    grantsNotAdjusted: (sp.unadjustedGrantIds ?? []).filter((id) => byId.get(id)!.grantDate < sp.date),
+  }))
+  return { input: { ...input, grants, report, ...(events ? { events } : {}) }, splits: restated, factors }
+}
+
 /**
  * ASC 718 stock-based compensation report from grant records and dated events: grant-date
  * fair values, period expense (monthly, quarterly or annual, on a fiscal calendar), the
@@ -1313,8 +1661,9 @@ function nonvestedRollForward(models: GrantModel[], from: number, to: number): N
  * ASC 718-10-50-2 disclosure items. See the module header for the paragraph behind each rule
  * and the published examples the tests replay. needsReview, always.
  */
-export function stockCompensationReport(input: StockCompInput): StockCompReport {
-  stockCompensationReportEntry.validate(input)
+export function stockCompensationReport(rawInput: StockCompInput): StockCompReport {
+  stockCompensationReportEntry.validate(rawInput)
+  const { input, splits, factors } = restateForSplits(rawInput)
   const framework = input.framework ?? 'us-gaap'
   const policy = input.policy
   if (framework === 'ifrs' && policy.attribution !== 'graded')
@@ -1327,7 +1676,8 @@ export function stockCompensationReport(input: StockCompInput): StockCompReport 
   const built = input.grants.map((g) => {
     if (ids.has(g.id)) throw new RangeError(`duplicate grant id ${g.id}`)
     ids.add(g.id)
-    return buildGrant(g, framework)
+    const modified = new Set((input.events ?? []).flatMap((e) => (e.type === 'modify' && e.grantId === g.id && e.modifiedConditionId !== undefined ? [e.modifiedConditionId] : [])))
+    return buildGrant(g, framework, factors.get(g.id) ?? 1, modified)
   })
   const byId = new Map(built.map((b) => [b.model.g.id, b.model]))
   const events = [...(input.events ?? [])]
@@ -1454,6 +1804,18 @@ export function stockCompensationReport(input: StockCompInput): StockCompReport 
     notes.push('No sharePriceAtEnd: aggregate intrinsic values are not computed.')
   if (models.some((m) => m.g.tranches.some((t) => t.conditionId) && !(m.g.performance ?? []).length))
     notes.push('A tranche with a performance condition and no assessment accrues nothing until an assessment says probable (ASC 718-10-25-20).')
+  if (splits.length > 0)
+    notes.push(
+      'Share splits after grant are restated retroactively: units, exercise prices and per-unit fair values for every period, total cost unchanged (SAB Topic 4C; ASC 260-10-55-12). No modification accounting is applied for an antidilution adjustment that leaves fair value, vesting and classification unchanged (ASC 718-20-35-2A, 35-6); record any value-changing adjustment as a modify event.',
+    )
+  if (splits.some((sp) => sp.grantsNotAdjusted.length > 0))
+    notes.push('A grant not adjusted for a split keeps its units and exercise price; its holders bear the dilution and no cost changes.')
+  if (mods.some((x) => x.kind === 'change-vesting' && (x.modificationType === 'I' || x.modificationType === 'II')))
+    notes.push(
+      'Vesting changes use Method 2 of the FASB Statement 123R Resource Group (May 26, 2005): remaining cost over the new remaining service period, with grant-date cost kept for units forfeited after their original vest date. Disclose the method.',
+    )
+  if (mods.some((x) => x.modificationType === 'IV'))
+    notes.push('A Type IV modification has no expected cost at the modification date; the modified award’s fair value accrues once an assessment says the modified condition is probable (ASC 718-20-55-118 to 55-119).')
   if (framework === 'ifrs') notes.push(`IFRS 2 mode: graded attribution and estimated forfeitures enforced. ${IFRS2_SOURCE}.`)
 
   return {
@@ -1464,6 +1826,7 @@ export function stockCompensationReport(input: StockCompInput): StockCompReport 
     grantPeriods,
     totalExpense: total,
     modifications: mods,
+    splits,
     optionRollForwards: optionRfs,
     nonvestedRollForward: nonvested,
     disclosures,

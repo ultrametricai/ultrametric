@@ -1,3 +1,7 @@
+import { execFileSync } from 'node:child_process'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
   buildIssueBody,
@@ -5,6 +9,7 @@ import {
   discoverUrlsFromLlmsTxt,
   founderBoostFor,
   medianEvidenceAgeDays,
+  moveSeedToRoster,
   nextDueFrom,
   parseArgs,
   priorityScore,
@@ -12,8 +17,10 @@ import {
   sortQueue,
   stalenessFromAge,
   statusFor,
+  takeSeedRecord,
   SpikeQueueSchema,
   SPIKE_INTERVAL_DAYS,
+  type PendingSeedsDoc,
   type SpikeEntry,
 } from '../scripts/spike-engine'
 import type { Verdict } from '../../lib/schemas'
@@ -176,5 +183,181 @@ describe('spike-engine cli + output', () => {
     })
     const body = buildIssueBody(queue)
     expect(body).toContain('| 1 | Adyen | payments | 120 | 40 | never | due |')
+  })
+})
+
+describe('spike-engine bring-up', () => {
+  const seedProduct = {
+    id: 'newvendor',
+    name: 'New Vendor',
+    vendor: 'New Vendor Inc',
+    type: 'commercial',
+    urls: { site: 'https://newvendor.example/' },
+    affiliation: 'disclosed vendor self-submission (test fixture)',
+  }
+  const seedsDoc = (): PendingSeedsDoc => ({
+    description: 'staging contract text',
+    checkedAt: '2026-12-08',
+    decisionRecords: ['reports/submissions/2026-12-08-intake-triage.json'],
+    arenas: {
+      payments: [seedProduct, { ...seedProduct, id: 'othervendor', name: 'Other Vendor' }],
+      terminals: [{ ...seedProduct, id: 'solo', name: 'Solo' }],
+    },
+  })
+
+  describe('takeSeedRecord', () => {
+    it('returns the staged record and a document without it, keeping sibling fields', () => {
+      const take = takeSeedRecord(seedsDoc(), 'payments', 'newvendor')
+      expect(take).not.toBeNull()
+      expect(take!.record.id).toBe('newvendor')
+      expect(take!.remaining.description).toBe('staging contract text')
+      expect(take!.remaining.decisionRecords).toEqual(['reports/submissions/2026-12-08-intake-triage.json'])
+      expect((take!.remaining.arenas!.payments as Array<{ id: string }>).map((p) => p.id)).toEqual(['othervendor'])
+    })
+
+    it('drops an arena key once its list empties, and keeps the document itself', () => {
+      const take = takeSeedRecord(seedsDoc(), 'terminals', 'solo')
+      expect(take!.remaining.arenas).not.toHaveProperty('terminals')
+      expect(take!.remaining.arenas).toHaveProperty('payments')
+    })
+
+    it('returns null for an unstaged product or arena, and tolerates a missing arenas map', () => {
+      expect(takeSeedRecord(seedsDoc(), 'payments', 'ghost')).toBeNull()
+      expect(takeSeedRecord(seedsDoc(), 'ghost-arena', 'newvendor')).toBeNull()
+      expect(takeSeedRecord({}, 'payments', 'newvendor')).toBeNull()
+    })
+
+    it('does not mutate its input', () => {
+      const doc = seedsDoc()
+      takeSeedRecord(doc, 'payments', 'newvendor')
+      expect((doc.arenas!.payments as unknown[]).length).toBe(2)
+    })
+  })
+
+  describe('moveSeedToRoster', () => {
+    const setup = (opts: { seeds?: PendingSeedsDoc | null; roster?: unknown[] } = {}) => {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'spike-bringup-'))
+      const seedsFile = path.join(dir, 'approved-products-pending.json')
+      const rosterFile = path.join(dir, 'products.json')
+      if (opts.seeds !== null) fs.writeFileSync(seedsFile, JSON.stringify(opts.seeds ?? seedsDoc(), null, 2) + '\n')
+      fs.writeFileSync(rosterFile, JSON.stringify(opts.roster ?? [], null, 2) + '\n')
+      return { seedsFile, rosterFile }
+    }
+    const readJson = (file: string) => JSON.parse(fs.readFileSync(file, 'utf8'))
+
+    it('appends the raw record to the roster and removes it from the seeds file, which stays in place', () => {
+      const { seedsFile, rosterFile } = setup()
+      const res = moveSeedToRoster('payments', 'newvendor', false, seedsFile, rosterFile)
+      expect(res.resumed).toBe(false)
+      const roster = readJson(rosterFile) as Array<Record<string, unknown>>
+      expect(roster.map((p) => p.id)).toEqual(['newvendor'])
+      expect(roster[0].affiliation).toBe(seedProduct.affiliation)
+      const seeds = readJson(seedsFile) as PendingSeedsDoc
+      expect((seeds.arenas!.payments as Array<{ id: string }>).map((p) => p.id)).toEqual(['othervendor'])
+      expect(seeds.description).toBe('staging contract text')
+      expect(fs.existsSync(seedsFile)).toBe(true)
+    })
+
+    it('rejects a schema-invalid seed record before writing anything', () => {
+      const bad = seedsDoc()
+      ;(bad.arenas!.payments as Array<Record<string, unknown>>)[0] = { ...seedProduct, urls: { site: 'not-a-url' } }
+      const { seedsFile, rosterFile } = setup({ seeds: bad })
+      expect(() => moveSeedToRoster('payments', 'newvendor', false, seedsFile, rosterFile)).toThrow()
+      expect(readJson(rosterFile)).toEqual([])
+      expect(readJson(seedsFile)).toEqual(bad)
+    })
+
+    it('throws when the product is neither staged nor rostered, including a missing seeds file', () => {
+      const { seedsFile, rosterFile } = setup()
+      expect(() => moveSeedToRoster('payments', 'ghost', false, seedsFile, rosterFile)).toThrow(/neither staged/)
+      const absent = setup({ seeds: null })
+      expect(() => moveSeedToRoster('payments', 'newvendor', false, absent.seedsFile, absent.rosterFile)).toThrow(
+        /neither staged/,
+      )
+    })
+
+    it('redirects an already-rostered, unstaged product to a plain spike pass', () => {
+      const { seedsFile, rosterFile } = setup({
+        seeds: { ...seedsDoc(), arenas: {} },
+        roster: [seedProduct],
+      })
+      expect(() => moveSeedToRoster('payments', 'newvendor', false, seedsFile, rosterFile)).toThrow(
+        /without --bring-up/,
+      )
+    })
+
+    it('finishes an interrupted move: rostered and still staged means remove the seed only', () => {
+      const { seedsFile, rosterFile } = setup({ roster: [seedProduct] })
+      const res = moveSeedToRoster('payments', 'newvendor', false, seedsFile, rosterFile)
+      expect(res.resumed).toBe(true)
+      expect((readJson(rosterFile) as Array<{ id: string }>).map((p) => p.id)).toEqual(['newvendor'])
+      expect((readJson(seedsFile) as PendingSeedsDoc).arenas!.payments as unknown[]).toHaveLength(1)
+    })
+
+    it('dry run validates without writing', () => {
+      const { seedsFile, rosterFile } = setup()
+      const before = { seeds: readJson(seedsFile), roster: readJson(rosterFile) }
+      moveSeedToRoster('payments', 'newvendor', true, seedsFile, rosterFile)
+      expect(readJson(seedsFile)).toEqual(before.seeds)
+      expect(readJson(rosterFile)).toEqual(before.roster)
+    })
+
+    it('rejects ids that are not plain lowercase slugs', () => {
+      const { seedsFile, rosterFile } = setup()
+      expect(() => moveSeedToRoster('../etc', 'newvendor', false, seedsFile, rosterFile)).toThrow(/plain lowercase/)
+      expect(() => moveSeedToRoster('payments', 'New Vendor', false, seedsFile, rosterFile)).toThrow(/plain lowercase/)
+    })
+  })
+
+  it('parseArgs requires --process and an explicit target for --bring-up', () => {
+    expect(parseArgs(['--process', '--bring-up', '--category', 'payments', '--product', 'newvendor'])).toMatchObject({
+      process: true,
+      bringUp: true,
+      category: 'payments',
+      product: 'newvendor',
+    })
+    expect(() => parseArgs(['--bring-up', '--category', 'payments', '--product', 'newvendor'])).toThrow(/--process/)
+    expect(() => parseArgs(['--process', '--bring-up'])).toThrow(/--category/)
+  })
+
+  it('the workflow detects new logos and stages them alongside seed and roster edits', () => {
+    const workflow = fs.readFileSync(path.resolve(__dirname, '../../.github/workflows/spike-engine.yml'), 'utf8')
+    expect(workflow).toContain('--process --bring-up --category "$INPUT_CATEGORY" --product "$INPUT_PRODUCT"')
+    const prelude = workflow.match(/- name: Open PR if anything changed\n[\s\S]*?        run: \|\n([\s\S]*?)          pnpm stats/)?.[1]
+    expect(prelude).toBeDefined()
+    const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'spike-workflow-'))
+    const git = (...args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim()
+    const stage = () => execFileSync('bash', ['-e', '-c', prelude!], { cwd, encoding: 'utf8' }).trim()
+    const seed = 'rankings-engine/seeds/approved-products-pending.json'
+    const roster = 'open-rankings/payments/products.json'
+    const logo = 'public/logos/newvendor.png'
+    const write = (file: string, contents: string) => {
+      fs.mkdirSync(path.dirname(path.join(cwd, file)), { recursive: true })
+      fs.writeFileSync(path.join(cwd, file), contents)
+    }
+
+    try {
+      git('init', '-q')
+      write(seed, '{"arenas":{"payments":[{"id":"newvendor"}]}}')
+      write(roster, '[]')
+      write('rankings-engine/cache/existing.json', '{}')
+      write('public/logos/existing.png', 'existing')
+      git('add', '.')
+      git('-c', 'user.name=Test', '-c', 'user.email=test@example.com', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'Base')
+      write('unrelated.txt', 'do not stage')
+      expect(stage()).toContain('No changes')
+      expect(git('diff', '--cached', '--name-only')).toBe('')
+
+      write(logo, 'new logo fixture')
+      expect(stage()).not.toContain('No changes')
+      expect(git('diff', '--cached', '--name-only')).toBe(logo)
+
+      write(seed, '{"arenas":{}}')
+      write(roster, '[{"id":"newvendor"}]')
+      stage()
+      expect(git('diff', '--cached', '--name-only').split('\n')).toEqual([roster, logo, seed])
+    } finally {
+      fs.rmSync(cwd, { recursive: true, force: true })
+    }
   })
 })

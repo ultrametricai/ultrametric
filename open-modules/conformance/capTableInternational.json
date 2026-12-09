@@ -1,0 +1,398 @@
+{
+  "module": "capTableInternational",
+  "entrypoint": "checkUkPlanLimits",
+  "implementation": {
+    "file": "lib/openstartup/capTableInternational.ts",
+    "sha256": "36856ecc466a57da17557dd742244667aa409e29a0bd48c5cf60615bb43e2eeb"
+  },
+  "readme": "open-modules/conformance/README.md",
+  "cases": [
+    {
+      "name": "etassum41230-csop-into-emi-headroom",
+      "description": "The HMRC ETASSUM41230 example: an employee holds an unexercised CSOP option over £60,000 of shares (60,000 shares at a £1 grant-date market value, granted 2024-01-10, within the £60,000 CSOP limit), so a 250,000-share EMI grant on 2024-06-01 reaches £310,000 against the £250,000 individual limit and qualifies for 190,000 shares only (£190,000 of headroom, £60,000 of excess). The EMI notification deadline is 2025-07-06, 6 July after the 2024-25 tax year of grant (FA 2024 s 13).",
+      "source": "HMRC Employee Tax Advantaged Share Scheme User Manual, ETASSUM41230 (https://www.gov.uk/hmrc-internal-manuals/employee-tax-advantaged-share-scheme-user-manual/etassum41230), via rule cards uk.emi-individual-limit and uk.emi-notification-deadline in open-law/UK/",
+      "inputs": [
+        [
+          {
+            "id": "csop-1",
+            "holderId": "employee-1",
+            "plan": "csop",
+            "grantDate": "2024-01-10",
+            "shares": "60000",
+            "marketValueGbp": "1"
+          },
+          {
+            "id": "emi-1",
+            "holderId": "employee-1",
+            "plan": "emi",
+            "grantDate": "2024-06-01",
+            "shares": "250000",
+            "marketValueGbp": "1"
+          }
+        ]
+      ],
+      "expected": {
+        "grants": [
+          {
+            "id": "csop-1",
+            "plan": "csop",
+            "status": "within_limits",
+            "qualifyingShares": "60000",
+            "findings": []
+          },
+          {
+            "id": "emi-1",
+            "plan": "emi",
+            "status": "over_limit",
+            "qualifyingShares": "190000",
+            "findings": [
+              {
+                "code": "EMI_INDIVIDUAL_LIMIT",
+                "ruleId": "uk.emi-individual-limit",
+                "limitGbp": "250000",
+                "valueGbp": "310000",
+                "excessGbp": "60000"
+              }
+            ],
+            "notificationDeadline": "2025-07-06"
+          }
+        ],
+        "needsReview": true
+      }
+    },
+    {
+      "name": "csop-individual-limit-prohibits-the-grant",
+      "description": "The CSOP individual limit: a holder with an unexercised £40,000 CSOP option (40,000 shares at £1) is granted 30,000 more at £1 in 2025, taking the total to £70,000 against the £60,000 limit in force from 6 April 2023. Sch 4 para 6 prohibits the grant rather than preserving a part, so the second grant reports zero qualifying shares, a £10,000 excess, and the 20,000-share grant that would have fit.",
+      "source": "ITEPA 2003 Sch 4 para 6 and Finance (No. 2) Act 2023 s 16, via rule card uk.csop-individual-limit in open-law/UK/; arithmetic hand-derived in lib/openstartup/__tests__/capTableInternational.test.ts",
+      "inputs": [
+        [
+          {
+            "id": "csop-a",
+            "holderId": "employee-1",
+            "plan": "csop",
+            "grantDate": "2025-01-01",
+            "shares": "40000",
+            "marketValueGbp": "1"
+          },
+          {
+            "id": "csop-b",
+            "holderId": "employee-1",
+            "plan": "csop",
+            "grantDate": "2025-02-01",
+            "shares": "30000",
+            "marketValueGbp": "1"
+          }
+        ]
+      ],
+      "expected": {
+        "grants": [
+          {
+            "id": "csop-a",
+            "status": "within_limits",
+            "qualifyingShares": "40000"
+          },
+          {
+            "id": "csop-b",
+            "status": "over_limit",
+            "qualifyingShares": "0",
+            "findings": [
+              {
+                "code": "CSOP_INDIVIDUAL_LIMIT",
+                "ruleId": "uk.csop-individual-limit",
+                "limitGbp": "60000",
+                "valueGbp": "70000",
+                "excessGbp": "10000"
+              }
+            ]
+          }
+        ],
+        "needsReview": true
+      }
+    },
+    {
+      "name": "emi-company-limit-3m-before-6-april-2026",
+      "description": "The EMI company limit before 6 April 2026: thirteen £250,000 grants on 2026-01-15. The twelfth closes the company total at exactly £3,000,000 and stays within limits; the thirteenth reaches £3,250,000 against the £3,000,000 limit, leaving no room at the £1 value, so it qualifies for zero shares.",
+      "source": "ITEPA 2003 Sch 5 para 7, via rule card uk.emi-company-option-limit in open-law/UK/; arithmetic hand-derived in lib/openstartup/__tests__/capTableInternational.test.ts",
+      "inputs": [
+        [
+          {
+            "id": "grant-1",
+            "holderId": "employee-1",
+            "plan": "emi",
+            "grantDate": "2026-01-15",
+            "shares": "250000",
+            "marketValueGbp": "1"
+          },
+          {
+            "id": "grant-2",
+            "holderId": "employee-2",
+            "plan": "emi",
+            "grantDate": "2026-01-15",
+            "shares": "250000",
+            "marketValueGbp": "1"
+          },
+          {
+            "id": "grant-3",
+            "holderId": "employee-3",
+            "plan": "emi",
+            "grantDate": "2026-01-15",
+            "shares": "250000",
+            "marketValueGbp": "1"
+          },
+          {
+            "id": "grant-4",
+            "holderId": "employee-4",
+            "plan": "emi",
+            "grantDate": "2026-01-15",
+            "shares": "250000",
+            "marketValueGbp": "1"
+          },
+          {
+            "id": "grant-5",
+            "holderId": "employee-5",
+            "plan": "emi",
+            "grantDate": "2026-01-15",
+            "shares": "250000",
+            "marketValueGbp": "1"
+          },
+          {
+            "id": "grant-6",
+            "holderId": "employee-6",
+            "plan": "emi",
+            "grantDate": "2026-01-15",
+            "shares": "250000",
+            "marketValueGbp": "1"
+          },
+          {
+            "id": "grant-7",
+            "holderId": "employee-7",
+            "plan": "emi",
+            "grantDate": "2026-01-15",
+            "shares": "250000",
+            "marketValueGbp": "1"
+          },
+          {
+            "id": "grant-8",
+            "holderId": "employee-8",
+            "plan": "emi",
+            "grantDate": "2026-01-15",
+            "shares": "250000",
+            "marketValueGbp": "1"
+          },
+          {
+            "id": "grant-9",
+            "holderId": "employee-9",
+            "plan": "emi",
+            "grantDate": "2026-01-15",
+            "shares": "250000",
+            "marketValueGbp": "1"
+          },
+          {
+            "id": "grant-10",
+            "holderId": "employee-10",
+            "plan": "emi",
+            "grantDate": "2026-01-15",
+            "shares": "250000",
+            "marketValueGbp": "1"
+          },
+          {
+            "id": "grant-11",
+            "holderId": "employee-11",
+            "plan": "emi",
+            "grantDate": "2026-01-15",
+            "shares": "250000",
+            "marketValueGbp": "1"
+          },
+          {
+            "id": "grant-12",
+            "holderId": "employee-12",
+            "plan": "emi",
+            "grantDate": "2026-01-15",
+            "shares": "250000",
+            "marketValueGbp": "1"
+          },
+          {
+            "id": "grant-13",
+            "holderId": "employee-13",
+            "plan": "emi",
+            "grantDate": "2026-01-15",
+            "shares": "250000",
+            "marketValueGbp": "1"
+          }
+        ]
+      ],
+      "expected": {
+        "grants": [
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {
+            "id": "grant-12",
+            "status": "within_limits",
+            "qualifyingShares": "250000"
+          },
+          {
+            "id": "grant-13",
+            "status": "over_limit",
+            "qualifyingShares": "0",
+            "findings": [
+              {
+                "code": "EMI_COMPANY_LIMIT",
+                "ruleId": "uk.emi-company-option-limit",
+                "limitGbp": "3000000",
+                "valueGbp": "3250000",
+                "excessGbp": "250000"
+              }
+            ]
+          }
+        ],
+        "needsReview": true
+      }
+    },
+    {
+      "name": "emi-company-limit-6m-from-6-april-2026",
+      "description": "The same thirteen grants on 2026-05-01: the £6,000,000 company limit from 6 April 2026 (FA 2026 s 13) leaves the £3,250,000 total within limits, and every grant qualifies in full with the 2027-07-06 notification deadline for the 2026-27 tax year of grant.",
+      "source": "ITEPA 2003 Sch 5 para 7 as amended by Finance Act 2026 s 13, via rule card uk.emi-company-option-limit in open-law/UK/",
+      "inputs": [
+        [
+          {
+            "id": "grant-1",
+            "holderId": "employee-1",
+            "plan": "emi",
+            "grantDate": "2026-05-01",
+            "shares": "250000",
+            "marketValueGbp": "1"
+          },
+          {
+            "id": "grant-2",
+            "holderId": "employee-2",
+            "plan": "emi",
+            "grantDate": "2026-05-01",
+            "shares": "250000",
+            "marketValueGbp": "1"
+          },
+          {
+            "id": "grant-3",
+            "holderId": "employee-3",
+            "plan": "emi",
+            "grantDate": "2026-05-01",
+            "shares": "250000",
+            "marketValueGbp": "1"
+          },
+          {
+            "id": "grant-4",
+            "holderId": "employee-4",
+            "plan": "emi",
+            "grantDate": "2026-05-01",
+            "shares": "250000",
+            "marketValueGbp": "1"
+          },
+          {
+            "id": "grant-5",
+            "holderId": "employee-5",
+            "plan": "emi",
+            "grantDate": "2026-05-01",
+            "shares": "250000",
+            "marketValueGbp": "1"
+          },
+          {
+            "id": "grant-6",
+            "holderId": "employee-6",
+            "plan": "emi",
+            "grantDate": "2026-05-01",
+            "shares": "250000",
+            "marketValueGbp": "1"
+          },
+          {
+            "id": "grant-7",
+            "holderId": "employee-7",
+            "plan": "emi",
+            "grantDate": "2026-05-01",
+            "shares": "250000",
+            "marketValueGbp": "1"
+          },
+          {
+            "id": "grant-8",
+            "holderId": "employee-8",
+            "plan": "emi",
+            "grantDate": "2026-05-01",
+            "shares": "250000",
+            "marketValueGbp": "1"
+          },
+          {
+            "id": "grant-9",
+            "holderId": "employee-9",
+            "plan": "emi",
+            "grantDate": "2026-05-01",
+            "shares": "250000",
+            "marketValueGbp": "1"
+          },
+          {
+            "id": "grant-10",
+            "holderId": "employee-10",
+            "plan": "emi",
+            "grantDate": "2026-05-01",
+            "shares": "250000",
+            "marketValueGbp": "1"
+          },
+          {
+            "id": "grant-11",
+            "holderId": "employee-11",
+            "plan": "emi",
+            "grantDate": "2026-05-01",
+            "shares": "250000",
+            "marketValueGbp": "1"
+          },
+          {
+            "id": "grant-12",
+            "holderId": "employee-12",
+            "plan": "emi",
+            "grantDate": "2026-05-01",
+            "shares": "250000",
+            "marketValueGbp": "1"
+          },
+          {
+            "id": "grant-13",
+            "holderId": "employee-13",
+            "plan": "emi",
+            "grantDate": "2026-05-01",
+            "shares": "250000",
+            "marketValueGbp": "1"
+          }
+        ]
+      ],
+      "expected": {
+        "grants": [
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {
+            "id": "grant-13",
+            "status": "within_limits",
+            "qualifyingShares": "250000",
+            "findings": [],
+            "notificationDeadline": "2027-07-06"
+          }
+        ],
+        "needsReview": true
+      }
+    }
+  ]
+}
