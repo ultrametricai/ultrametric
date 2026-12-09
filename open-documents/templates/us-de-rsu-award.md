@@ -1,7 +1,3 @@
-**Template notice.** This notice is not part of the document that follows. Ultrametric provides this template as is, without warranty. Ultrametric is not a law firm and is not a party to the document. The template is not legal, tax or accounting advice. Use it at your own risk and have qualified counsel review it before anyone signs it. Full disclaimer: https://github.com/ultrametricai/ultrametric/blob/main/open-documents/templates/DISCLAIMER.md
-
-[[page-break]]
-
 # {{companyName}}
 
 ## Restricted Stock Unit Award Notice
@@ -57,3 +53,5 @@ Participant
 Signature: ______________________________
 
 Name: {{participantName}}
+
+© 2026 Ultrametric Inc. Licensed under CC BY 4.0 with the additional permission in LICENSE: no credit is needed in copies you fill in and sign. Provided as is, without warranty; not legal advice. Full terms: https://github.com/ultrametricai/ultrametric/blob/main/open-documents/templates/DISCLAIMER.md
