@@ -89,9 +89,10 @@
 //   units writes the asset off with no deduction (ASC 718-20-55-23). Exercised units take the
 //   cost of the units they draw on, first-vested first (ASC 718-20-55-34). ISOs ordinarily give
 //   no deduction, so no asset is recognized; a disqualifying disposition's deduction is
-//   recognized when it occurs (ASC 718-740-25-3). That deduction is the lesser of the spread at
-//   exercise and the gain on sale (26 U.S.C. §422(c)(2), §421(b)); a disposition within two
-//   years of grant or one year of exercise is disqualifying (26 U.S.C. §422(a)(1)). Valuation
+//   recognized when it occurs (ASC 718-740-25-3). The modeled sale-gain cap requires the caller
+//   to confirm lossWouldBeRecognized under 26 U.S.C. §422(c)(2)(B); other dispositions require
+//   review. A disposition within two years of grant or one year of exercise is disqualifying
+//   (26 U.S.C. §422(a)(1)). Valuation
 //   allowances and deduction limits (such as 26 U.S.C. §162(m)) are the preparer's: the
 //   report computes the gross asset (ASC 718-740-30-2).
 // - Disclosure tables: ASC 718-10-50-2(c) through (i) and (m).
@@ -385,7 +386,8 @@ export interface TaxInputs {
   deductions?: { grantId: string; date: string; amount: number }[]
   /** ISO disqualifying dispositions: shares sold before the holding periods end. */
   /** exercisePrice identifies the paid-price lot for a partial sale when that date has different exercise prices. */
-  dispositions?: { grantId: string; date: string; exerciseDate: string; units: number; fairValueAtExercise: number; salePrice: number; exercisePrice?: number }[]
+  /** Confirm a sale/exchange where a loss, if sustained, would be recognized (§422(c)(2)(B)); other cases require review. */
+  dispositions?: { grantId: string; date: string; exerciseDate: string; units: number; fairValueAtExercise: number; salePrice: number; exercisePrice?: number; lossWouldBeRecognized?: boolean }[]
 }
 
 // Structural schemas: the registry entry contract (value rules stay in the functions).
@@ -509,6 +511,7 @@ export const StockCompInputSchema = z.object({
             date: z.string(),
             exerciseDate: z.string(),
             units: z.number(),
+            lossWouldBeRecognized: z.boolean().optional(),
             fairValueAtExercise: z.number(),
             salePrice: z.number(),
             exercisePrice: z.number().optional(),
@@ -2028,6 +2031,8 @@ function computeTaxEffects(
     const row = { grantId: m.g.id, treatment, deferredTaxAssetEnding: 0, deductions: 0, excessTaxBenefit: 0 }
     if (treatment === 'iso') {
       const sold = new Map<string, number>()
+      const benefits: { period: number; deduction: number }[] = []
+      let eligibilityKnown = true
       const dispositions = (tax?.dispositions ?? []).filter((y) => y.grantId === m.g.id).sort((a, b) => a.date.localeCompare(b.date))
       for (const x of dispositions) {
         const label = `disposition on ${x.date} for grant ${m.g.id}`
@@ -2057,6 +2062,11 @@ function computeTaxEffects(
         // 26 U.S.C. §422(a)(1): disqualifying if within 2 years of grant or 1 year of exercise.
         if (iso(d) >= addMonthsClamped(m.g.grantDate, 24) && iso(d) >= addMonthsClamped(x.exerciseDate, 12))
           throw new RangeError(`${label}: the holding periods of 26 U.S.C. §422(a)(1) are met, so the sale is not a disqualifying disposition`)
+        const applyGainCap = x.lossWouldBeRecognized === true
+        if (!applyGainCap) {
+          eligibilityKnown = false
+          missing.push(`${label}: lossWouldBeRecognized must confirm a sale or exchange meeting §422(c)(2)(B); other dispositions are not modeled`)
+        }
         // Apply the gain cap to each selected price lot, then total its deduction.
         let left = x.units
         let deduction = 0
@@ -2065,13 +2075,15 @@ function computeTaxEffects(
           left -= units
           const key = `${ex}:${l.price}`
           sold.set(key, (sold.get(key) ?? 0) + units)
-          deduction += units * Math.max(0, Math.min(x.fairValueAtExercise - l.price, x.salePrice - l.price))
+          if (applyGainCap) deduction += units * Math.max(0, Math.min(x.fairValueAtExercise - l.price, x.salePrice - l.price))
         }
         const i = bounds.findIndex((b) => d >= b.start && d <= b.end)
-        if (i >= 0) {
-          periods[i]!.disqualifyingDispositionBenefit += r * deduction
-          row.deductions += deduction
-        }
+        if (i >= 0 && applyGainCap) benefits.push({ period: i, deduction })
+      }
+      if (!eligibilityKnown) continue
+      for (const benefit of benefits) {
+        periods[benefit.period]!.disqualifyingDispositionBenefit += r * benefit.deduction
+        row.deductions += benefit.deduction
       }
       grants.push(row)
       continue

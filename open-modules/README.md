@@ -1507,8 +1507,9 @@ deduction (ASC 718-740-25-2, 25-4, 30-1), written off when the deduction arises,
 excess benefit or deficiency in income tax expense (ASC 718-740-35-2 as amended by ASU
 2016-09), the whole asset charged to expense on expiry (ASC 718-20-55-23), no asset for ISOs
 and a disqualifying disposition's deduction recognized when it occurs (ASC 718-740-25-3),
-capped at the gain on sale (26 U.S.C. §422(c)(2), §421(b)) and tested against the holding
-periods (26 U.S.C. §422(a)(1)).
+tested against the holding periods (26 U.S.C. §422(a)(1)). The gain-on-sale cap applies only
+when `lossWouldBeRecognized` confirms a sale or exchange meeting §422(c)(2)(B); unknown
+or other dispositions return `needs_review` without a computed deduction for that grant.
 A partial sale across different exercise prices on one exercise date must identify the paid-price
 lot with `exercisePrice`; it cannot consume shares from another price lot.
 
