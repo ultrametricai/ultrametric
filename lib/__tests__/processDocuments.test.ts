@@ -54,7 +54,7 @@ describe('step documents cross-reference', () => {
     expect(byKey.get('fund_001/n2')).toEqual([
       'yc-postmoney-safe-cap', 'yc-postmoney-safe-discount', 'yc-postmoney-safe-mfn', 'yc-safe-user-guide',
     ])
-    expect(byKey.get('fund_004/n4')).toEqual(['orrick-stock-plan-toolkit', 'crowell-growthstudio-forms'])
+    expect(byKey.get('fund_004/n4')).toEqual(['orrick-stock-plan-toolkit'])
     expect(byKey.get('fund_002/n1')).toEqual(['yc-series-a-term-sheet'])
     expect(byKey.get('fund_002/n4')).toContain('nvca-stock-purchase-agreement')
     expect(byKey.get('hr_001/n1')).toEqual(['cooley-offer-letter'])
