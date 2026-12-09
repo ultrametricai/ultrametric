@@ -1321,6 +1321,11 @@ function lapse(m: GrantModel, by: number, framework: Framework): void {
   const last = latestAt(m.expiryHistory, by).day
   if (!Number.isFinite(last) || last >= by) return
   const d = Math.max(last + 1, m.grantDay)
+  // Units due to vest the day after expiration were unvested when the award ended.
+  for (const p of [...m.pieces]) {
+    const options = outstandingUnvested(m, p, last) - earlyUnvested(m, p, last)
+    if (!isVested(p, last) && isVested(p, d) && options > 0) splitPiece(m, p, options, d).vestHistory.push({ from: d, vestDay: d + 1 })
+  }
   const at = { grantId: m.g.id, date: iso(d) }
   const unvested = m.pieces.reduce((s, p) => s + outstandingUnvested(m, p, d) - earlyUnvested(m, p, d), 0)
   const vested = m.pieces.reduce((s, p) => s + outstandingVested(m, p, d), 0)
@@ -2157,8 +2162,17 @@ function computeEps(
       // (ASC 260-10-55-69 to 55-70) averages the opening and closing balances with forfeitures
       // taken as ratable, and its $10,944,050 is replayed exactly that way.
       const marks = [start - 1, b]
-      // A lapse is dated, not ratable.
-      for (const h of m.expiryHistory) marks.push(...[h.day, h.day + 1].filter((x) => x > start - 1 && x < b))
+      // A lapse, a cancellation or a modification's layer changes the balance on its day: that
+      // day takes the new balance, the first day of the period included.
+      const steps = new Set(m.expiryHistory.map((h) => h.day + 1))
+      for (const p of m.pieces) {
+        if (p.closed) steps.add(p.closed.day)
+        for (const l of p.layers) {
+          if (l.kind !== 'original') steps.add(l.start)
+          if (l.endedAt !== undefined) steps.add(l.endedAt)
+        }
+      }
+      for (const x of steps) marks.push(...[x - 1, x].filter((y) => y >= start - 1 && y <= b && x >= start))
       for (const p of m.pieces) {
         const v = vestDayAt(p, b)
         // Each vesting, and each day a modification adds or ends a cost layer, splits the average.
@@ -2191,7 +2205,7 @@ function computeEps(
         const vm = unrec(mid, Math.max(mid, m.grantDay))
         return areaBetween(t0, v0, mid, vm) + areaBetween(mid, vm, t1, v1)
       }
-      for (let i = 0; i + 1 < ts.length; i++) area += areaBetween(ts[i]!, values[i]!, ts[i + 1]!, values[i + 1]!)
+      for (let i = 0; i + 1 < ts.length; i++) area += steps.has(ts[i + 1]!) ? values[i + 1]! : areaBetween(ts[i]!, values[i]!, ts[i + 1]!, values[i + 1]!)
       const averageUnrecognized = area / N
       const assumedProceeds = proceedDays / N + averageUnrecognized
       const repurchased = assumedProceeds / price
@@ -2409,31 +2423,31 @@ function computeTaxEffects(
         if (!(x.fairValueAtExercise >= 0 && x.salePrice >= 0 && (x.exercisePrice ?? 0) >= 0)) throw new RangeError(`${label}: prices must be >= 0`)
         // Each sale draws on the shares exercised (or early-exercised and not repurchased by the
         // sale) on its exercise date, less the shares earlier sales took from that date.
-        let acquired = 0
-        let paid = 0
+        const lots: { units: number; price: number }[] = []
         for (const p of m.pieces) {
-          for (const y of p.exercises)
-            if (y.day === ex) {
-              acquired += y.units
-              paid += y.units * (y.price ?? latestAt(m.priceHistory, y.day).price)
-            }
-          for (const l of earlyLots(m, p, d))
-            if (l.exercised === ex) {
-              acquired += l.units
-              paid += l.units * l.price
-            }
+          for (const y of p.exercises) if (y.day === ex) lots.push({ units: y.units, price: y.price ?? latestAt(m.priceHistory, y.day).price })
+          for (const l of earlyLots(m, p, d)) if (l.exercised === ex) lots.push({ units: l.units, price: l.price })
         }
+        const acquired = Math.floor(lots.reduce((n, l) => n + l.units, 0) + 1e-6)
         const soldFromLot = (sold.get(ex) ?? 0) + x.units
         sold.set(ex, soldFromLot)
         if (soldFromLot > acquired) throw new RangeError(`${label}: sales exceed the ${acquired} shares exercised on ${x.exerciseDate}`)
         // 26 U.S.C. §422(a)(1): disqualifying if within 2 years of grant or 1 year of exercise.
         if (iso(d) >= addMonthsClamped(m.g.grantDate, 24) && iso(d) >= addMonthsClamped(x.exerciseDate, 12))
           throw new RangeError(`${label}: the holding periods of 26 U.S.C. §422(a)(1) are met, so the sale is not a disqualifying disposition`)
-        // The price paid for the shares of that date, unless stated.
-        const strike = x.exercisePrice ?? (acquired > 0 ? paid / acquired : latestAt(m.priceHistory, ex).price)
-        // §422(c)(2): the ordinary income (and the employer's §421(b) deduction) is capped at the gain on sale.
-        const perUnit = Math.max(0, Math.min(x.fairValueAtExercise - strike, x.salePrice - strike))
-        const deduction = x.units * perUnit
+        // Lot by lot, at the price paid for it unless stated. §422(c)(2) caps each share's
+        // ordinary income (and the employer's §421(b) deduction) at its gain on sale.
+        let skip = soldFromLot - x.units
+        let left = x.units
+        let deduction = 0
+        for (const l of lots) {
+          const passed = Math.min(skip, l.units)
+          skip -= passed
+          const units = Math.min(left, l.units - passed)
+          left -= units
+          const strike = x.exercisePrice ?? l.price
+          deduction += units * Math.max(0, Math.min(x.fairValueAtExercise - strike, x.salePrice - strike))
+        }
         const i = bounds.findIndex((b) => d >= b.start && d <= b.end)
         if (i >= 0) {
           periods[i]!.disqualifyingDispositionBenefit += r * deduction

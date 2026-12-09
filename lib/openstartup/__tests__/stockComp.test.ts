@@ -1810,6 +1810,23 @@ describe('Income tax effects (ASC 718-740; ASC 718-20-55-20 to 55-23 as amended 
     const sold = stockCompensationReport({ ...partial, tax: { ...input.tax!, dispositions: [{ ...input.tax!.dispositions![0], units: 500 }] } })
     expect(sold.taxEffects.periods[1].disqualifyingDispositionBenefit).toBe(210)
   })
+  it('the gain cap applies to each exercise of a date at its own strike', () => {
+    const run = (units: number[]) =>
+      stockCompensationReport({
+        policy: { attribution: 'graded', forfeitures: 'as-occur' },
+        grants: [isoGrant],
+        events: [
+          { type: 'exercise', grantId: 'iso', date: '2026-02-01', quantity: 500, sharePrice: 14 },
+          { type: 'modify', grantId: 'iso', date: '2026-02-01', kind: 'reprice', fairValueBefore: 1, fairValueAfter: 1, newExercisePrice: 5 },
+          { type: 'exercise', grantId: 'iso', date: '2026-02-01', quantity: 500, sharePrice: 14 },
+        ],
+        tax: { rate: 0.2, treatments: [{ grantId: 'iso', treatment: 'iso' }], dispositions: units.map((n, i) => ({ grantId: 'iso', date: `2026-0${6 + i}-01`, exerciseDate: '2026-02-01', units: n, fairValueAtExercise: 14, salePrice: 8 })) },
+        report: years('2025-01-01', '2026-12-31'),
+      }).taxEffects.periods[1].disqualifyingDispositionBenefit
+    // 500 × $0 + 500 × $3 at 20%, sold together or apart.
+    expect(run([1_000])).toBe(300)
+    expect(run([600, 400])).toBe(300)
+  })
   it('sales draw on their own exercise dates: newer shares can sell first', () => {
     const t = stockCompensationReport({
       policy: { attribution: 'graded', forfeitures: 'as-occur' },
@@ -2202,6 +2219,20 @@ describe('Earnings per share (ASC 260-10-45-22 to 45-29A; 45-60B to 45-68B)', ()
     expect(row.averageUnrecognizedCost).toBeGreaterThan(890)
     expect(row.averageUnrecognizedCost).toBeLessThan(910)
   })
+  it('a cancellation on the first day of a period leaves its average', () => {
+    const row = (date: string) =>
+      stockCompensationReport({
+        policy: { attribution: 'graded', forfeitures: 'as-occur' },
+        grants: [{ id: 'c', type: 'option', grantDate: '2024-06-01', serviceStart: '2025-07-01', quantity: 1_000, exercisePrice: 0, expirationDate: '2035-01-01', fairValuePerUnit: 10, tranches: [{ vestDate: '2028-07-01', quantity: 1_000 }] }],
+        events: [{ type: 'cancel', grantId: 'c', date, quantity: 500 }],
+        eps: { periods: [{ from: '2025-01-01', to: '2025-06-30', netIncome: 100_000, weightedAverageShares: 50_000, averageSharePrice: 20 }] },
+        report: years('2025-01-01', '2025-06-30'),
+      }).eps.periods[0].grants[0]
+    expect(row('2025-01-01')).toMatchObject({ averageUnits: 500, averageUnrecognizedCost: 5_000, incrementalShares: 250 })
+    expect(row('2024-12-31').averageUnrecognizedCost).toBe(5_000)
+    // Last day of 181: 180 days at $10,000 and one at $5,000.
+    expect(row('2025-06-30').averageUnrecognizedCost).toBe(9_972.38)
+  })
   it('expired options leave neither cost in the proceeds nor a share of earnings', () => {
     const base: StockCompGrant = {
       id: 'x', type: 'option', grantDate: '2025-01-01', serviceStart: '2025-12-01', quantity: 1_000, exercisePrice: 0, expirationDate: '2025-06-30', fairValuePerUnit: 10,
@@ -2382,6 +2413,13 @@ describe('one set of outstanding units', () => {
     ], '2026-01-01', '2026-12-31')
     expect(r.earlyExercise[0]).toMatchObject({ repurchasedUnits: 20, liabilityEnding: 160 })
     expect(r.optionRollForwards[0].forfeited.units).toBe(160)
+  })
+  it('units due to vest the day after expiration are forfeited; early-exercised shares vest', () => {
+    const grant = g({ tranches: [{ vestDate: '2026-07-01', quantity: 200 }] })
+    const r = run(grant, [{ type: 'early-exercise', grantId: 'o', date: '2025-02-01', quantity: 60 }], '2025-01-01', '2026-12-31')
+    expect(r.optionRollForwards[0]).toMatchObject({ forfeited: { units: 140 }, expired: { units: 0 }, exercised: { units: 60 }, outstandingEnding: { units: 0 } })
+    expect(r.totalExpense).toBe(600)
+    expect(run(grant, [], '2025-01-01', '2026-12-31').totalExpense).toBe(0)
   })
   it('early-exercised shares survive expiration', () => {
     const r = run(g(), [{ type: 'early-exercise', grantId: 'o', date: '2025-02-01', quantity: 200 }], '2026-01-01', '2026-12-31')
