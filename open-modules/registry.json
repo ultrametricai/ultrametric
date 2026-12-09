@@ -4279,6 +4279,7 @@
       "readme": "open-modules/README.md#stock-based-compensation-expense",
       "status": "verified; valuation inputs and policy elections are the preparer's",
       "exports": [
+        "restateForSplits",
         "simplifiedExpectedTerm",
         "stockCompensationReport",
         "tranchesFromSchedule"
@@ -4663,6 +4664,7 @@
                               "reprice",
                               "accelerate",
                               "extend-term",
+                              "change-vesting",
                               "other"
                             ]
                           },
@@ -4670,7 +4672,9 @@
                             "type": "string",
                             "enum": [
                               "probable-to-probable",
-                              "improbable-to-probable"
+                              "probable-to-improbable",
+                              "improbable-to-probable",
+                              "improbable-to-improbable"
                             ]
                           },
                           "fairValueBefore": {
@@ -4747,6 +4751,27 @@
                           },
                           "quantity": {
                             "type": "number"
+                          },
+                          "newTranches": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "vestDate": {
+                                  "type": "string"
+                                },
+                                "quantity": {
+                                  "type": "number"
+                                }
+                              },
+                              "required": [
+                                "vestDate",
+                                "quantity"
+                              ]
+                            }
+                          },
+                          "modifiedConditionId": {
+                            "type": "string"
                           }
                         },
                         "required": [
@@ -4756,6 +4781,30 @@
                           "kind"
                         ]
                       }
+                    ]
+                  }
+                },
+                "splits": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "date": {
+                        "type": "string"
+                      },
+                      "ratio": {
+                        "type": "number"
+                      },
+                      "unadjustedGrantIds": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "required": [
+                      "date",
+                      "ratio"
                     ]
                   }
                 },
@@ -4895,6 +4944,7 @@
             ],
             "totalExpense": "number",
             "modifications": [],
+            "splits": [],
             "optionRollForwards": [
               {
                 "awardType": "string",
