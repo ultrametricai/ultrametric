@@ -1301,6 +1301,20 @@ describe('Early exercise of unvested options (ASC 718-10-55-31(a))', () => {
     )
     expect(r.disclosures.find((x) => x.item === 'Total intrinsic value of awards exercised or settled')!.value).toBe(100)
   })
+  it('a fully repurchased lot without a share price leaves the known gains reported', () => {
+    const g = small([{ vestDate: '2027-01-01', quantity: 100 }], 2)
+    const r = runSmall(
+      g,
+      [
+        { type: 'early-exercise', grantId: 's', date: '2026-03-01', quantity: 50 },
+        { type: 'early-exercise', grantId: 's', date: '2026-04-01', quantity: 50, sharePrice: 5 },
+        { type: 'forfeit', grantId: 's', date: '2026-06-01', quantity: 50, earlyExercised: true },
+      ],
+      '2027-01-01',
+      '2027-12-31',
+    )
+    expect(r.disclosures.find((x) => x.item === 'Total intrinsic value of awards exercised or settled')!.value).toBe(150)
+  })
   it('refuses an early exercise beyond the unvested units or of a non-option', () => {
     expect(() => run([early, { ...early, date: '2026-05-01', quantity: 1 }], '2026-01-01', '2026-12-31')).toThrow(/up to the 0 unvested units/)
     expect(() =>
@@ -1507,6 +1521,9 @@ describe('Income tax effects (ASC 718-740; ASC 718-20-55-20 to 55-23 as amended 
         report: years('2025-01-01', '2025-12-31'),
       }),
     ).toThrow(/sales exceed the 0 shares/)
+  })
+  it('negative disposition prices are refused', () => {
+    expect(() => runIso(-1)).toThrow(/prices must be >= 0/)
   })
   it('sales draw on their own exercise dates: newer shares can sell first', () => {
     const t = stockCompensationReport({
@@ -1767,6 +1784,29 @@ describe('Earnings per share (ASC 260-10-45-22 to 45-29A; 45-60B to 45-68B)', ()
     const after = run([{ type: 'modify', grantId: 'rp', date: '2025-12-01', kind: 'other', fairValueBefore: 1, fairValueAfter: 2 }])
     expect(after - before).toBeGreaterThan(0)
     expect(after - before).toBeLessThan((900_000 * 31) / 365)
+  })
+  it('an award granted before its service starts carries its whole value as unrecognized cost', () => {
+    // Zero-strike options granted January 1, service from July 1, $10 value, $10 share price:
+    // the assumed proceeds of the unrecognized cost buy back every share for the first half.
+    const g: StockCompGrant = {
+      id: 'late',
+      type: 'option',
+      grantDate: '2025-01-01',
+      serviceStart: '2025-07-01',
+      quantity: 1_000,
+      exercisePrice: 0,
+      expirationDate: '2035-01-01',
+      fairValuePerUnit: 10,
+      tranches: [{ vestDate: '2028-07-01', quantity: 1_000 }],
+    }
+    const r = stockCompensationReport({
+      policy: { attribution: 'graded', forfeitures: 'as-occur' },
+      grants: [g],
+      eps: { periods: [{ from: '2025-01-01', to: '2025-06-30', netIncome: 100_000, weightedAverageShares: 50_000, averageSharePrice: 10 }] },
+      report: years('2025-01-01', '2025-06-30'),
+    }).eps.periods[0]
+    expect(r.grants[0].averageUnrecognizedCost).toBe(10_000)
+    expect(r.incrementalShares).toBe(0)
   })
   it('vested options of a participating grant dilute the two-class result', () => {
     // 1,000 common shares, 100 unvested participating shares kept out of the treasury stock

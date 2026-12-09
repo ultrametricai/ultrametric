@@ -1188,11 +1188,21 @@ function earlyValue(p: Piece, k: number): number {
 /** Intrinsic value at early exercise of the shares held at day k, lot by lot; null if a lot
  * has no share price. */
 function earlyIntrinsic(p: Piece, k: number): number | null {
-  let out = 0
+  const lots = new Map<number, { units: number; value: number | null }>()
   for (const x of p.early) {
     if (x.day > k) continue
-    if (x.sharePrice === undefined) return null
-    out += x.units * Math.max(0, x.sharePrice - x.price)
+    const lot = lots.get(x.lot) ?? { units: 0, value: 0 }
+    lot.units += x.units
+    if (x.sharePrice === undefined) lot.value = null
+    else if (lot.value !== null) lot.value += x.units * Math.max(0, x.sharePrice - x.price)
+    lots.set(x.lot, lot)
+  }
+  let out = 0
+  // Lots fully repurchased or moved away hold no shares, so their price does not matter.
+  for (const lot of lots.values()) {
+    if (lot.units === 0) continue
+    if (lot.value === null) return null
+    out += lot.value
   }
   return out
 }
@@ -1983,8 +1993,16 @@ function computeEps(
       const averageUnits = unitDays / N
       if (averageUnits === 0) continue
       const far = Math.max(m.awardEnd, ...m.pieces.flatMap((p) => p.layers.flatMap((l) => [...l.tranche, ...l.award].map((x) => x.end)))) + 1
-      // Unrecognized cost at the end of day t, from the facts known by day k.
-      const unrec = (t: number, k: number) => Math.max(0, grantCost(m, far, k, actual) - grantCost(m, t, k, actual))
+      // Unrecognized cost at the end of day t, from the facts known by day k. Before service
+      // starts, a granted award's whole value is still to be recognized: its original cost
+      // and any modification made by then.
+      const unrec = (t: number, k: number) => {
+        if (k >= m.serviceStart) return Math.max(0, grantCost(m, far, k, actual) - grantCost(m, t, k, actual))
+        return m.pieces.reduce((s, p) => {
+          const fv = p.layers.reduce((x, l) => (l.kind === 'original' || l.start <= k) && !(l.endedAt !== undefined && l.endedAt <= k) ? x + l.fv : x, 0)
+          return s + costUnits(m, p, k, false) * fv
+        }, 0)
+      }
       // Beginning: the day before the period, or for a grant made in it, the grant's full value.
       // Between the opening, each vesting or modification in the period and the close the
       // remaining cost is averaged linearly. Forfeitures do not split the average: Example 8
@@ -2211,6 +2229,7 @@ function computeTaxEffects(
         const ex = day(x.exerciseDate, `${label}.exerciseDate`)
         if (ex < m.grantDay || d < ex) throw new RangeError(`${label}: dates must run grant, exercise, sale`)
         if (!Number.isInteger(x.units) || x.units <= 0) throw new RangeError(`${label}: units must be a positive integer`)
+        if (!(x.fairValueAtExercise >= 0 && x.salePrice >= 0 && (x.exercisePrice ?? 0) >= 0)) throw new RangeError(`${label}: prices must be >= 0`)
         // Each sale draws on the shares exercised (or early-exercised and not repurchased by the
         // sale) on its exercise date, less the shares earlier sales took from that date.
         let acquired = 0
