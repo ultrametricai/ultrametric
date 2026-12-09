@@ -1301,6 +1301,26 @@ describe('Early exercise of unvested options (ASC 718-10-55-31(a))', () => {
     )
     expect(r.disclosures.find((x) => x.item === 'Total intrinsic value of awards exercised or settled')!.value).toBe(100)
   })
+  it('a repurchase of one lot releases that lot’s price', () => {
+    // 100 shares at $4, then the rest repriced to $2 and 100 more: buying back the second lot
+    // releases 100 × $2.
+    const g = small([
+      { vestDate: '2027-01-01', quantity: 100 },
+      { vestDate: '2028-01-01', quantity: 100 },
+    ])
+    const r = runSmall(
+      g,
+      [
+        { type: 'early-exercise', grantId: 's', date: '2026-03-01', quantity: 100 },
+        { type: 'modify', grantId: 's', date: '2026-04-01', kind: 'reprice', fairValueBefore: 1, fairValueAfter: 1, newExercisePrice: 2 },
+        { type: 'early-exercise', grantId: 's', date: '2026-05-01', quantity: 100 },
+        { type: 'forfeit', grantId: 's', date: '2026-06-01', quantity: 100, earlyExercised: true, earlyExercisedOn: '2026-05-01' },
+      ],
+      '2026-01-01',
+      '2026-12-31',
+    )
+    expect(r.earlyExercise[0]).toMatchObject({ repurchasedUnits: 100, liabilityReleased: 200, liabilityEnding: 400 })
+  })
   it('a fully repurchased lot without a share price leaves the known gains reported', () => {
     const g = small([{ vestDate: '2027-01-01', quantity: 100 }], 2)
     const r = runSmall(

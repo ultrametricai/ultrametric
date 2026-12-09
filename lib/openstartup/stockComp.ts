@@ -301,6 +301,8 @@ export type StockCompEvent =
       /** The forfeiture is a repurchase of unvested early-exercised shares: it takes only those
        * shares. By default a forfeiture takes options not early-exercised first. */
       earlyExercised?: boolean
+      /** With earlyExercised: only shares early-exercised on this date (a repurchase of one lot). */
+      earlyExercisedOn?: string
     }
   /** Vested units exercised (options, SARs) or settled (RSUs). sharePrice gives the intrinsic
    * value disclosed and, for cash SARs, the payout. */
@@ -509,6 +511,7 @@ export const StockCompEventSchema = z.discriminatedUnion('type', [
     allocation: z.enum(['pro-rata', 'latest-first']).optional(),
     exerciseDeadline: z.string().optional(),
     earlyExercised: z.boolean().optional(),
+    earlyExercisedOn: z.string().optional(),
   }),
   z.object({ type: z.literal('exercise'), ...base, quantity: z.number(), sharePrice: z.number().optional() }),
   z.object({ type: z.literal('early-exercise'), ...base, quantity: z.number(), sharePrice: z.number().optional() }),
@@ -1110,16 +1113,16 @@ function splitPiece(m: GrantModel, p: Piece, units: number, d: number): Piece {
 }
 
 /** Move `units` early-exercised shares from one piece to another on day d. */
-function moveEarly(m: GrantModel, from: Piece, to: Piece, units: number, d: number): void {
-  for (const x of takeEarly(from, units, d, 'transfer')) to.early.push({ ...x, units: -x.units, lot: m.lotSeq++, kind: 'arrival' })
+function moveEarly(m: GrantModel, from: Piece, to: Piece, units: number, d: number, exercised?: number): void {
+  for (const x of takeEarly(from, units, d, 'transfer', exercised)) to.early.push({ ...x, units: -x.units, lot: m.lotSeq++, kind: 'arrival' })
 }
 
 /** Reduce p's early-exercise lots by `units` on day d, oldest lot first; returns the
  * (negative) entries pushed. */
-function takeEarly(p: Piece, units: number, d: number, kind: 'repurchase' | 'transfer'): EarlyEntry[] {
+function takeEarly(p: Piece, units: number, d: number, kind: 'repurchase' | 'transfer', exercised?: number): EarlyEntry[] {
   const out: EarlyEntry[] = []
   let left = units
-  const lots = [...new Set(p.early.map((x) => x.lot))].sort((a, b) => a - b)
+  const lots = [...new Set(p.early.filter((x) => exercised === undefined || x.exercised === exercised).map((x) => x.lot))].sort((a, b) => a - b)
   for (const lot of lots) {
     if (left <= 0) break
     const entries = p.early.filter((x) => x.lot === lot && x.day <= d)
@@ -1178,8 +1181,8 @@ function outstandingVested(m: GrantModel, p: Piece, k: number): number {
   if (v === 0) return 0
   return v - earlyAtVest(m, p, k) - sumUnits(p.exercises, k) - sumUnits(p.expiries, k) - sumUnits(p.cancelledVested, k)
 }
-function earlyUnits(p: Piece, k: number): number {
-  return p.early.reduce((s, x) => (x.day <= k ? s + x.units : s), 0)
+function earlyUnits(p: Piece, k: number, exercised?: number): number {
+  return p.early.reduce((s, x) => (x.day <= k && (exercised === undefined || x.exercised === exercised) ? s + x.units : s), 0)
 }
 /** Exercise prices received for the piece's early-exercised shares held at the end of day k. */
 function earlyValue(p: Piece, k: number): number {
@@ -1265,7 +1268,10 @@ function applyEvent(m: GrantModel, e: StockCompEvent, framework: Framework): voi
   const strikeNow = m.g.type === 'rsu' || m.g.type === 'rsa' ? 0 : latestAt(m.priceHistory, d).price
   if (e.type === 'forfeit') {
     const unvested = live().filter((p) => outstandingUnvested(m, p, d) > 0)
-    const available = unvested.reduce((s, p) => s + (e.earlyExercised ? earlyUnvested(m, p, d) : outstandingUnvested(m, p, d)), 0)
+    if (e.earlyExercisedOn !== undefined && !e.earlyExercised) throw new RangeError(`${label}: earlyExercisedOn needs earlyExercised`)
+    const lotDay = e.earlyExercisedOn === undefined ? undefined : day(e.earlyExercisedOn, `${label}.earlyExercisedOn`)
+    const held = (p: Piece) => (lotDay === undefined ? earlyUnvested(m, p, d) : isVested(p, d) ? 0 : earlyUnits(p, d, lotDay))
+    const available = unvested.reduce((s, p) => s + (e.earlyExercised ? held(p) : outstandingUnvested(m, p, d)), 0)
     const qty = e.quantity ?? available
     if (!Number.isInteger(qty) || qty < 0 || qty > available)
       throw new RangeError(`${label}: forfeit quantity must be an integer up to the ${available} unvested ${e.earlyExercised ? 'early-exercised shares' : 'units'}`)
@@ -1285,8 +1291,8 @@ function applyEvent(m: GrantModel, e: StockCompEvent, framework: Framework): voi
       }
       return splitInteger(total, unvested.map(cap))
     }
-    const earlyCap = (p: Piece) => earlyUnvested(m, p, d)
-    const plainCap = (p: Piece) => outstandingUnvested(m, p, d) - earlyCap(p)
+    const earlyCap = (p: Piece) => (e.earlyExercised ? held(p) : earlyUnvested(m, p, d))
+    const plainCap = (p: Piece) => outstandingUnvested(m, p, d) - earlyUnvested(m, p, d)
     const plainTotal = e.earlyExercised ? 0 : unvested.reduce((s, p) => s + plainCap(p), 0)
     const plainParts = allocate(Math.min(qty, plainTotal), plainCap)
     const earlyParts = allocate(qty - Math.min(qty, plainTotal), earlyCap)
@@ -1299,7 +1305,7 @@ function applyEvent(m: GrantModel, e: StockCompEvent, framework: Framework): voi
         const target = splitPiece(m, p, take, d)
         // The closed piece carries exactly the early-exercised shares this forfeiture takes.
         const short = earlyParts[i]! - earlyUnits(target, d)
-        if (short > 0) moveEarly(m, p, target, short, d)
+        if (short > 0) moveEarly(m, p, target, short, d, lotDay)
         else if (short < 0) moveEarly(m, target, p, -short, d)
         target.closed = { day: d, kind: 'forfeit', price: strikeNow }
         takeEarly(target, earlyUnits(target, d), d, 'repurchase')
@@ -1310,7 +1316,7 @@ function applyEvent(m: GrantModel, e: StockCompEvent, framework: Framework): voi
         return
       }
       p.forfeits.push({ day: d, units: take, price: strikeNow })
-      takeEarly(p, earlyParts[i]!, d, 'repurchase')
+      takeEarly(p, earlyParts[i]!, d, 'repurchase', lotDay)
     })
     if (e.exerciseDeadline !== undefined) {
       const deadline = day(e.exerciseDeadline, `${label}.exerciseDeadline`)
