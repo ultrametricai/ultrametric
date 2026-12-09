@@ -4,6 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
+  bringupUncorroboratedCredits,
   buildIssueBody,
   churnDecision,
   discoverUrlsFromLlmsTxt,
@@ -121,6 +122,68 @@ describe('spike-engine churn policy', () => {
     // old verdict cites adyen-probe-5, replaced by the probe stage — restoring it would leave
     // a dangling citation that lib/data.ts rejects, so the fresh judgment stands.
     expect(churnDecision(row('full', 8, ['adyen-probe-5']), row('none', 0, ['adyen-docs-2']), oldIds, currentIds)).toBe('keep')
+  })
+})
+
+describe('spike-engine bring-up credit guard', () => {
+  const evidence = [
+    { id: 'p1-docs-1', tier: 'claimed-docs' },
+    { id: 'p1-gh-1', tier: 'github' },
+    { id: 'p1-probe-1', tier: 'probe' },
+  ]
+  const cell = (
+    storyId: string,
+    verdict: Verdict['verdict'],
+    citationIds: string[],
+    productId = 'p1',
+  ): Verdict => ({
+    productId,
+    storyId,
+    verdict,
+    quality: verdict === 'none' || verdict === 'na' ? 0 : 3,
+    confidence: 'low',
+    rationale: 'x. missing for 10: y',
+    evidenceIds: citationIds.length ? citationIds : [],
+    support: {
+      relation: verdict === 'none' || verdict === 'na' ? 'absent' : 'direct',
+      coverage: verdict === 'none' || verdict === 'na' ? 'none' : 'partial',
+      subject: storyId,
+      citations: citationIds.map((evidenceId) => ({ evidenceId, quote: 'q' })),
+    },
+  })
+  const claimFor = (...storyIds: string[]) => ({ storyIds })
+
+  it('blocks vendor-prose-only credit with no vendor claim mapped to the story (the withdrawal case)', () => {
+    // Mirrors linger:shell-file-execution (PR #867): partial credit citing one claimed-docs
+    // item describing an adjacent capability, with no claim mapped to the story.
+    expect(bringupUncorroboratedCredits([cell('shell-file-execution', 'partial', ['p1-docs-1'])], 'p1', evidence, []))
+      .toEqual(['shell-file-execution'])
+    // A claim mapped to a DIFFERENT story does not corroborate this one.
+    expect(bringupUncorroboratedCredits([cell('budgets-limits', 'partial', ['p1-docs-1', 'p1-gh-1'])], 'p1', evidence, [claimFor('agentic-scoped-keys')]))
+      .toEqual(['budgets-limits'])
+    // Full and disputed are credit too.
+    expect(bringupUncorroboratedCredits([cell('s1', 'full', ['p1-docs-1'])], 'p1', evidence, [])).toEqual(['s1'])
+    expect(bringupUncorroboratedCredits([cell('s1', 'disputed', ['p1-docs-1'])], 'p1', evidence, [])).toEqual(['s1'])
+  })
+
+  it('passes credit corroborated by a vendor claim mapped to the same story', () => {
+    expect(bringupUncorroboratedCredits([cell('s1', 'partial', ['p1-docs-1'])], 'p1', evidence, [claimFor('s1')])).toEqual([])
+    expect(bringupUncorroboratedCredits([cell('s1', 'full', ['p1-gh-1'])], 'p1', evidence, [claimFor('other', 's1')])).toEqual([])
+  })
+
+  it('leaves non-credited cells, probe-cited credit, and peer products alone', () => {
+    // none/na are not credit.
+    expect(bringupUncorroboratedCredits([cell('s1', 'none', []), cell('s2', 'na', [])], 'p1', evidence, [])).toEqual([])
+    // A support citation outside vendor prose (probe tier) is outside the claims stage's
+    // domain; the cell is not flagged.
+    expect(bringupUncorroboratedCredits([cell('s1', 'partial', ['p1-docs-1', 'p1-probe-1'])], 'p1', evidence, [])).toEqual([])
+    // Peer products' rows in the reassembled matrix are not this bring-up's cells.
+    expect(bringupUncorroboratedCredits([cell('s1', 'partial', ['p1-docs-1'], 'peer')], 'p1', evidence, [])).toEqual([])
+  })
+
+  it('ignores rows without support citations (owned by verdictRuleFailure, not this guard)', () => {
+    const legacy: Verdict = { productId: 'p1', storyId: 's1', verdict: 'partial', quality: 5, confidence: 'low', rationale: 'x', evidenceIds: ['p1-docs-1'] }
+    expect(bringupUncorroboratedCredits([legacy], 'p1', evidence, [])).toEqual([])
   })
 })
 

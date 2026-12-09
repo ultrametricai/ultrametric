@@ -44,8 +44,15 @@ permissions:
   pull-requests: write
   issues: write # the PR-fallback `gh issue create` below needs it (same as the other engines)
 
+# Independent targets must not replace one another in GitHub's single pending slot (same
+# rule as submission-intake.yml): ten dispatched bring-ups once queued into a static group
+# and eight were cancelled. Dispatch runs are keyed per arena: runs on different arenas
+# commit to separate branches and each keyed pass is budget-capped, so they may run in
+# parallel. Two runs on the SAME arena share a group key and serialize, because both
+# reassemble that arena's verdicts.json and would open overlapping PRs. Default runs
+# (no category input, including any scheduled run) stay in the static 'rotation' group.
 concurrency:
-  group: spike-engine
+  group: spike-engine-${{ inputs.category || 'rotation' }}
   cancel-in-progress: false
 
 jobs:
@@ -146,7 +153,7 @@ jobs:
           if [ "$INPUT_BRING_UP" = "true" ]; then
             git commit -m "feat(spike-engine): bring up $INPUT_CATEGORY/$INPUT_PRODUCT from the approved-products seed file"
             TITLE="spike-engine: bring-up $INPUT_CATEGORY/$INPUT_PRODUCT"
-            BODY="Bring-up of an approved product staged in rankings-engine/seeds/approved-products-pending.json: this PR moves the record into its arena's products.json and carries the evidence, verdicts, and derived outputs from the same scoped pass (crawl → extract → collect-community → probe → judge → derive → logos → intervals). A first pass has no churn baseline, so every cell is a fresh judgment; the staging contract and decision-record citations are in the seed file's description."
+            BODY="Bring-up of an approved product staged in rankings-engine/seeds/approved-products-pending.json: this PR moves the record into its arena's products.json and carries the evidence, verdicts, and derived outputs from the same scoped pass (crawl → extract → collect-community → probe → judge → claims → derive → logos → intervals); the claims pass corroborates every vendor-prose credit before the PR opens. A first pass has no churn baseline, so every cell is a fresh judgment; the staging contract and decision-record citations are in the seed file's description."
           else
             git commit -m "chore(spike-engine): queue re-rank + top-of-queue spike pass"
             TITLE="spike-engine: queue + spike pass"

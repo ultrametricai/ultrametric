@@ -38,11 +38,14 @@
 // requires a verdict for every rostered cell. The pass first moves the seed record into the
 // arena's products.json (schema-validated; the roster is written before the seed record is
 // removed, so an interrupted move is resumable rather than lost), then runs the same stages
-// plus collect-community and logos — the two extra stages a product's first pass needs,
+// plus collect-community, claims, and logos — the extra stages a product's first pass needs,
 // matching the radar bring-up (radar-bringup.ts). A first pass has no prior verdicts, so
 // churnDecision keeps every cell by its existing no-baseline rule; the churn gates for
-// re-spiked products are untouched. The move and the judged outputs land on the run's branch
-// together, so the PR is self-contained and main never holds a rostered-but-unjudged product.
+// re-spiked products are untouched. Because that no-baseline rule keeps every fresh cell,
+// bring-up credit resting entirely on vendor prose must be corroborated by the claims pass
+// (bringupUncorroboratedCredits below) before the run may succeed and open a PR. The move and
+// the judged outputs land on the run's branch together, so the PR is self-contained and main
+// never holds a rostered-but-unjudged product.
 //
 // Invocation:
 //   pnpm tsx rankings-engine/scripts/spike-engine.ts                       # rank only (keyless)
@@ -59,7 +62,7 @@ import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { z } from 'zod'
 import { DATA_DIR, ROOT, readCategories, writeJson } from '../paths'
-import { EvidenceSchema, ProductSchema, type Verdict } from '../../lib/schemas'
+import { ClaimsArraySchema, EvidenceSchema, ProductSchema, type Verdict } from '../../lib/schemas'
 
 export const QUEUE_FILE = path.join(DATA_DIR, 'spike-queue.json')
 export const PRIORITIES_FILE = path.join(DATA_DIR, 'spike-priorities.json')
@@ -180,6 +183,47 @@ export function churnDecision(
   if (citesNew) return 'keep'
   const oldStillResolves = oldRow.evidenceIds.every((id) => currentEvidenceIds.has(id))
   return oldStillResolves ? 'revert' : 'keep'
+}
+
+// Bring-up credit guard. A first pass has no churn baseline (churnDecision keeps every fresh
+// cell), so until 2026-12 nothing mechanical stood between a mislabeled "direct" support
+// relation and the PR: the judge self-reports support.relation, and verdictRuleFailure checks
+// quotes verbatim but cannot check that a quote states the story's capability (lib/schemas.ts:
+// "Relation still requires semantic review"). The two 2026-12-09 withdrawals
+// (reports/vendor-bringup/2026-12-09-linger-withdrawal.json, …-impact-relay-withdrawal.json)
+// were exactly that: partial credit whose citations described adjacent capabilities, with the
+// rationale acknowledging the gap. The claims stage is an independent pass over the same
+// vendor materials with a conservative mapping contract (leave a claim unmapped rather than
+// force it onto the nearest-but-wrong story), so a credited first-pass cell whose support
+// citations rest ENTIRELY on vendor prose (claimed-docs/github) must be corroborated by at
+// least one vendor claim mapped to the same story. Cells carrying probe or community
+// citations are outside the claims stage's domain and are not flagged. Returns the story ids
+// of uncorroborated credits; the bring-up throws (no PR opens) when any exist, and the cells
+// go to human review instead of publication. Pure; unit-tested in
+// rankings-engine/__tests__/spike-engine.test.ts.
+export function bringupUncorroboratedCredits(
+  verdicts: Verdict[],
+  productId: string,
+  evidence: Array<{ id: string; tier: string }>,
+  claims: Array<{ storyIds: string[] }>,
+): string[] {
+  const vendorProse = new Set(
+    evidence.filter((e) => e.tier === 'claimed-docs' || e.tier === 'github').map((e) => e.id),
+  )
+  const claimedStories = new Set(claims.flatMap((c) => c.storyIds))
+  const flagged: string[] = []
+  for (const v of verdicts) {
+    if (v.productId !== productId) continue
+    if (v.verdict !== 'full' && v.verdict !== 'partial' && v.verdict !== 'disputed') continue
+    const citations = v.support?.citations ?? []
+    // A credited verdict with no citations is already rejected by verdictRuleFailure's
+    // direct-support rule; a missing support block is the pre-v6 legacy shape, which a fresh
+    // judgment never produces. Neither is this guard's contract.
+    if (citations.length === 0) continue
+    if (!citations.every((c) => vendorProse.has(c.evidenceId))) continue
+    if (!claimedStories.has(v.storyId)) flagged.push(v.storyId)
+  }
+  return flagged
 }
 
 // llms.txt discovery: pick markdown-link URLs on the vendor's own registrable domain that the
@@ -517,6 +561,9 @@ async function spikeProduct(
   runStage(['tsx', 'rankings-engine/cli.ts', 'probe', '--category', arena, '--product', productId])
   runStage(['tsx', 'rankings-engine/cli.ts', 'judge', '--category', arena, '--product', productId])
   runStage(['tsx', 'rankings-engine/cli.ts', 'judge', '--category', arena]) // reassemble verdicts.json
+  // A first pass also extracts the vendor's own claims — partly for the product page, and
+  // partly as the independent corroboration the bring-up credit guard below checks against.
+  if (bringUp) runStage(['tsx', 'rankings-engine/cli.ts', 'claims', '--category', arena, '--product', productId])
 
   // 3. Churn policy over the fresh verdicts.
   const newEvidence = readJsonIf(EvidenceSchema.array(), evidenceFile) ?? []
@@ -551,6 +598,20 @@ async function spikeProduct(
     return old!
   })
   writeJson(verdictsFile, settled)
+
+  // 3b. Bring-up credit guard (see bringupUncorroboratedCredits): vendor-prose-only credit
+  // without a matching vendor claim fails the run here, before derive and before any PR.
+  // A missing claims file reads as zero claims, so the guard fails closed.
+  if (bringUp) {
+    const claims = readJsonIf(ClaimsArraySchema, path.join(arenaDir, 'claims', `${productId}.json`)) ?? []
+    const uncorroborated = bringupUncorroboratedCredits(settled, productId, newEvidence, claims)
+    if (uncorroborated.length > 0) {
+      throw new Error(
+        `spike-engine: bring-up for ${arena}/${productId} proposes vendor-prose-only credit with no matching vendor claim for: ${uncorroborated.join(', ')}. `
+        + 'The judged pass is not publishable; review those cells against the partial-credit boundary, correct the evidence or verdicts, then re-dispatch.',
+      )
+    }
+  }
 
   // 4. Re-derive and refresh intervals from the settled matrix. A first pass also fetches the
   //    product's logo, again matching the radar bring-up.
