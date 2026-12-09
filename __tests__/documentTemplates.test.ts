@@ -5,7 +5,7 @@ import { loadDocumentRegistry } from '@/lib/documents'
 import {
   loadTemplateBody,
   loadTemplateRegistry,
-  TEMPLATE_NOTICE,
+  TEMPLATE_FOOTER,
   validateDocumentTemplates,
   validateTemplateRegistry,
   type TemplateRegistry,
@@ -103,15 +103,18 @@ describe('document templates', () => {
     }
   })
 
-  it('opens every template with the notice on its own page, licensed CC BY 4.0', () => {
+  it('closes every template with the licence and disclaimer footer, licensed CC BY 4.0', () => {
     for (const t of loadTemplateRegistry().templates) {
       const body = loadTemplateBody(t)
-      expect(body.startsWith(`**Template notice.** ${TEMPLATE_NOTICE}\n`), t.id).toBe(true)
-      const [notice, document] = renderTemplate(body, t.fields, t.example, t.requires_any).split('\n[[page-break]]\n')
-      expect(notice, t.id).not.toMatch(/^#/m)
-      expect(document, t.id).toMatch(/^#/m)
+      expect(body.startsWith('# '), t.id).toBe(true)
+      expect(body.endsWith(`\n\n${TEMPLATE_FOOTER}\n`), t.id).toBe(true)
+      expect(body, t.id).not.toContain('Template notice')
+      const rendered = renderTemplate(body, t.fields, t.example, t.requires_any)
+      expect(rendered.trimEnd().endsWith(TEMPLATE_FOOTER), t.id).toBe(true)
       expect(t.license, t.id).toBe('cc-by-4.0')
     }
+    expect(TEMPLATE_FOOTER).toContain('© 2026 Ultrametric Inc.')
+    expect(TEMPLATE_FOOTER).toContain('open-documents/templates/DISCLAIMER.md')
     const dir = path.join(process.cwd(), 'open-documents/templates')
     const disclaimer = fs.readFileSync(path.join(dir, 'DISCLAIMER.md'), 'utf8')
     for (const term of ['as is', 'legal, tax or accounting advice', 'attorney-client', 'at your own risk', 'not liable', 'not a party']) {
@@ -174,14 +177,15 @@ describe('document templates', () => {
       updated_on: good.updated_on,
       templates: [{ ...t, license: 'proprietary-link-only', third_party_forms: ['no-such-doc'], law_rule_ids: ['no.rule'], signers: [] }],
     }
-    const errors = validateTemplateRegistry(broken, () => 'no notice {{companyName}}', known)
+    const errors = validateTemplateRegistry(broken, () => 'no footer {{companyName}}', known)
     expect(errors).toEqual(
       expect.arrayContaining([
         `template ${t.id}: original text needs a licence in cc-by-4.0`,
         `template ${t.id}: third_party_forms cites unknown document no-such-doc`,
         `template ${t.id}: law_rule_ids cites unknown rule no.rule`,
         `template ${t.id}: needs at least one signer`,
-        `template ${t.id}: body must open with the template notice verbatim`,
+        `template ${t.id}: body must close with the template footer verbatim`,
+        `template ${t.id}: body must open with the document heading`,
       ]),
     )
   })

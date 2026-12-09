@@ -31,10 +31,10 @@ export const TEMPLATE_LICENSES = {
   'open-licensed': ['public-domain', 'cc0', 'cc-by-4.0', 'ogl'],
 } as const satisfies Record<(typeof TEMPLATE_SOURCE_KINDS)[number], readonly DocumentLicense[]>
 
-/** The notice every template body opens with, verbatim, on its own page before the document.
+/** The footer every template body closes with, verbatim, as its last paragraph.
  * The full text is open-documents/templates/DISCLAIMER.md. */
-export const TEMPLATE_NOTICE =
-  'This notice is not part of the document that follows. Ultrametric provides this template as is, without warranty. Ultrametric is not a law firm and is not a party to the document. The template is not legal, tax or accounting advice. Use it at your own risk and have qualified counsel review it before anyone signs it. Full disclaimer: https://github.com/ultrametricai/ultrametric/blob/main/open-documents/templates/DISCLAIMER.md'
+export const TEMPLATE_FOOTER =
+  '© 2026 Ultrametric Inc. Licensed under CC BY 4.0 with the additional permission in LICENSE: no credit is needed in copies you fill in and sign. Provided as is, without warranty; not legal advice. Full terms: https://github.com/ultrametricai/ultrametric/blob/main/open-documents/templates/DISCLAIMER.md'
 
 export interface TemplateAuthority {
   citation: string
@@ -166,9 +166,8 @@ export function validateTemplateRegistry(
       errors.push(`${where}: body file ${t.file} missing`)
       continue
     }
-    const firstPage = text.split('\n[[page-break]]\n')[0]
-    if (!text.startsWith(`**Template notice.** ${TEMPLATE_NOTICE}\n`)) errors.push(`${where}: body must open with the template notice verbatim`)
-    else if (firstPage === text || /^#/m.test(firstPage)) errors.push(`${where}: a page break must separate the template notice from the document`)
+    if (!text.endsWith(`\n\n${TEMPLATE_FOOTER}\n`)) errors.push(`${where}: body must close with the template footer verbatim`)
+    if (!text.startsWith('# ')) errors.push(`${where}: body must open with the document heading`)
     errors.push(...validateTemplateBody(text, t.fields ?? []).map((e) => `${where}: ${e}`))
     for (const name of t.requires_any ?? []) if (!fields.has(name)) errors.push(`${where}: requires_any names unknown field ${name}`)
     errors.push(...validateTemplateValues(t.fields ?? [], t.example ?? {}, t.requires_any).map((e) => `${where}: example ${e}`))

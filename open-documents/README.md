@@ -232,15 +232,14 @@ where no well-accepted form is free to use. For these documents, use the standar
 Where several are listed, the order states no preference. Each record's `license_note` states
 the publisher's terms.
 
-The RSU award and the consents work with any equity plan: they name the company's plan and
-attach no plan text. Confirm the plan permits RSUs before using the RSU award.
+The RSU award and the consents name the company's plan without attaching plan text. Confirm the plan permits RSUs before using the RSU award.
 
 The templates are licensed under CC BY 4.0 with an added permission: a copy filled in,
 negotiated or signed for a transaction needs no credit
 ([templates/LICENSE](templates/LICENSE)). They come as is, with no warranty, and are not legal,
 tax or accounting advice; the full text is in
-[templates/DISCLAIMER.md](templates/DISCLAIMER.md). Each body opens with the same short notice
-on its own page, ahead of and separate from the document the parties sign. Example values in
+[templates/DISCLAIMER.md](templates/DISCLAIMER.md). Each body closes with the same one-line
+footer giving the copyright, the licence and a link to the disclaimer. Example values in
 `registry.json` are fictional.
 
 Template text is either original or comes from a source whose licence permits redistribution
