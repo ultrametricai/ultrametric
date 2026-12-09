@@ -253,6 +253,7 @@ describe('checkBspceGrant', () => {
     const noNominal = { ...facts, classes: [{ id: 'ordinary' }, { id: 'preferred' }] }
     expect(bspceNaturalPersonHolding(noNominal)).toEqual({ low: null, high: null, unclassified: ['fund'] })
     expect(checkBspceGrant({ ...rest, holdings: noNominal }).findings.map((f) => f.code)).toEqual(['HOLDING_UNKNOWN'])
+    expect(checkBspceGrant({ ...rest, holdings: noNominal, holdingContinuous: false }).status).toBe('conditions_not_met')
     expect(() => bspceNaturalPersonHolding({ ...facts, classes: [] })).toThrow(RangeError)
   })
   it('needs review for missing facts and fails an SARL or other beneficiary', () => {
