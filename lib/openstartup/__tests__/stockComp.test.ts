@@ -1766,6 +1766,28 @@ describe('Income tax effects (ASC 718-740; ASC 718-20-55-20 to 55-23 as amended 
     expect(t.deferredTaxAssetEnding).toBe(0)
     expect(t.periods[1].excessTaxBenefit).toBe(-250)
   })
+  it('negative ISO sale prices are rejected on the tax-effects branch', () => {
+    expect(() => runIso(-1)).toThrow(/prices must be >= 0/)
+  })
+  it('ISO shares repurchased by a failed vesting condition cannot be sold later', () => {
+    const input: StockCompInput = {
+      policy: { attribution: 'graded', forfeitures: 'as-occur' },
+      grants: [{ ...isoGrant, performance: [{ asOf: '2025-01-01', probable: false }] }],
+      events: [{ type: 'early-exercise', grantId: 'iso', date: '2025-02-01', quantity: 1_000, sharePrice: 12 }],
+      tax: { rate: 0.21, treatments: [{ grantId: 'iso', treatment: 'iso' }],
+        dispositions: [{ grantId: 'iso', date: '2026-06-01', exerciseDate: '2025-02-01', units: 1_000, fairValueAtExercise: 12, salePrice: 20 }],
+      },
+      report: years('2025-01-01', '2026-12-31'),
+    }
+    const withoutSale = stockCompensationReport({ ...input, tax: { ...input.tax!, dispositions: [] } })
+    expect(withoutSale.earlyExercise[0].repurchasedUnits).toBe(1_000)
+    expect(() => stockCompensationReport(input)).toThrow(/sales exceed the 0 shares/)
+    // A half-vested outcome leaves 500 shares saleable, matching the report's allocation.
+    const partial = { ...input, grants: [{ ...isoGrant, performance: [{ asOf: '2025-01-01', probable: true, quantity: 500 }] }] }
+    expect(() => stockCompensationReport(partial)).toThrow(/sales exceed the 500 shares/)
+    const sold = stockCompensationReport({ ...partial, tax: { ...input.tax!, dispositions: [{ ...input.tax!.dispositions![0], units: 500 }] } })
+    expect(sold.taxEffects.periods[1].disqualifyingDispositionBenefit).toBe(210)
+  })
   it('sales draw on their own exercise dates: newer shares can sell first', () => {
     const t = stockCompensationReport({
       policy: { attribution: 'graded', forfeitures: 'as-occur' },
