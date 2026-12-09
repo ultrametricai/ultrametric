@@ -389,6 +389,33 @@ describe('Example 14: modifications of performance awards (ASC 718-20-55-109 to 
     const two = stockCompensationReport({ policy: { attribution: 'graded', forfeitures: 'as-occur' }, grants: [{ ...sales, performance }], events: [first, reprice, second], report: years('2025-01-01', '2027-11-30') })
     expect(two.periods).toEqual(one.periods)
   })
+  it('a partial acceleration measures a quantified outcome against the modified units', () => {
+    const input: StockCompInput = {
+      policy: { attribution: 'graded', forfeitures: 'as-occur' },
+      grants: [{
+        id: 'partial-outcome', type: 'option', grantDate: '2024-01-01', quantity: 100,
+        exercisePrice: 1, expirationDate: '2030-01-01', fairValuePerUnit: 8,
+        tranches: [{ vestDate: '2025-01-01', quantity: 100 }],
+        performance: [
+          { asOf: '2024-01-01', probable: false },
+          { asOf: '2024-07-01', conditionId: 'new', probable: true, quantity: 50 },
+        ],
+      }],
+      events: [{
+        type: 'modify', grantId: 'partial-outcome', date: '2024-07-01', kind: 'accelerate',
+        quantity: 50, probability: 'improbable-to-probable', fairValueBefore: 8, fairValueAfter: 8,
+        modifiedConditionId: 'new',
+      }],
+      report: years('2024-01-01', '2025-01-02'),
+    }
+    const result = stockCompensationReport(input)
+    expect(result.totalExpense).toBe(400)
+    expect(result.optionRollForwards[0].exercisableEnding.units).toBe(50)
+    const grant = input.grants[0]!
+    const performance = grant.performance!.map((a) => a.conditionId === 'new' ? { ...a, quantity: 60 } : a)
+    expect(() => stockCompensationReport({ ...input, grants: [{ ...grant, performance }] }))
+      .toThrow(/modified condition new.*50 modified units/)
+  })
   it('rejects a quantified modified condition shared by different original condition groups', () => {
     const input: StockCompInput = {
       policy: { attribution: 'graded', forfeitures: 'estimate' },

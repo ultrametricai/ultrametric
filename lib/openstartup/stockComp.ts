@@ -707,11 +707,15 @@ function conditionFactor(m: GrantModel, p: Piece, k: number, cond: string | unde
     // The input does not allocate a quantified modified outcome across different original
     // condition groups. Reusing each group's denominator would count that outcome repeatedly.
     // Ignore pieces not yet created so later splits do not change earlier reporting periods.
-    const originalGroups = new Set(m.pieces
-      .filter((x) => grantedAt(x, k) > 0 && vestConditionAt(x, k) === cond)
-      .map((x) => x.conditionId))
+    const assigned = m.pieces.filter((x) => grantedAt(x, k) > 0 && vestConditionAt(x, k) === cond)
+    const originalGroups = new Set(assigned.map((x) => x.conditionId))
     if (originalGroups.size > 1)
       throw new RangeError(`grant ${m.g.id}: modified condition ${cond} has a quantity spanning multiple original condition groups; its allocation requires review`)
+    // A partial acceleration can put only part of an original group under this condition.
+    const modifiedUnits = assigned.reduce((sum, x) => sum + grantedAt(x, k), 0)
+    if (a.quantity > modifiedUnits)
+      throw new RangeError(`grant ${m.g.id}: modified condition ${cond} quantity must not exceed its ${modifiedUnits} modified units`)
+    return a.quantity / modifiedUnits
   }
   const denom =
     p.conditionId === undefined
