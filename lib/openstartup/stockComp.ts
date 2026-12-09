@@ -1539,6 +1539,12 @@ function changeVesting(m: GrantModel, e: Extract<StockCompEvent, { type: 'modify
       const take = Math.min(rest, leftInTranche)
       // The last slice of the piece is the piece itself; earlier slices split off.
       const target = take === rest ? p : splitPiece(m, p, take, d)
+      // Early-exercised shares hold the earliest positions: the earlier slice takes them first.
+      if (target !== p) {
+        const early = earlyUnits(p, d) + earlyUnits(target, d)
+        const short = Math.min(take, early) - earlyUnits(target, d)
+        if (short > 0) moveEarly(m, p, target, short, d)
+      }
       const vestDay = schedule[si]!.vestDay
       target.vestHistory.push({ from: d, vestDay })
       if (vestDay === d) today.push(target)
@@ -1917,7 +1923,7 @@ function changeDays(m: GrantModel): number[] {
   const out = [m.grantDay]
   for (const p of m.pieces) {
     out.push(p.activeFrom, ...p.vestHistory.map((v) => v.vestDay), ...p.vestHistory.map((v) => v.from))
-    for (const x of [...p.forfeits, ...p.exercises, ...p.expiries, ...p.cancelledVested]) out.push(x.day)
+    for (const x of [...p.forfeits, ...p.exercises, ...p.expiries, ...p.cancelledVested, ...p.early]) out.push(x.day)
     if (p.closed) out.push(p.closed.day)
   }
   for (const h of m.priceHistory) out.push(h.from)
@@ -1998,7 +2004,13 @@ function computeEps(
         last = n
         const u = units(pt)
         unitDays += u * len
-        proceedDays += u * strikeOf(pt) * len
+        // Early-exercised shares that have not vested carry the price already paid for them.
+        const proceeds = m.pieces.reduce((s, p) => {
+          const early = earlyUnvested(m, p, pt)
+          const n = m.g.type === 'rsa' ? outstandingUnvested(m, p, pt) : outstandingAll(m, p, pt)
+          return s + (n - early) * strikeOf(pt) + (early > 0 ? earlyValue(p, pt) : 0)
+        }, 0)
+        proceedDays += proceeds * len
         unvestedDays += n * len
         if (m.g.type === 'option') {
           const v = m.pieces.reduce((s, p) => s + outstandingVested(m, p, pt), 0)
@@ -2030,7 +2042,11 @@ function computeEps(
       for (const p of m.pieces) {
         const v = vestDayAt(p, b)
         // Each vesting, and each day a modification adds or ends a cost layer, splits the average.
-        const days = [v, ...p.layers.flatMap((l) => [l.start, ...(l.endedAt !== undefined ? [l.endedAt] : [])]).filter((x) => x > start)]
+        // So does each day a schedule change rebases a layer's attribution.
+        const days = [
+          v,
+          ...p.layers.flatMap((l) => [l.start, ...(l.endedAt !== undefined ? [l.endedAt] : []), ...[...l.tranche, ...l.award].map((x) => x.from)]).filter((x) => x > start),
+        ]
         for (const x of days) {
           if (x - 1 > start - 1 && x - 1 < b) marks.push(x - 1)
           if (x > start - 1 && x < b) marks.push(x)
