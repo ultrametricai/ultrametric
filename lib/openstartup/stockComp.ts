@@ -89,9 +89,10 @@
 //   units writes the asset off with no deduction (ASC 718-20-55-23). Exercised units take the
 //   cost of the units they draw on, first-vested first (ASC 718-20-55-34). ISOs ordinarily give
 //   no deduction, so no asset is recognized; a disqualifying disposition's deduction is
-//   recognized when it occurs (ASC 718-740-25-3). That deduction is the lesser of the spread at
-//   exercise and the gain on sale (26 U.S.C. §422(c)(2), §421(b)); a disposition within two
-//   years of grant or one year of exercise is disqualifying (26 U.S.C. §422(a)(1)). Valuation
+//   recognized when it occurs (ASC 718-740-25-3). The modeled sale-gain cap requires the caller
+//   to confirm lossWouldBeRecognized under 26 U.S.C. §422(c)(2)(B); other dispositions require
+//   review. A disposition within two years of grant or one year of exercise is disqualifying
+//   (26 U.S.C. §422(a)(1)). Valuation
 //   allowances and deduction limits (such as 26 U.S.C. §162(m)) are the preparer's: the
 //   report computes the gross asset (ASC 718-740-30-2).
 // - Earnings per share (input.eps), with net income, weighted-average common shares, the
@@ -435,7 +436,9 @@ export interface TaxInputs {
    * vesting, and early-exercised options for the shares as they vest. */
   deductions?: { grantId: string; date: string; amount: number }[]
   /** ISO disqualifying dispositions: shares sold before the holding periods end. */
-  dispositions?: { grantId: string; date: string; exerciseDate: string; units: number; fairValueAtExercise: number; salePrice: number; exercisePrice?: number }[]
+  /** exercisePrice identifies the paid-price lot for a partial sale when that date has different exercise prices. */
+  /** Confirm a sale/exchange where a loss, if sustained, would be recognized (§422(c)(2)(B)); other cases require review. */
+  dispositions?: { grantId: string; date: string; exerciseDate: string; units: number; fairValueAtExercise: number; salePrice: number; exercisePrice?: number; lossWouldBeRecognized?: boolean }[]
 }
 
 // Structural schemas: the registry entry contract (value rules stay in the functions).
@@ -560,6 +563,7 @@ export const StockCompInputSchema = z.object({
             date: z.string(),
             exerciseDate: z.string(),
             units: z.number(),
+            lossWouldBeRecognized: z.boolean().optional(),
             fairValueAtExercise: z.number(),
             salePrice: z.number(),
             exercisePrice: z.number().optional(),
@@ -2346,7 +2350,7 @@ function taxRecords(m: GrantModel, policy: StockCompPolicy): TaxRecord[] {
       // give a deduction: their asset is written off at the vest date.
       const kept = wholeOutcome(m, p, vd, isVested, 'cost') - vestedUnits(m, p, vd)
       if (kept > 0) {
-        const value = p.layers.reduce((s, l) => (l.condition !== 'vest' && l.start <= vd && !(l.endedAt !== undefined && l.endedAt <= vd) ? s + l.fv : s), 0)
+        const value = p.layers.reduce((s, l) => (l.fixedUnits === undefined && l.condition !== 'vest' && l.start <= vd && !(l.endedAt !== undefined && l.endedAt <= vd) ? s + l.fv : s), 0)
         out.push({ day: vd, cost: kept * value, deduction: 0, what: '' })
       }
       const early = earlyAtVest(m, p, vd)
@@ -2417,7 +2421,9 @@ function computeTaxEffects(
     if (treatment === 'iso' && m.g.type !== 'option') throw new RangeError(`grant ${m.g.id}: only options can be ISOs`)
     const row = { grantId: m.g.id, treatment, deferredTaxAssetEnding: 0, deductions: 0, excessTaxBenefit: 0 }
     if (treatment === 'iso') {
-      const sold = new Map<number, number>()
+      const sold = new Map<string, number>()
+      const benefits: { period: number; deduction: number }[] = []
+      let eligibilityKnown = true
       const dispositions = (tax?.dispositions ?? []).filter((y) => y.grantId === m.g.id).sort((a, b) => a.date.localeCompare(b.date))
       for (const x of dispositions) {
         const label = `disposition on ${x.date} for grant ${m.g.id}`
@@ -2433,31 +2439,42 @@ function computeTaxEffects(
           for (const y of p.exercises) if (y.day === ex) lots.push({ units: y.units, price: y.price ?? latestAt(m.priceHistory, y.day).price })
           for (const l of earlyLots(m, p, d)) if (l.exercised === ex) lots.push({ units: l.units, price: l.price })
         }
-        const acquired = Math.floor(lots.reduce((n, l) => n + l.units, 0) + 1e-6)
-        const soldFromLot = (sold.get(ex) ?? 0) + x.units
-        sold.set(ex, soldFromLot)
-        if (soldFromLot > acquired) throw new RangeError(`${label}: sales exceed the ${acquired} shares exercised on ${x.exerciseDate}`)
+        const byPrice = new Map<number, number>()
+        for (const l of lots) byPrice.set(l.price, (byPrice.get(l.price) ?? 0) + l.units)
+        if (x.exercisePrice !== undefined && !byPrice.has(x.exercisePrice))
+          throw new RangeError(`${label}: exercisePrice does not match an exercise lot on ${x.exerciseDate}`)
+        const selected = [...byPrice].filter(([price]) => x.exercisePrice === undefined || price === x.exercisePrice)
+        const acquired = Math.floor(selected.reduce((n, [, units]) => n + units, 0) + 1e-6)
+        const remaining = selected.map(([price, units]) => ({ price, units: Math.max(0, units - (sold.get(`${ex}:${price}`) ?? 0)) }))
+        const available = Math.floor(remaining.reduce((n, l) => n + l.units, 0) + 1e-6)
+        if (x.units > available) throw new RangeError(`${label}: sales exceed the ${acquired} shares exercised on ${x.exerciseDate} after earlier sales`)
+        if (x.exercisePrice === undefined && remaining.filter((l) => l.units > 1e-6).length > 1 && x.units < available)
+          throw new RangeError(`${label}: identify the lot with exercisePrice for a partial sale across different exercise prices`)
         // 26 U.S.C. §422(a)(1): disqualifying if within 2 years of grant or 1 year of exercise.
         if (iso(d) >= addMonthsClamped(m.g.grantDate, 24) && iso(d) >= addMonthsClamped(x.exerciseDate, 12))
           throw new RangeError(`${label}: the holding periods of 26 U.S.C. §422(a)(1) are met, so the sale is not a disqualifying disposition`)
-        // Lot by lot, at the price paid for it unless stated. §422(c)(2) caps each share's
-        // ordinary income (and the employer's §421(b) deduction) at its gain on sale.
-        let skip = soldFromLot - x.units
+        const applyGainCap = x.lossWouldBeRecognized === true
+        if (!applyGainCap) {
+          eligibilityKnown = false
+          missing.push(`${label}: lossWouldBeRecognized must confirm a sale or exchange meeting §422(c)(2)(B); other dispositions are not modeled`)
+        }
+        // Apply the gain cap to each selected price lot, then total its deduction.
         let left = x.units
         let deduction = 0
-        for (const l of lots) {
-          const passed = Math.min(skip, l.units)
-          skip -= passed
-          const units = Math.min(left, l.units - passed)
+        for (const l of remaining) {
+          const units = Math.min(left, l.units)
           left -= units
-          const strike = x.exercisePrice ?? l.price
-          deduction += units * Math.max(0, Math.min(x.fairValueAtExercise - strike, x.salePrice - strike))
+          const key = `${ex}:${l.price}`
+          sold.set(key, (sold.get(key) ?? 0) + units)
+          if (applyGainCap) deduction += units * Math.max(0, Math.min(x.fairValueAtExercise - l.price, x.salePrice - l.price))
         }
         const i = bounds.findIndex((b) => d >= b.start && d <= b.end)
-        if (i >= 0) {
-          periods[i]!.disqualifyingDispositionBenefit += r * deduction
-          row.deductions += deduction
-        }
+        if (i >= 0 && applyGainCap) benefits.push({ period: i, deduction })
+      }
+      if (!eligibilityKnown) continue
+      for (const benefit of benefits) {
+        periods[benefit.period]!.disqualifyingDispositionBenefit += r * benefit.deduction
+        row.deductions += benefit.deduction
       }
       grants.push(row)
       continue

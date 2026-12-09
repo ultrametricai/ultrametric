@@ -1660,7 +1660,7 @@ describe('Income tax effects (ASC 718-740; ASC 718-20-55-20 to 55-23 as amended 
       tax: {
         rate: 0.21,
         treatments: [{ grantId: 'iso', treatment: 'iso' }],
-        dispositions: [{ grantId: 'iso', date: saleDate, exerciseDate: '2026-02-01', units: 1_000, fairValueAtExercise: 14, salePrice }],
+        dispositions: [{ grantId: 'iso', date: saleDate, exerciseDate: '2026-02-01', units: 1_000, lossWouldBeRecognized: true, fairValueAtExercise: 14, salePrice }],
       },
       report: years('2025-01-01', '2027-12-31'),
     }).taxEffects
@@ -1691,8 +1691,8 @@ describe('Income tax effects (ASC 718-740; ASC 718-20-55-20 to 55-23 as amended 
           rate: 0.21,
           treatments: [{ grantId: 'iso', treatment: 'iso' }],
           dispositions: [
-            { grantId: 'iso', date: '2026-09-01', exerciseDate: '2026-02-01', units: 1_000, fairValueAtExercise: 14, salePrice: 20 },
-            { grantId: 'iso', date: '2026-10-01', exerciseDate: '2026-02-01', units: 1_000, fairValueAtExercise: 14, salePrice: 20 },
+            { grantId: 'iso', date: '2026-09-01', exerciseDate: '2026-02-01', units: 1_000, lossWouldBeRecognized: true, fairValueAtExercise: 14, salePrice: 20 },
+            { grantId: 'iso', date: '2026-10-01', exerciseDate: '2026-02-01', units: 1_000, lossWouldBeRecognized: true, fairValueAtExercise: 14, salePrice: 20 },
           ],
         },
         report: years('2025-01-01', '2027-12-31'),
@@ -1707,7 +1707,7 @@ describe('Income tax effects (ASC 718-740; ASC 718-20-55-20 to 55-23 as amended 
       tax: {
         rate: 0.21,
         treatments: [{ grantId: 'iso', treatment: 'iso' }],
-        dispositions: [{ grantId: 'iso', date: '2026-06-01', exerciseDate: '2025-02-01', units: 1_000, fairValueAtExercise: 12, salePrice: 20 }],
+        dispositions: [{ grantId: 'iso', date: '2026-06-01', exerciseDate: '2025-02-01', units: 1_000, lossWouldBeRecognized: true, fairValueAtExercise: 12, salePrice: 20 }],
       },
       report: years('2025-01-01', '2026-12-31'),
     }).taxEffects
@@ -1722,7 +1722,7 @@ describe('Income tax effects (ASC 718-740; ASC 718-20-55-20 to 55-23 as amended 
       tax: {
         rate: 0.21,
         treatments: [{ grantId: 'iso', treatment: 'iso' }],
-        dispositions: [{ grantId: 'iso', date: '2026-09-01', exerciseDate: '2026-02-01', units: 2_000, fairValueAtExercise: 14, salePrice: 10 }],
+        dispositions: [{ grantId: 'iso', date: '2026-09-01', exerciseDate: '2026-02-01', units: 2_000, lossWouldBeRecognized: true, fairValueAtExercise: 14, salePrice: 10 }],
       },
       report: years('2025-01-01', '2026-12-31'),
     }).taxEffects
@@ -1739,7 +1739,7 @@ describe('Income tax effects (ASC 718-740; ASC 718-20-55-20 to 55-23 as amended 
       tax: {
         rate: 0.2,
         treatments: [{ grantId: 'iso', treatment: 'iso' }],
-        dispositions: [{ grantId: 'iso', date: '2026-06-01', exerciseDate: '2026-02-01', units: 500, fairValueAtExercise: 14, salePrice: 20 }],
+        dispositions: [{ grantId: 'iso', date: '2026-06-01', exerciseDate: '2026-02-01', units: 500, lossWouldBeRecognized: true, fairValueAtExercise: 14, salePrice: 20 }],
       },
       report: years('2025-01-01', '2026-12-31'),
     }).taxEffects
@@ -1758,7 +1758,7 @@ describe('Income tax effects (ASC 718-740; ASC 718-20-55-20 to 55-23 as amended 
         tax: {
           rate: 0.2,
           treatments: [{ grantId: 'iso', treatment: 'iso' }],
-          dispositions: [{ grantId: 'iso', date: '2025-09-01', exerciseDate: '2025-02-01', units: 1_000, fairValueAtExercise: 12, salePrice: 20 }],
+          dispositions: [{ grantId: 'iso', date: '2025-09-01', exerciseDate: '2025-02-01', units: 1_000, lossWouldBeRecognized: true, fairValueAtExercise: 12, salePrice: 20 }],
         },
         report: years('2025-01-01', '2025-12-31'),
       }),
@@ -1773,7 +1773,7 @@ describe('Income tax effects (ASC 718-740; ASC 718-20-55-20 to 55-23 as amended 
         policy: { attribution: 'graded', forfeitures: 'as-occur' },
         grants: [{ ...isoGrant, performance: [{ asOf: '2025-01-01', probable: false }] }],
         events: [{ type: 'early-exercise', grantId: 'iso', date: '2025-02-01', quantity: 1_000 }],
-        tax: { rate: 0.2, treatments: [{ grantId: 'iso', treatment: 'iso' }], dispositions: [{ grantId: 'iso', date: '2026-02-01', exerciseDate: '2025-02-01', units: 1_000, fairValueAtExercise: 12, salePrice: 20 }] },
+        tax: { rate: 0.2, treatments: [{ grantId: 'iso', treatment: 'iso' }], dispositions: [{ grantId: 'iso', date: '2026-02-01', exerciseDate: '2025-02-01', units: 1_000, lossWouldBeRecognized: true, fairValueAtExercise: 12, salePrice: 20 }] },
         report: years('2025-01-01', '2026-12-31'),
       }),
     ).toThrow(/sales exceed the 0 shares/)
@@ -1797,7 +1797,7 @@ describe('Income tax effects (ASC 718-740; ASC 718-20-55-20 to 55-23 as amended 
       grants: [{ ...isoGrant, performance: [{ asOf: '2025-01-01', probable: false }] }],
       events: [{ type: 'early-exercise', grantId: 'iso', date: '2025-02-01', quantity: 1_000, sharePrice: 12 }],
       tax: { rate: 0.21, treatments: [{ grantId: 'iso', treatment: 'iso' }],
-        dispositions: [{ grantId: 'iso', date: '2026-06-01', exerciseDate: '2025-02-01', units: 1_000, fairValueAtExercise: 12, salePrice: 20 }],
+        dispositions: [{ grantId: 'iso', date: '2026-06-01', exerciseDate: '2025-02-01', units: 1_000, lossWouldBeRecognized: true, fairValueAtExercise: 12, salePrice: 20 }],
       },
       report: years('2025-01-01', '2026-12-31'),
     }
@@ -1820,12 +1820,48 @@ describe('Income tax effects (ASC 718-740; ASC 718-20-55-20 to 55-23 as amended 
           { type: 'modify', grantId: 'iso', date: '2026-02-01', kind: 'reprice', fairValueBefore: 1, fairValueAfter: 1, newExercisePrice: 5 },
           { type: 'exercise', grantId: 'iso', date: '2026-02-01', quantity: 500, sharePrice: 14 },
         ],
-        tax: { rate: 0.2, treatments: [{ grantId: 'iso', treatment: 'iso' }], dispositions: units.map((n, i) => ({ grantId: 'iso', date: `2026-0${6 + i}-01`, exerciseDate: '2026-02-01', units: n, fairValueAtExercise: 14, salePrice: 8 })) },
+        tax: { rate: 0.2, treatments: [{ grantId: 'iso', treatment: 'iso' }], dispositions: units.map((n, i) => ({ grantId: 'iso', date: `2026-0${6 + i}-01`, exerciseDate: '2026-02-01', units: n, lossWouldBeRecognized: true, fairValueAtExercise: 14, salePrice: 8 })) },
         report: years('2025-01-01', '2026-12-31'),
       }).taxEffects.periods[1].disqualifyingDispositionBenefit
-    // 500 × $0 + 500 × $3 at 20%, sold together or apart.
+    // 500 × $0 + 500 × $3 at 20% when sold together. A partial sale must identify its lots.
     expect(run([1_000])).toBe(300)
-    expect(run([600, 400])).toBe(300)
+    expect(() => run([600, 400])).toThrow(/identify.*exercisePrice/)
+  })
+  it('partial same-day ISO sales identify the exercise-price lot and cannot oversell it', () => {
+    const sale = (units: number, exercisePrice?: number, date = '2026-06-01') => ({
+      grantId: 'iso', date, exerciseDate: '2026-02-01', units, lossWouldBeRecognized: true, fairValueAtExercise: 14, salePrice: 8, exercisePrice,
+    })
+    const report = (dispositions: NonNullable<StockCompInput['tax']>['dispositions']) => stockCompensationReport({
+      policy: { attribution: 'graded', forfeitures: 'as-occur' }, grants: [isoGrant],
+      events: [
+        { type: 'exercise', grantId: 'iso', date: '2026-02-01', quantity: 500, sharePrice: 14 },
+        { type: 'modify', grantId: 'iso', date: '2026-02-01', kind: 'reprice', fairValueBefore: 1, fairValueAfter: 1, newExercisePrice: 5 },
+        { type: 'exercise', grantId: 'iso', date: '2026-02-01', quantity: 500, sharePrice: 14 },
+      ],
+      tax: { rate: 0.2, treatments: [{ grantId: 'iso', treatment: 'iso' }], dispositions },
+      report: years('2025-01-01', '2026-12-31'),
+    }).taxEffects
+    expect(report([sale(1_000)]).periods[1].disqualifyingDispositionBenefit).toBe(300)
+    expect(() => report([sale(500)])).toThrow(/identify.*exercisePrice/)
+    expect(report([sale(500, 5), sale(500, 10, '2026-07-01')]).periods[1].disqualifyingDispositionBenefit).toBe(300)
+    expect(() => report([sale(600, 5)])).toThrow(/sales exceed the 500 shares/)
+    expect(() => report([sale(300, 5), sale(300, 5, '2026-07-01')])).toThrow(/sales exceed the 500 shares/)
+    expect(() => report([sale(1, 7)])).toThrow(/does not match/)
+  })
+  it.each([undefined, false])('ISO gain-cap eligibility %s leaves the tax result for review', (lossWouldBeRecognized) => {
+    const result = stockCompensationReport({
+      policy: { attribution: 'graded', forfeitures: 'as-occur' }, grants: [isoGrant],
+      events: [{ type: 'exercise', grantId: 'iso', date: '2026-02-01', quantity: 1_000, sharePrice: 14 }],
+      tax: { rate: 0.21, treatments: [{ grantId: 'iso', treatment: 'iso' }],
+        dispositions: [{ grantId: 'iso', date: '2026-06-01', exerciseDate: '2026-02-01', units: 1_000,
+          fairValueAtExercise: 14, salePrice: 20, lossWouldBeRecognized }],
+      },
+      report: years('2025-01-01', '2026-12-31'),
+    }).taxEffects
+    expect(result.status).toBe('needs_review')
+    expect(result.missing.join(' ')).toMatch(/lossWouldBeRecognized/)
+    expect(result.grants).toEqual([])
+    expect(result.periods[1].disqualifyingDispositionBenefit).toBe(0)
   })
   it('sales draw on their own exercise dates: newer shares can sell first', () => {
     const t = stockCompensationReport({
@@ -1839,8 +1875,8 @@ describe('Income tax effects (ASC 718-740; ASC 718-20-55-20 to 55-23 as amended 
         rate: 0.2,
         treatments: [{ grantId: 'iso', treatment: 'iso' }],
         dispositions: [
-          { grantId: 'iso', date: '2026-06-01', exerciseDate: '2026-05-01', units: 500, fairValueAtExercise: 16, salePrice: 20 },
-          { grantId: 'iso', date: '2026-07-01', exerciseDate: '2026-02-01', units: 500, fairValueAtExercise: 14, salePrice: 20 },
+          { grantId: 'iso', date: '2026-06-01', exerciseDate: '2026-05-01', units: 500, lossWouldBeRecognized: true, fairValueAtExercise: 16, salePrice: 20 },
+          { grantId: 'iso', date: '2026-07-01', exerciseDate: '2026-02-01', units: 500, lossWouldBeRecognized: true, fairValueAtExercise: 14, salePrice: 20 },
         ],
       },
       report: years('2025-01-01', '2026-12-31'),
@@ -1902,6 +1938,26 @@ describe('Income tax effects (ASC 718-740; ASC 718-20-55-20 to 55-23 as amended 
     }).taxEffects
     expect(t.deferredTaxAssetEnding).toBe(0)
     expect(t.periods[3].excessTaxBenefit).toBe(-51_415)
+  })
+  it('failed units exclude a cost layer added only to the units that vested', () => {
+    const t = stockCompensationReport({
+      policy: { attribution: 'graded', forfeitures: 'as-occur' },
+      grants: [{ ...isoGrant, id: 'nso', quantity: 100, fairValuePerUnit: 1,
+        tranches: [{ vestDate: '2026-01-01', quantity: 100 }],
+        performance: [{ asOf: '2025-01-01', probable: true },
+          { asOf: '2026-01-01', conditionId: 'raised', probable: true, quantity: 50 }],
+      }],
+      events: [
+        { type: 'modify', grantId: 'nso', date: '2025-06-01', kind: 'other', probability: 'probable-to-improbable',
+          fairValueBefore: 1, fairValueAfter: 1, modifiedConditionId: 'raised' },
+        { type: 'modify', grantId: 'nso', date: '2026-01-01', kind: 'other', fairValueBefore: 1, fairValueAfter: 2 },
+      ],
+      tax: { rate: 0.25, treatments: [{ grantId: 'nso', treatment: 'deductible' }] },
+      report: years('2025-01-01', '2026-12-31'),
+    }).taxEffects
+    // Only the 50 failed units' original $1 cost is written off; the 50 vested units carry $2 each.
+    expect(t.periods[1].deferredTaxAssetWrittenOff).toBe(12.5)
+    expect(t.deferredTaxAssetEnding).toBe(25)
   })
   it('a cancelled unvested award writes its deferred tax asset off at cancellation', () => {
     const t = stockCompensationReport({

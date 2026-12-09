@@ -1638,7 +1638,7 @@ export const CONFORMANCE_MODULES: readonly ConformanceModuleDef[] = [
             tax: {
               rate: 0.21,
               treatments: [{ grantId: 'iso', treatment: 'iso' }],
-              dispositions: [{ grantId: 'iso', date: '2026-09-01', exerciseDate: '2026-02-01', units: 1_000, fairValueAtExercise: 14, salePrice: 20 }],
+              dispositions: [{ grantId: 'iso', date: '2026-09-01', exerciseDate: '2026-02-01', units: 1_000, lossWouldBeRecognized: true, fairValueAtExercise: 14, salePrice: 20 }],
             },
             report: { from: '2025-01-01', to: '2026-12-31', frequency: 'year' },
           },

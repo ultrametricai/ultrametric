@@ -1507,15 +1507,20 @@ deduction (ASC 718-740-25-2, 25-4, 30-1), written off when the deduction arises,
 excess benefit or deficiency in income tax expense (ASC 718-740-35-2 as amended by ASU
 2016-09), the whole asset charged to expense on expiry (ASC 718-20-55-23), no asset for ISOs
 and a disqualifying disposition's deduction recognized when it occurs (ASC 718-740-25-3),
-capped at the gain on sale (26 U.S.C. §422(c)(2), §421(b)) and tested against the holding
-periods (26 U.S.C. §422(a)(1)); diluted EPS by the treasury stock method per award, from the
-grant date and weighted for the days outstanding, with assumed proceeds of the exercise price
-plus the average unrecognized cost of the units actually outstanding (ASC 260-10-45-22 to
-45-29A, as amended by ASU 2016-09), antidilutive awards and loss periods excluded (45-17 to
-45-19, 45-25); basic and diluted EPS by the two-class method for unvested awards with
-nonforfeitable dividends (45-60B, 45-61A, 45-67, 45-68B), diluted EPS taking the more
-dilutive result. Strike cash already received from early exercise is excluded from hypothetical
-exercise proceeds; the remaining compensation cost is included (Equity Methods, EPS Treatment).
+tested against the holding periods (26 U.S.C. §422(a)(1)). The gain-on-sale cap applies only
+when `lossWouldBeRecognized` confirms a sale or exchange meeting §422(c)(2)(B); unknown
+or other dispositions return `needs_review` without a computed deduction for that grant.
+A partial sale across different exercise prices on one exercise date must identify the paid-price
+lot with `exercisePrice`; it cannot consume shares from another price lot.
+
+Diluted EPS uses the treasury stock method per award, from the grant date and weighted for
+the days outstanding, with assumed proceeds of unpaid exercise prices plus the average
+unrecognized cost of the units actually outstanding (ASC 260-10-45-22 to 45-29A, as amended
+by ASU 2016-09), antidilutive awards and loss periods excluded (45-17 to 45-19, 45-25).
+Basic and diluted EPS use the two-class method for unvested awards with nonforfeitable
+dividends (45-60B, 45-61A, 45-67, 45-68B), with diluted EPS taking the more dilutive result.
+Strike cash already received from early exercise is excluded from hypothetical exercise
+proceeds; remaining compensation cost is included (Equity Methods, EPS Treatment).
 
 **Worked example.** The Codification's Example 1, Case B (ASC 718-20-55-25 to 55-32),
 replayed in `lib/openstartup/__tests__/stockComp.test.ts` with 20X5 mapped to 2025: Entity T
