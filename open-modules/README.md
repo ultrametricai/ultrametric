@@ -326,8 +326,10 @@ corporate-tax liability, individual holding (15% from 1 January 2026, 25% before
 market capitalisation (below €150 million), restructuring origin, the beneficiary's role,
 and an exercise price below an equivalent share issue in the six months before grant. An
 omitted issue history returns `needs_review`; an empty list states that there were none.
-`bspceNaturalPersonHolding` computes the holding ratio from the holdings at grant, by
-nominal value (by share count when one class is held): individuals and legal persons held
+`bspceNaturalPersonHolding` computes the holding ratio from the holdings at grant, by share
+count and by nominal value, because BOFiP does not say which applies. The condition is
+decided only when both give the same answer; otherwise, or when several classes lack a
+nominal value above zero, it returns `needs_review`. The ratio is individuals and legal persons held
 at least 75% by individuals over the capital less the holdings of venture structures with
 no dependence link (BOI-RSA-ES-20-40-10 § 140-160). Unclassified holders widen the result
 to a range; the condition fails only when the top of the range is below the floor. The
@@ -342,7 +344,7 @@ consumer records them with a jurisdiction and a tax-favoured flag and treats the
 Finance Act 2026 s 13, Finance (No. 2) Act 2023 s 16, Finance Act 2024 s 13, HMRC manual
 pages ETASSUM51020, ETASSUM41230, ETASSUM56010 and SVM110050, and the BOFiP commentary
 BOI-RSA-ES-20-40-10 and BOI-RSA-ES-20-40-20 on CGI art. 163 bis G (versions of 28 May
-2026; article version of 21 February 2026 after loi n° 2026-103 art. 25).
+2026; the statute was not read, and the French rules await legal review).
 `capTableInternational.test.ts` replays the ETASSUM41230 example (a £60,000 CSOP option
 leaves £190,000 of EMI headroom), the BOFiP fifteen-year registration example and the
 BOFiP § 170 holding-ratio example.

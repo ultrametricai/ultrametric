@@ -228,7 +228,7 @@ describe('checkBspceGrant', () => {
         { id: 'scr', kind: 'excluded_investor' as const },
       ],
     }
-    expect(bspceNaturalPersonHolding(facts)).toEqual({ low: '15', high: '15', unclassified: [] })
+    expect(bspceNaturalPersonHolding(facts)).toMatchObject({ low: '15', high: '15', unclassified: [] })
     const { naturalPersonHoldingPct: _pct, ...rest } = eligible
     expect(checkBspceGrant({ ...rest, holdings: facts, holdingContinuous: true })).toMatchObject({ status: 'conditions_met', findings: [] })
     expect(checkBspceGrant({ ...rest, holdings: facts }).findings.map((f) => f.code)).toEqual(['HOLDING_CONTINUITY_UNKNOWN'])
@@ -245,13 +245,28 @@ describe('checkBspceGrant', () => {
       classes: [{ id: 'ordinary', nominalValue: '0.01' }, { id: 'preferred', nominalValue: '0.09' }],
       holders: [{ id: 'founder', kind: 'individual' as const }, { id: 'fund' }],
     }
-    expect(bspceNaturalPersonHolding(facts)).toEqual({ low: '10', high: '100', unclassified: ['fund'] })
+    expect(bspceNaturalPersonHolding(facts)).toEqual({
+      low: '10',
+      high: '100',
+      byShares: { low: '50', high: '100' },
+      byNominalValue: { low: '10', high: '100' },
+      unclassified: ['fund'],
+    })
     const { naturalPersonHoldingPct: _pct, ...rest } = eligible
     expect(checkBspceGrant({ ...rest, holdings: facts, holdingContinuous: true }).findings.map((f) => f.code)).toEqual(['HOLDING_UNCLASSIFIED'])
     const other = { ...facts, holders: [{ id: 'founder', kind: 'individual' as const }, { id: 'fund', kind: 'other' as const }] }
-    expect(checkBspceGrant({ ...rest, holdings: other }).status).toBe('conditions_not_met')
+    // 50% by share count and 10% by nominal value fall on either side of the 15% floor.
+    const split = checkBspceGrant({ ...rest, holdings: other, holdingContinuous: true })
+    expect(split).toMatchObject({ status: 'needs_review', findings: [{ code: 'HOLDING_MEASURE' }] })
+    expect(split.findings[0]?.message).toContain('50% of the capital by share count and 10% by nominal value')
+    // Both measures below the floor fail; both at or above it meet the condition.
+    const shares = (founder: string) => ({ ...other, holdings: [{ ...other.holdings[0]!, shares: founder }, other.holdings[1]!] })
+    expect(checkBspceGrant({ ...rest, holdings: shares('100000'), holdingContinuous: true }).findings.map((f) => f.code)).toEqual(['NATURAL_PERSON_HOLDING'])
+    expect(checkBspceGrant({ ...rest, holdings: shares('2000000'), holdingContinuous: true }).status).toBe('conditions_met')
     const noNominal = { ...facts, classes: [{ id: 'ordinary' }, { id: 'preferred' }] }
-    expect(bspceNaturalPersonHolding(noNominal)).toEqual({ low: null, high: null, unclassified: ['fund'] })
+    expect(bspceNaturalPersonHolding(noNominal)).toMatchObject({ low: null, high: null, byNominalValue: null, unclassified: ['fund'] })
+    const zeroNominal = { ...facts, classes: [{ id: 'ordinary', nominalValue: '0' }, { id: 'preferred', nominalValue: '1' }] }
+    expect(bspceNaturalPersonHolding(zeroNominal)).toMatchObject({ low: null, high: null })
     expect(checkBspceGrant({ ...rest, holdings: noNominal }).findings.map((f) => f.code)).toEqual(['HOLDING_UNKNOWN'])
     expect(checkBspceGrant({ ...rest, holdings: noNominal, holdingContinuous: false }).status).toBe('conditions_not_met')
     expect(() => bspceNaturalPersonHolding({ ...facts, classes: [] })).toThrow(RangeError)
