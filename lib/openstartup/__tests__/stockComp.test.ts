@@ -1321,6 +1321,31 @@ describe('Early exercise of unvested options (ASC 718-10-55-31(a))', () => {
     )
     expect(r.earlyExercise[0]).toMatchObject({ repurchasedUnits: 100, liabilityReleased: 200, liabilityEnding: 400 })
   })
+  it('a vesting change keeps early-exercised shares in the earliest positions', () => {
+    // 1,000 options vesting together, 500 early-exercised, rescheduled into two annual halves:
+    // the early-exercised 500 take the first.
+    const g = small([{ vestDate: '2027-01-01', quantity: 1_000 }])
+    const r = runSmall(
+      g,
+      [
+        { type: 'early-exercise', grantId: 's', date: '2026-03-01', quantity: 500 },
+        {
+          type: 'modify',
+          grantId: 's',
+          date: '2026-06-01',
+          kind: 'change-vesting',
+          newTranches: [
+            { vestDate: '2027-01-01', quantity: 500 },
+            { vestDate: '2028-01-01', quantity: 500 },
+          ],
+        },
+      ],
+      '2027-01-01',
+      '2027-12-31',
+    )
+    expect(r.earlyExercise[0]).toMatchObject({ vestedUnits: 500, reclassifiedToEquity: 2_000, liabilityEnding: 0 })
+    expect(r.optionRollForwards[0].exercisableEnding.units).toBe(0)
+  })
   it('repeated repurchases after a vesting extension take the oldest shares first', () => {
     const g = small([{ vestDate: '2027-01-01', quantity: 200 }])
     const r = runSmall(
@@ -1884,6 +1909,21 @@ describe('Earnings per share (ASC 260-10-45-22 to 45-29A; 45-60B to 45-68B)', ()
     }).eps.periods[0]
     expect(r.grants[0].averageUnrecognizedCost).toBe(5_000)
     expect(r.incrementalShares).toBe(250)
+  })
+  it('early-exercised shares keep the price paid for them in assumed proceeds', () => {
+    const g: StockCompGrant = { ...ex8, id: 'ee', quantity: 24_000, exercisePrice: 1, fairValuePerUnit: 0, forfeitureEstimates: undefined, tranches: [{ vestDate: '2028-01-01', quantity: 24_000 }] }
+    const row = stockCompensationReport({
+      policy: { attribution: 'graded', forfeitures: 'as-occur' },
+      grants: [g],
+      events: [
+        { type: 'early-exercise', grantId: 'ee', date: '2025-01-01', quantity: 12_000 },
+        { type: 'modify', grantId: 'ee', date: '2025-01-01', kind: 'reprice', fairValueBefore: 0, fairValueAfter: 0, newExercisePrice: 0.5 },
+      ],
+      eps: { periods: [{ from: '2025-01-02', to: '2025-12-31', netIncome: 1_000_000, weightedAverageShares: 1_000_000, averageSharePrice: 2 }] },
+      report: years('2025-01-01', '2025-12-31'),
+    }).eps.periods[0].grants[0]
+    // 12,000 × $1 + 12,000 × $0.50.
+    expect(row.assumedProceeds).toBe(18_000)
   })
   it('vested options of a participating grant dilute the two-class result', () => {
     // 1,000 common shares, 100 unvested participating shares kept out of the treasury stock
