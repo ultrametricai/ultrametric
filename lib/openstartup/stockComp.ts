@@ -384,6 +384,7 @@ export interface TaxInputs {
    * vesting, and early-exercised options for the shares as they vest. */
   deductions?: { grantId: string; date: string; amount: number }[]
   /** ISO disqualifying dispositions: shares sold before the holding periods end. */
+  /** exercisePrice identifies the paid-price lot for a partial sale when that date has different exercise prices. */
   dispositions?: { grantId: string; date: string; exerciseDate: string; units: number; fairValueAtExercise: number; salePrice: number; exercisePrice?: number }[]
 }
 
@@ -1249,16 +1250,11 @@ function lapse(m: GrantModel, by: number, framework: Framework): void {
   const last = latestAt(m.expiryHistory, by).day
   if (!Number.isFinite(last) || last >= by) return
   const d = Math.max(last + 1, m.grantDay)
-  // Units due to vest the day after expiration were unvested when the award ended.
-  for (const p of [...m.pieces]) {
-    const options = outstandingUnvested(m, p, last) - earlyUnvested(m, p, last)
-    if (!isVested(p, last) && isVested(p, d) && options > 0) splitPiece(m, p, options, d).vestHistory.push({ from: d, vestDay: d + 1 })
-  }
   const at = { grantId: m.g.id, date: iso(d) }
-  const unvested = m.pieces.reduce((s, p) => s + outstandingUnvested(m, p, d) - earlyUnvested(m, p, d), 0)
-  const vested = m.pieces.reduce((s, p) => s + outstandingVested(m, p, d), 0)
-  if (unvested > 0) applyEvent(m, { type: 'forfeit', ...at, quantity: unvested }, framework)
-  if (vested > 0) applyEvent(m, { type: 'expire', ...at, quantity: vested }, framework)
+  const unvested = m.pieces.reduce((s, p) => s + outstandingUnvested(m, p, last) - earlyUnvested(m, p, last), 0)
+  const vested = m.pieces.reduce((s, p) => s + outstandingVested(m, p, last), 0)
+  if (unvested > 0) applyEvent(m, { type: 'forfeit', ...at, quantity: unvested }, framework, last)
+  if (vested > 0) applyEvent(m, { type: 'expire', ...at, quantity: vested }, framework, last)
   m.lapsed = { day: d, unvested, total: unvested + vested }
 }
 /** A record of units that have already lapsed: any expiry, the lapse-day forfeiture of the
@@ -1272,16 +1268,18 @@ function recordsLapse(m: GrantModel, e: StockCompEvent, d: number): boolean {
   return e.quantity > m.pieces.reduce((s, p) => s + earlyUnvested(m, p, d), 0)
 }
 
-function applyEvent(m: GrantModel, e: StockCompEvent, framework: Framework): void {
+function applyEvent(m: GrantModel, e: StockCompEvent, framework: Framework, eligibilityDay?: number): void {
   const d = day(e.date, `event ${e.type} ${e.grantId}.date`)
   const label = `event ${e.type} on ${e.date} for grant ${m.g.id}`
+  // Automatic lapse records removals the next day, using eligibility at expiration.
+  const eligible = eligibilityDay ?? d
   if (d < m.grantDay) throw new RangeError(`${label}: dated before the grant`)
   const live = () => m.pieces.filter((p) => !(p.closed && p.closed.day <= d))
   // The exercise price in force now, after the events already applied today.
   const strikeNow = m.g.type === 'rsu' || m.g.type === 'rsa' ? 0 : latestAt(m.priceHistory, d).price
   if (e.type === 'forfeit') {
-    const unvested = live().filter((p) => outstandingUnvested(m, p, d) > 0)
-    const available = unvested.reduce((s, p) => s + (e.earlyExercised ? earlyUnvested(m, p, d) : outstandingUnvested(m, p, d)), 0)
+    const unvested = live().filter((p) => outstandingUnvested(m, p, eligible) > 0)
+    const available = unvested.reduce((s, p) => s + (e.earlyExercised ? earlyUnvested(m, p, eligible) : outstandingUnvested(m, p, eligible)), 0)
     const qty = e.quantity ?? available
     if (!Number.isInteger(qty) || qty < 0 || qty > available)
       throw new RangeError(`${label}: forfeit quantity must be an integer up to the ${available} unvested ${e.earlyExercised ? 'early-exercised shares' : 'units'}`)
@@ -1301,8 +1299,8 @@ function applyEvent(m: GrantModel, e: StockCompEvent, framework: Framework): voi
       }
       return splitOn(m, d, total, unvested.map(cap))
     }
-    const earlyCap = (p: Piece) => earlyUnvested(m, p, d)
-    const plainCap = (p: Piece) => outstandingUnvested(m, p, d) - earlyCap(p)
+    const earlyCap = (p: Piece) => earlyUnvested(m, p, eligible)
+    const plainCap = (p: Piece) => outstandingUnvested(m, p, eligible) - earlyCap(p)
     const plainTotal = e.earlyExercised ? 0 : unvested.reduce((s, p) => s + plainCap(p), 0)
     const plainParts = allocate(Math.min(qty, plainTotal), plainCap)
     const tentative = allocate(qty - Math.min(qty, plainTotal), earlyCap)
@@ -1321,7 +1319,7 @@ function applyEvent(m: GrantModel, e: StockCompEvent, framework: Framework): voi
     unvested.forEach((p, i) => {
       const take = plainParts[i]! + earlyParts[i]!
       if (take === 0) return
-      if (p.vestingChanged && p.vestHistory[0]!.vestDay <= d) {
+      if (p.vestingChanged && p.vestHistory[0]!.vestDay <= eligible) {
         // Method 2: the units would have vested under the original schedule, so their
         // grant-date cost stays recognized and only the incremental cost reverses.
         const target = splitPiece(m, p, take, d)
@@ -1389,12 +1387,12 @@ function applyEvent(m: GrantModel, e: StockCompEvent, framework: Framework): voi
     return
   }
   if (e.type === 'expire') {
-    const vested = live().filter((p) => outstandingVested(m, p, d) > 0)
-    const available = vested.reduce((s, p) => s + outstandingVested(m, p, d), 0)
+    const vested = live().filter((p) => outstandingVested(m, p, eligible) > 0)
+    const available = vested.reduce((s, p) => s + outstandingVested(m, p, eligible), 0)
     const qty = e.quantity ?? available
     if (!Number.isInteger(qty) || qty < 0 || qty > available)
       throw new RangeError(`${label}: expire quantity must be an integer up to the ${available} vested outstanding units`)
-    const parts = splitOn(m, d, qty, vested.map((p) => outstandingVested(m, p, d)))
+    const parts = splitOn(m, d, qty, vested.map((p) => outstandingVested(m, p, eligible)))
     vested.forEach((p, i) => parts[i]! > 0 && p.expiries.push({ day: d, units: parts[i]!, price: strikeNow, value: unitValue(p, d) }))
     return
   }
@@ -2029,7 +2027,7 @@ function computeTaxEffects(
     if (treatment === 'iso' && m.g.type !== 'option') throw new RangeError(`grant ${m.g.id}: only options can be ISOs`)
     const row = { grantId: m.g.id, treatment, deferredTaxAssetEnding: 0, deductions: 0, excessTaxBenefit: 0 }
     if (treatment === 'iso') {
-      const sold = new Map<number, number>()
+      const sold = new Map<string, number>()
       const dispositions = (tax?.dispositions ?? []).filter((y) => y.grantId === m.g.id).sort((a, b) => a.date.localeCompare(b.date))
       for (const x of dispositions) {
         const label = `disposition on ${x.date} for grant ${m.g.id}`
@@ -2045,25 +2043,29 @@ function computeTaxEffects(
           for (const y of p.exercises) if (y.day === ex) lots.push({ units: y.units, price: y.price ?? latestAt(m.priceHistory, y.day).price })
           for (const l of earlyLots(m, p, d)) if (l.exercised === ex) lots.push({ units: l.units, price: l.price })
         }
-        const acquired = Math.floor(lots.reduce((n, l) => n + l.units, 0) + 1e-6)
-        const soldFromLot = (sold.get(ex) ?? 0) + x.units
-        sold.set(ex, soldFromLot)
-        if (soldFromLot > acquired) throw new RangeError(`${label}: sales exceed the ${acquired} shares exercised on ${x.exerciseDate}`)
+        const byPrice = new Map<number, number>()
+        for (const l of lots) byPrice.set(l.price, (byPrice.get(l.price) ?? 0) + l.units)
+        if (x.exercisePrice !== undefined && !byPrice.has(x.exercisePrice))
+          throw new RangeError(`${label}: exercisePrice does not match an exercise lot on ${x.exerciseDate}`)
+        const selected = [...byPrice].filter(([price]) => x.exercisePrice === undefined || price === x.exercisePrice)
+        const acquired = Math.floor(selected.reduce((n, [, units]) => n + units, 0) + 1e-6)
+        const remaining = selected.map(([price, units]) => ({ price, units: Math.max(0, units - (sold.get(`${ex}:${price}`) ?? 0)) }))
+        const available = Math.floor(remaining.reduce((n, l) => n + l.units, 0) + 1e-6)
+        if (x.units > available) throw new RangeError(`${label}: sales exceed the ${acquired} shares exercised on ${x.exerciseDate} after earlier sales`)
+        if (x.exercisePrice === undefined && remaining.filter((l) => l.units > 1e-6).length > 1 && x.units < available)
+          throw new RangeError(`${label}: identify the lot with exercisePrice for a partial sale across different exercise prices`)
         // 26 U.S.C. §422(a)(1): disqualifying if within 2 years of grant or 1 year of exercise.
         if (iso(d) >= addMonthsClamped(m.g.grantDate, 24) && iso(d) >= addMonthsClamped(x.exerciseDate, 12))
           throw new RangeError(`${label}: the holding periods of 26 U.S.C. §422(a)(1) are met, so the sale is not a disqualifying disposition`)
-        // Lot by lot, at the price paid for it unless stated. §422(c)(2) caps each share's
-        // ordinary income (and the employer's §421(b) deduction) at its gain on sale.
-        let skip = soldFromLot - x.units
+        // Apply the gain cap to each selected price lot, then total its deduction.
         let left = x.units
         let deduction = 0
-        for (const l of lots) {
-          const passed = Math.min(skip, l.units)
-          skip -= passed
-          const units = Math.min(left, l.units - passed)
+        for (const l of remaining) {
+          const units = Math.min(left, l.units)
           left -= units
-          const strike = x.exercisePrice ?? l.price
-          deduction += units * Math.max(0, Math.min(x.fairValueAtExercise - strike, x.salePrice - strike))
+          const key = `${ex}:${l.price}`
+          sold.set(key, (sold.get(key) ?? 0) + units)
+          deduction += units * Math.max(0, Math.min(x.fairValueAtExercise - l.price, x.salePrice - l.price))
         }
         const i = bounds.findIndex((b) => d >= b.start && d <= b.end)
         if (i >= 0) {

@@ -1509,6 +1509,8 @@ excess benefit or deficiency in income tax expense (ASC 718-740-35-2 as amended 
 and a disqualifying disposition's deduction recognized when it occurs (ASC 718-740-25-3),
 capped at the gain on sale (26 U.S.C. §422(c)(2), §421(b)) and tested against the holding
 periods (26 U.S.C. §422(a)(1)).
+A partial sale across different exercise prices on one exercise date must identify the paid-price
+lot with `exercisePrice`; it cannot consume shares from another price lot.
 
 **Worked example.** The Codification's Example 1, Case B (ASC 718-20-55-25 to 55-32),
 replayed in `lib/openstartup/__tests__/stockComp.test.ts` with 20X5 mapped to 2025: Entity T
