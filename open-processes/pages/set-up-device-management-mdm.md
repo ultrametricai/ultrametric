@@ -91,7 +91,8 @@ For the Apple devices in scope, follow Apple's current business enrollment and o
 
 - Verify: Apple Business Manager approves the organization after D-U-N-S verification and the portal activates. ([business.apple.com](https://business.apple.com/))
 - Do it yourself: [Apple Business Manager](https://business.apple.com/)
-- Sources: [Apple: Sign up for Apple Business](https://support.apple.com/guide/business/sign-up-and-verify-your-organization-axm402206497/web)
+- Sources: [Apple: Sign up for Apple Business](https://support.apple.com/guide/business/sign-up-and-verify-your-organization-axm402206497/web) · [Get a D-U-N-S Number](https://ultrametric.ai/processes/get-a-duns-number)
+- Apple Business accepts a D-U-N-S Number as one verification method and also accepts other business IDs, domain validation and official documents. If the company chooses that method, follow Get a D-U-N-S Number first.
 
 <a id="step-3"></a>
 

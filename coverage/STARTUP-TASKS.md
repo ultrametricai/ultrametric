@@ -6,7 +6,7 @@ Common startup lifecycle and conditional commerce, marketplace, consumption-bill
 
 A mapped guide is an entry point for the named need. This inventory does not establish universal completeness, country-law coverage, expert review or verified execution.
 
-Mapped guide entry points: **151 / 151 named needs**. The catalog has 217 process guides and 33 situation guides.
+Mapped guide entry points: **151 / 151 named needs**. The catalog has 218 process guides and 33 situation guides.
 
 See the [process and jurisdiction coverage report](PROCESS-COVERAGE.md) for local depth, professional review, execution evidence and explicit gaps.
 
@@ -26,7 +26,7 @@ Use each guide’s applicability, completion checks and approval requirements. O
 | Need | Applies when | Guides |
 | --- | --- | --- |
 | Choose and register the company structure | When the described activity is part of the company operating model. | [Incorporate the company](../open-processes/pages/incorporate-c-corp.md) · [Set up an LLC](../open-processes/pages/set-up-an-llc.md) · [Change the company legal form](../open-processes/pages/convert-an-llc-to-a-c-corp.md) · [Set up a non-profit](../open-processes/pages/set-up-a-non-profit.md) |
-| Establish official contacts and business identifiers | When the described activity is part of the company operating model. | [Obtain the company tax identifiers](../open-processes/pages/get-ein.md) · [Set up registered agent](../open-processes/pages/set-up-registered-agent.md) · [Set up mailing address](../open-processes/pages/set-up-mailing-address.md) · [Set up a business phone number](../open-processes/pages/set-up-a-business-phone-number.md) |
+| Establish official contacts and business identifiers | When the described activity is part of the company operating model. | [Obtain the company tax identifiers](../open-processes/pages/get-ein.md) · [Set up registered agent](../open-processes/pages/set-up-registered-agent.md) · [Set up mailing address](../open-processes/pages/set-up-mailing-address.md) · [Set up a business phone number](../open-processes/pages/set-up-a-business-phone-number.md) · [Get a D-U-N-S Number](../open-processes/pages/get-a-duns-number.md) |
 | Obtain business licenses and operating permits | Before starting an activity or opening a location that may require permission. | [Obtain business licenses and operating permits](../open-processes/pages/obtain-business-licenses-and-operating-permits.md) |
 
 ## Corporate governance
