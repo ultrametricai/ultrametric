@@ -1580,6 +1580,32 @@ describe('Income tax effects (ASC 718-740; ASC 718-20-55-20 to 55-23 as amended 
     expect(t.periods[0].deferredTaxAssetWrittenOff).toBe(10)
     expect(t.deferredTaxAssetEnding).toBe(30)
   })
+  it('cost kept after a modified condition fails writes its deferred tax asset off at vesting', () => {
+    // Example 14, Case B, outcome 2: $146,900 is recognized and no option vests.
+    const t = stockCompensationReport({
+      policy: { attribution: 'graded', forfeitures: 'as-occur' },
+      grants: [
+        {
+          ...isoGrant,
+          id: 'nso',
+          quantity: 10_000,
+          fairValuePerUnit: 14.69,
+          tranches: [{ vestDate: '2028-01-01', quantity: 10_000 }],
+          performance: [
+            { asOf: '2025-01-01', probable: true },
+            { asOf: '2027-01-01', conditionId: 'raised', probable: false },
+          ],
+        },
+      ],
+      events: [
+        { type: 'modify', grantId: 'nso', date: '2027-01-01', kind: 'other', probability: 'probable-to-improbable', fairValueBefore: 8, fairValueAfter: 8, modifiedConditionId: 'raised' },
+      ],
+      tax: { rate: 0.35, treatments: [{ grantId: 'nso', treatment: 'deductible' }] },
+      report: years('2025-01-01', '2028-12-31'),
+    }).taxEffects
+    expect(t.deferredTaxAssetEnding).toBe(0)
+    expect(t.periods[3].excessTaxBenefit).toBe(-51_415)
+  })
   it('a cancelled unvested award writes its deferred tax asset off at cancellation', () => {
     const t = stockCompensationReport({
       policy: { attribution: 'graded', forfeitures: 'as-occur' },

@@ -1832,6 +1832,13 @@ function taxRecords(m: GrantModel, policy: StockCompPolicy): TaxRecord[] {
     for (const x of [...p.expiries, ...p.cancelledVested]) out.push({ day: x.day, cost: x.units * (x.value ?? unitValue(p, x.day)), deduction: 0, what: '' })
     const vd = vestDayAt(p, Infinity)
     if (!(p.closed && p.closed.day <= vd)) {
+      // Units a modified condition left unvested whose cost is kept (Types I and II) can never
+      // give a deduction: their asset is written off at the vest date.
+      const kept = wholeOutcome(m, p, vd, isVested, 'cost') - vestedUnits(m, p, vd)
+      if (kept > 0) {
+        const value = p.layers.reduce((s, l) => (l.condition !== 'vest' && l.start <= vd && !(l.endedAt !== undefined && l.endedAt <= vd) ? s + l.fv : s), 0)
+        out.push({ day: vd, cost: kept * value, deduction: 0, what: '' })
+      }
       const early = earlyAtVest(m, p, vd)
       if (early > 0) out.push({ day: vd, cost: early * unitValue(p, vd), deduction: null, what: `early-exercised shares vesting on ${iso_(vd)}` })
       // Restricted stock is deductible when it vests (26 U.S.C. §83(a), (h)).
