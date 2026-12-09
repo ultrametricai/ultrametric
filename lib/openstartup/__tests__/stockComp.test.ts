@@ -1289,6 +1289,52 @@ describe('Early exercise of unvested options (ASC 718-10-55-31(a))', () => {
     const y2 = runSmall(g, events, '2027-01-01', '2027-12-31').earlyExercise[0]
     expect(y2).toMatchObject({ liabilityBeginning: 400, cashReceived: 600, liabilityEnding: 1_000 })
   })
+  const pricedLots: StockCompEvent[] = [
+    { type: 'early-exercise', grantId: 's', date: '2026-03-01', quantity: 100 },
+    { type: 'modify', grantId: 's', date: '2026-04-01', kind: 'reprice', fairValueBefore: 1, fairValueAfter: 1, newExercisePrice: 6 },
+    { type: 'early-exercise', grantId: 's', date: '2026-05-01', quantity: 100 },
+  ]
+  it('outstanding balances retain paid lot prices and calculate intrinsic value per lot', () => {
+    const g = small([{ vestDate: '2029-01-01', quantity: 200 }])
+    const report = (sharePriceAtEnd: number) => stockCompensationReport({
+      policy: { attribution: 'graded', forfeitures: 'as-occur' }, grants: [g], events: pricedLots,
+      report: { ...years('2027-01-01', '2027-12-31'), sharePriceAtEnd },
+    }).optionRollForwards[0]
+    const ten = report(10)
+    expect(ten.outstandingBeginning).toEqual({ units: 200, weightedAverageExercisePrice: 5 })
+    expect(ten.outstandingEnding).toMatchObject({ units: 200, weightedAverageExercisePrice: 5, aggregateIntrinsicValue: 1_000 })
+    // At $5 only the 100 options already paid at $4 are in the money.
+    expect(report(5).outstandingEnding.aggregateIntrinsicValue).toBe(100)
+  })
+  it.each(['forfeit', 'cancel'] as const)('%s rows retain the prices paid for early lots', (type) => {
+    const g = small([{ vestDate: '2029-01-01', quantity: 200 }])
+    const r = runSmall(g, [...pricedLots, { type, grantId: 's', date: '2027-03-01', quantity: 200 }], '2027-01-01', '2027-12-31')
+    const row = type === 'forfeit' ? r.optionRollForwards[0].forfeited : r.optionRollForwards[0].cancelled
+    expect(row).toEqual({ units: 200, weightedAverageExercisePrice: 5 })
+    expect(r.optionRollForwards[0].outstandingEnding.units).toBe(0)
+  })
+  it('a partial repurchase reports the removed oldest lot at its paid price', () => {
+    const g = small([{ vestDate: '2029-01-01', quantity: 200 }])
+    const r = runSmall(g, [...pricedLots, { type: 'forfeit', grantId: 's', date: '2027-03-01', quantity: 50 }], '2027-01-01', '2027-12-31')
+    expect(r.optionRollForwards[0].forfeited).toEqual({ units: 50, weightedAverageExercisePrice: 4 })
+    expect(r.optionRollForwards[0].outstandingEnding).toMatchObject({ units: 150, weightedAverageExercisePrice: 5.3333 })
+  })
+  it('a performance shortfall removes early lots at their paid prices', () => {
+    const g = { ...small([{ vestDate: '2027-01-01', quantity: 200 }]),
+      performance: [{ asOf: '2026-01-01', probable: true, quantity: 50 }],
+    }
+    const r = runSmall(g, pricedLots, '2027-01-01', '2027-12-31').optionRollForwards[0]
+    expect(r.forfeited).toEqual({ units: 150, weightedAverageExercisePrice: 5 })
+    expect(r.exercised).toEqual({ units: 50, weightedAverageExercisePrice: 5 })
+  })
+  it('a Method 2 forfeiture retains the paid prices after the original vest date', () => {
+    const g = small([{ vestDate: '2027-01-01', quantity: 200 }])
+    const r = runSmall(g, [...pricedLots,
+      { type: 'modify', grantId: 's', date: '2026-06-01', kind: 'change-vesting', newTranches: [{ vestDate: '2030-01-01', quantity: 200 }] },
+      { type: 'forfeit', grantId: 's', date: '2028-03-01', quantity: 200 },
+    ], '2028-01-01', '2028-12-31')
+    expect(r.optionRollForwards[0].forfeited).toEqual({ units: 200, weightedAverageExercisePrice: 5 })
+  })
   it('a forfeiture takes options not early-exercised from every tranche before repurchasing shares', () => {
     const g = small([
       { vestDate: '2027-01-01', quantity: 100 },
