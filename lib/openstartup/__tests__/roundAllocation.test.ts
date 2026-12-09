@@ -171,6 +171,55 @@ describe('allocateProRata', () => {
     expect(r.newInvestors[0]!.allocatedShares).toBe('0')
   })
 
+  it('hand-derives the published super-pro-rata-election-cutback conformance vector', () => {
+    // open-modules/conformance/roundAllocation.json, case super-pro-rata-election-cutback.
+    // A: 300 of 1,000 basis shares at a 2× multiple entitles 600; B: 500 of 1,000 entitles
+    // 500. The 1,100 elected against 1,000 offered cut back by largest remainder:
+    // 1,000 × 600/1,100 = 545 remainder 500 and 1,000 × 500/1,100 = 454 remainder 600, so
+    // the leftover share goes to B: 545 / 455, cutbacks 55 / 45, and the lead's carve-out
+    // reaches zero.
+    const r = allocateProRata({
+      offeredShares: '1000',
+      rights: [
+        right({ holderId: 'holder-a', heldShares: '300', multiple: '2' }),
+        right({ holderId: 'holder-b', heldShares: '500' }),
+      ],
+      newInvestors: [{ holderId: 'lead', shares: '1000', lead: true }],
+    })
+    expect(r.rights.map((x) => x.entitlementShares)).toEqual(['600', '500'])
+    expect(r.rights.map((x) => x.allocatedShares)).toEqual(['545', '455'])
+    expect(r.rights.map((x) => x.cutbackShares)).toEqual(['55', '45'])
+    expect(r.rights.map((x) => x.proRataPct)).toEqual(['60.00000000', '50.00000000'])
+    expect(r.newInvestors[0]).toMatchObject({ allocatedShares: '0', cutbackShares: '1000' })
+    expect(r.proRataShares).toBe('1000')
+    expect(r.unsoldShares).toBe('0')
+  })
+
+  it('hand-derives the published nvca-ira-oversubscription conformance vector', () => {
+    // open-modules/conformance/roundAllocation.json, case
+    // nvca-ira-oversubscription-of-unsubscribed-shares. A takes its 100-share entitlement in
+    // full and asks for up to 50 more; B elects 100 of its 200-share entitlement. The 100
+    // unsubscribed entitlement shares re-offer to the one Fully Exercising Investor and cap
+    // at its 50-share request, so A ends at 150, B keeps its 100, and the lead buys the
+    // remaining 750.
+    const r = allocateProRata({
+      offeredShares: '1000',
+      rights: [
+        right({ holderId: 'holder-a', heldShares: '100', oversubscribeShares: '50' }),
+        right({ holderId: 'holder-b', heldShares: '200', takeUp: 'partial', partialShares: '100' }),
+      ],
+      newInvestors: [{ holderId: 'lead', shares: '750', lead: true }],
+    })
+    expect(r.rights.map((x) => x.entitlementShares)).toEqual(['100', '200'])
+    expect(r.rights.map((x) => x.electedShares)).toEqual(['100', '100'])
+    expect(r.rights.map((x) => x.oversubscriptionShares)).toEqual(['50', '0'])
+    expect(r.rights.map((x) => x.allocatedShares)).toEqual(['150', '100'])
+    expect(r.newInvestors[0]).toMatchObject({ allocatedShares: '750', cutbackShares: '0' })
+    expect(r.proRataShares).toBe('250')
+    expect(r.newInvestorShares).toBe('750')
+    expect(r.unsoldShares).toBe('0')
+  })
+
   it('cuts back non-lead new investors first, then leads', () => {
     const r = allocateProRata({
       offeredShares: '1000',
