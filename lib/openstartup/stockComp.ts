@@ -1177,11 +1177,13 @@ function splitInteger(total: number, weights: readonly number[]): number[] {
   return out
 }
 
+function modificationFairValue(v: ModificationValuation): number {
+  return roundPrice(blackScholesCall(v.sharePrice, v.exercisePrice, { volatility: v.volatility, termYears: v.expectedTermYears, riskFreeRate: v.riskFreeRate, dividendYield: v.dividendYield ?? 0 }))
+}
+
 function fairValuesForMod(m: GrantModel, e: Extract<StockCompEvent, { type: 'modify' }>): { before: number; after: number } {
-  const bs = (v: ModificationValuation) =>
-    roundPrice(blackScholesCall(v.sharePrice, v.exercisePrice, { volatility: v.volatility, termYears: v.expectedTermYears, riskFreeRate: v.riskFreeRate, dividendYield: v.dividendYield ?? 0 }))
-  const before = e.fairValueBefore ?? (e.valuationBefore ? bs(e.valuationBefore) : undefined)
-  const after = e.fairValueAfter ?? (e.valuationAfter ? bs(e.valuationAfter) : undefined)
+  const before = e.fairValueBefore ?? (e.valuationBefore ? modificationFairValue(e.valuationBefore) : undefined)
+  const after = e.fairValueAfter ?? (e.valuationAfter ? modificationFairValue(e.valuationAfter) : undefined)
   if (before === undefined || after === undefined) {
     if ((e.kind === 'accelerate' || e.kind === 'change-vesting') && before === undefined && after === undefined) return { before: 0, after: 0 }
     throw new RangeError(`grant ${m.g.id}: modification on ${e.date} needs fair values (or valuation inputs) before and after`)
@@ -2102,8 +2104,16 @@ export function restateForSplits(input: StockCompInput): { input: StockCompInput
     const label = `event ${e.type} on ${e.date} for grant ${e.grantId}`
     if (e.type !== 'modify') return rescale(e, k, label, { units: ['quantity'], div: ['sharePrice' as keyof typeof e] })
     const out = rescale(e, k, label, { units: ['quantity'], div: ['fairValueBefore', 'fairValueAfter', 'newExercisePrice'] })
-    if (e.valuationBefore) out.valuationBefore = rescale(e.valuationBefore, k, label, { div: ['sharePrice', 'exercisePrice'] })
-    if (e.valuationAfter) out.valuationAfter = rescale(e.valuationAfter, k, label, { div: ['sharePrice', 'exercisePrice'] })
+    // Measure and round in the modification-date units, then divide once. Rounding
+    // the model again on restated prices can change total compensation cost.
+    if (e.valuationBefore) {
+      out.valuationBefore = rescale(e.valuationBefore, k, label, { div: ['sharePrice', 'exercisePrice'] })
+      out.fairValueBefore ??= modificationFairValue(e.valuationBefore) / k
+    }
+    if (e.valuationAfter) {
+      out.valuationAfter = rescale(e.valuationAfter, k, label, { div: ['sharePrice', 'exercisePrice'] })
+      out.fairValueAfter ??= modificationFairValue(e.valuationAfter) / k
+    }
     if (e.newTranches) out.newTranches = e.newTranches.map((t) => rescale(t, k, label, { units: ['quantity'] }))
     return out
   })
