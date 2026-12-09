@@ -97,6 +97,7 @@ agent-runnable · ~5 min
 Export capitalization at the proposed valuation date, including share classes, issued holdings, option reserve, grants and convertibles. Tie balances to executed records and include financing terms and side letters that affect rights. Explain pending transactions and differences from earlier exports so the valuation analyst works from a stable, reconciled ownership picture.
 
 - Canonical vendor: Carta
+- Ultrametric Cap Table is built by Ultrametric Inc, which publishes these processes. It can supply this snapshot with `get_cap_table` and `asOf` set to the valuation date, or with the CLI command `cap-table export`. Its `model_409a_prototype` tool returns a read-only prototype allocation. That output is not a 409A valuation and sets no strike price, so the appraiser's report is still required.
 
 <a id="step-3"></a>
 
