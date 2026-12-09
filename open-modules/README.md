@@ -291,8 +291,9 @@ these calculations do not determine trigger eligibility or authorize external ac
 **Serves:** [Issue employee equity awards](https://ultrametric.ai/processes/issue-employee-equity-awards)
 
 `lib/openstartup/capTableInternational.ts` converts decimal-string amounts between
-currencies and checks UK and French equity plan conditions. Each threshold cites a rule
-in `open-law/UK` or `open-law/FR`. Results are `needsReview: true`.
+currencies, checks UK and French equity plan conditions, and states the German payout
+treatment of virtual share plans. Each threshold or treatment cites a rule in `open-law/UK`,
+`open-law/FR` or `open-law/DE`. Results are `needsReview: true`.
 
 | Function | Required inputs | Returns |
 | --- | --- | --- |
@@ -300,6 +301,7 @@ in `open-law/UK` or `open-law/FR`. Results are `needsReview: true`.
 | `checkUkPlanLimits` | `grants` (`id`, `holderId`, `plan` of `emi` or `csop`, `grantDate`, `shares`, optional `marketValueGbp` and `reductions`), optional `specifiedNorthernIrelandCompany` | per grant: `within_limits`, `over_limit` or `needs_review`, whole qualifying shares, limit findings with the value and excess in GBP, and the EMI notification deadline |
 | `emiNotificationDeadline` | `grantDate` | 6 July after the tax year of grant from 6 April 2024; 92 days after grant before then |
 | `checkBspceGrant` | `grantDate` and the known company, beneficiary and price facts | `conditions_met`, `conditions_not_met` or `needs_review`, with a finding per failed or unknown condition |
+| `checkVsopAward` | `grantDate`, optional `settlement`, `recipientEmployee`, `domesticEmployer`, `sociallyInsured` and `payoutDate` | `treatment_stated`, `outside_rules` or `needs_review`, a finding per rule with its outcome, the calendar year of inflow when the payout date is known, and review items |
 
 A rate of `base` to `quote` means one unit of `base` equals `rate` units of `quote`. The
 module fetches no rates and does not invert one: a missing rate, a rate for the other
@@ -326,15 +328,23 @@ market capitalisation (below €150 million), restructuring origin, the benefici
 and an exercise price below an equivalent share issue in the six months before grant. An
 omitted issue history returns `needs_review`; an empty list states that there were none.
 
-German virtual share plans (VSOP) and other plan types have no cited rules here; a
-consumer records them with a jurisdiction and a tax-favoured flag and treats them as
-`needs_review`.
+A German virtual share plan (VSOP) is a contract, and no statute governing the plan itself
+is mapped. `checkVsopAward` states what the cited statutes say about the payout: a payout
+to an employee is employment income (EStG § 19 Abs. 1 Satz 1 Nr. 1), received in the
+calendar year it flows to the employee (EStG § 38a Abs. 1 Satz 3, § 11 Abs. 1 Satz 4), with
+wage tax withheld by a domestic employer (EStG § 38); the EStG § 19a deferral covers
+transfers of the asset interests listed in 5. VermBG § 2 Abs. 1, which a cash-settled award
+does not make; and for social insurance the payout is earnings (SGB IV § 14 Abs. 1),
+allocated as a one-off payment under SGB IV § 23a. Plan terms, the EStG § 34 relief and
+valuation are review items. A stock-settled award or a non-employee recipient returns
+`outside_rules`. Other plan types have no cited rules; a consumer records them with a
+jurisdiction and a tax-favoured flag and treats them as `needs_review`.
 
 **Sources and tests.** ITEPA 2003 Sch 5 paras 5, 7, 26, 28-29 and 44, Sch 4 para 6,
 Finance Act 2026 s 13, Finance (No. 2) Act 2023 s 16, Finance Act 2024 s 13, HMRC manual
 pages ETASSUM51020, ETASSUM41230, ETASSUM56010 and SVM110050, and the BOFiP commentary
 BOI-RSA-ES-20-40-10 and BOI-RSA-ES-20-40-20 on CGI art. 163 bis G (versions of 28 May
-2026). `capTableInternational.test.ts` replays the ETASSUM41230 example (a £60,000 CSOP
+2026), and EStG §§ 11, 19, 19a, 38 and 38a, 5. VermBG § 2 and SGB IV §§ 14 and 23a. `capTableInternational.test.ts` replays the ETASSUM41230 example (a £60,000 CSOP
 option leaves £190,000 of EMI headroom) and the BOFiP fifteen-year registration example.
 
 ### 83(b) election math
