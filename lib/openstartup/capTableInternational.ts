@@ -63,6 +63,7 @@ export const INTERNATIONAL_RULE_IDS = {
   emiIndependence: { ruleId: "uk.emi-independence", jurisdiction: "UK" },
   emiSubsidiary: { ruleId: "uk.51-percent-subsidiary", jurisdiction: "UK" },
   emiOrdinaryShareCapital: { ruleId: "uk.ordinary-share-capital", jurisdiction: "UK" },
+  emiCapitalMeasure: { ruleId: "uk.ordinary-share-capital-measure", jurisdiction: "UK" },
   emiControl: { ruleId: "uk.control-of-company", jurisdiction: "UK" },
   emiCompanyMeaning: { ruleId: "uk.emi-company-meaning", jurisdiction: "UK" },
   emiArrangements: { ruleId: "uk.emi-arrangements", jurisdiction: "UK" },
@@ -566,7 +567,7 @@ export function checkEmiIndependence(facts: EmiIndependenceFacts): {
   checkEmiIndependenceEntry.validate(facts);
   parseIso(facts.date, "date");
   const R = INTERNATIONAL_RULE_IDS;
-  const ruleIds = [R.emiIndependence.ruleId, R.emiSubsidiary.ruleId, R.emiOrdinaryShareCapital.ruleId, R.emiControl.ruleId, R.emiCompanyMeaning.ruleId, R.emiArrangements.ruleId];
+  const ruleIds = [R.emiIndependence.ruleId, R.emiSubsidiary.ruleId, R.emiOrdinaryShareCapital.ruleId, R.emiCapitalMeasure.ruleId, R.emiControl.ruleId, R.emiCompanyMeaning.ruleId, R.emiArrangements.ruleId];
   const classes = new Map<string, EmiIndependenceFacts["classes"][number]>();
   for (const c of facts.classes) {
     if (classes.has(c.id)) fail(`classes: duplicate id ${c.id}`);
@@ -594,17 +595,17 @@ export function checkEmiIndependence(facts: EmiIndependenceFacts): {
   const eot = facts.date >= EMI_EOT_FROM ? " Sch 5 para 9(5) treats the requirement as met for a company subject to an employee-ownership trust." : "";
 
   // Classes known to carry only a fixed-rate dividend are not ordinary share capital and drop
-  // out. Weight each remaining share by its class's nominal value: with one class the
-  // proportions are the same by count; with several, a missing nominal value leaves the
-  // measure unknown.
+  // out. The rest is measured by nominal value (rule uk.ordinary-share-capital-measure). One
+  // class has the same proportions by count; with several, a class with no nominal value, or a
+  // nominal value of zero, leaves the measure unknown.
   const held = facts.holdings.filter(
     (h) => dec(h.shares).gt(0) && classes.get(h.classId)?.fixedRateDividendOnly !== true,
   );
   const heldClasses = [...new Set(held.map((h) => h.classId))];
-  const nominalKnown = heldClasses.every((id) => classes.get(id)?.nominalValue !== undefined);
+  const nominalKnown = heldClasses.every((id) => dec(classes.get(id)?.nominalValue ?? 0).gt(0));
   const measured = heldClasses.length <= 1 || nominalKnown;
   if (!measured && held.some((h) => kinds.get(h.holderId) !== "individual"))
-    review("NOMINAL_VALUE_UNKNOWN", R.emiOrdinaryShareCapital.ruleId, "Record each class's nominal value per share; ordinary share capital is measured by nominal value and the classes held differ.");
+    review("NOMINAL_VALUE_UNKNOWN", R.emiCapitalMeasure.ruleId, "Ordinary share capital is measured by nominal value, and several classes are held without a nominal value above zero for each. Record each class's nominal value per share.");
   const weight = (classId: string) =>
     heldClasses.length > 1 && nominalKnown ? dec(classes.get(classId)?.nominalValue) : dec(1);
   const classTotal = new Map<string, Decimal>();
@@ -641,7 +642,7 @@ export function checkEmiIndependence(facts: EmiIndependenceFacts): {
     const share = pct === null ? "more than half" : `${pct}%`;
     if (kind === "company") {
       if (low.gt(0)) failed("SUBSIDIARY_51", R.emiSubsidiary.ruleId, `Company holder ${holderId} owns ${share} of the ordinary share capital directly, so the company is its 51% subsidiary.${eot}`);
-      else for (const id of uncertain) review("FIXED_RATE_UNKNOWN", R.emiOrdinaryShareCapital.ruleId, `Company holder ${holderId} may own more than half the ordinary share capital depending on class ${id}. Record whether that class's holders have only a right to a dividend at a fixed rate.`);
+      else for (const id of uncertain) review("FIXED_RATE_UNKNOWN", R.emiOrdinaryShareCapital.ruleId, `Company holder ${holderId} may own more than half the ordinary share capital depending on class ${id}. Record the class's dividend terms: capital whose holders have only a right to a dividend at a fixed rate is not ordinary share capital.`);
     } else if (kind === "llp")
       review("LLP_HOLDER", R.emiCompanyMeaning.ruleId, `LLP holder ${holderId} may own more than half the ordinary share capital. HMRC does not treat an LLP as a company for Schedule 5, but a partnership controlling the company with a corporate partner fails the control test; confirm the LLP's members.`);
     else if (kind === "other")

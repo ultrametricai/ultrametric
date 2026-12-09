@@ -323,7 +323,9 @@ listed as review items, not tested.
 
 `checkEmiIndependence` applies ITEPA 2003 Sch 5 para 9. From the holdings it fails a
 company holder that directly owns more than 50% of the ordinary share capital (a 51%
-subsidiary), measured by nominal value, or by share count when one class is held. A class
+subsidiary), measured by nominal value (HMRC CG64050, citing Canada Safeway Ltd v IRC), or
+by share count when one class is held. Several classes without a nominal value above zero
+for each return `needs_review`. A class
 whose holders have only a fixed-rate dividend right is not ordinary share capital; a class
 with that fact unknown makes the result `needs_review` only when it decides the outcome.
 A holder of unknown kind, an LLP or another non-company holder that may own more than

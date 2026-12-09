@@ -202,6 +202,9 @@ describe('checkEmiIndependence', () => {
     const over = checkEmiIndependence(single('500001', '499999'))
     expect(over).toMatchObject({ status: 'conditions_not_met', holdings: [{ holderId: 'parent-co', kind: 'company', pct: '50.0001' }] })
     expect(codes(over)).toEqual(['SUBSIDIARY_51'])
+    // With no dividend terms recorded, the class decides the result, so it is reviewed.
+    expect(codes(checkEmiIndependence({ ...single('500001', '499999'), classes: [{ id: 'ordinary' }] }))).toEqual(['FIXED_RATE_UNKNOWN'])
+    expect(checkEmiIndependence({ ...single('400000', '600000'), classes: [{ id: 'ordinary' }] }).status).toBe('conditions_met')
     expect(checkEmiIndependence(single('500000', '500000'))).toMatchObject({ status: 'conditions_met', findings: [] })
   })
   it('measures several classes by nominal value', () => {
@@ -222,6 +225,9 @@ describe('checkEmiIndependence', () => {
     const unknown = checkEmiIndependence({ ...facts, classes: [{ id: 'ordinary' }, { id: 'a-ordinary', nominalValue: '0.01' }] })
     expect(unknown).toMatchObject({ status: 'needs_review', holdings: [{ holderId: 'investor-co', pct: null }] })
     expect(codes(unknown)).toEqual(['NOMINAL_VALUE_UNKNOWN'])
+    // A nominal value of zero gives no measure, so it cannot decide the test either way.
+    const zero = checkEmiIndependence({ ...facts, classes: [{ ...facts.classes[0]!, nominalValue: '0' }, facts.classes[1]!] })
+    expect(codes(zero)).toEqual(['NOMINAL_VALUE_UNKNOWN'])
   })
   it('excludes fixed-rate preference capital and reviews an unknown class only when it decides', () => {
     const facts = (fixedRateDividendOnly?: boolean) => ({
