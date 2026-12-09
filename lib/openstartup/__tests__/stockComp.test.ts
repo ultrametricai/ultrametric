@@ -1676,6 +1676,32 @@ describe('Income tax effects (ASC 718-740; ASC 718-20-55-20 to 55-23 as amended 
     expect(t.periods[0].deferredTaxAssetWrittenOff).toBe(10)
     expect(t.deferredTaxAssetEnding).toBe(30)
   })
+  it('cost kept after a modified condition fails writes its deferred tax asset off at vesting', () => {
+    // Example 14, Case B, outcome 2: $146,900 is recognized and no option vests.
+    const t = stockCompensationReport({
+      policy: { attribution: 'graded', forfeitures: 'as-occur' },
+      grants: [
+        {
+          ...isoGrant,
+          id: 'nso',
+          quantity: 10_000,
+          fairValuePerUnit: 14.69,
+          tranches: [{ vestDate: '2028-01-01', quantity: 10_000 }],
+          performance: [
+            { asOf: '2025-01-01', probable: true },
+            { asOf: '2027-01-01', conditionId: 'raised', probable: false },
+          ],
+        },
+      ],
+      events: [
+        { type: 'modify', grantId: 'nso', date: '2027-01-01', kind: 'other', probability: 'probable-to-improbable', fairValueBefore: 8, fairValueAfter: 8, modifiedConditionId: 'raised' },
+      ],
+      tax: { rate: 0.35, treatments: [{ grantId: 'nso', treatment: 'deductible' }] },
+      report: years('2025-01-01', '2028-12-31'),
+    }).taxEffects
+    expect(t.deferredTaxAssetEnding).toBe(0)
+    expect(t.periods[3].excessTaxBenefit).toBe(-51_415)
+  })
   it('a cancelled unvested award writes its deferred tax asset off at cancellation', () => {
     const t = stockCompensationReport({
       policy: { attribution: 'graded', forfeitures: 'as-occur' },
@@ -1961,6 +1987,32 @@ describe('Earnings per share (ASC 260-10-45-22 to 45-29A; 45-60B to 45-68B)', ()
     }).eps.periods[0].grants[0]
     // 12,000 × $1 + 12,000 × $0.50.
     expect(row.assumedProceeds).toBe(18_000)
+  })
+  it('a front-loaded straight-line award holds its remaining cost at the vested-cost floor', () => {
+    // 900 of 1,000 options vest in six months, the rest after two years: through most of 2026
+    // the remaining cost stays at $1,000.
+    const g: StockCompGrant = {
+      id: 'fl',
+      type: 'option',
+      grantDate: '2025-01-01',
+      quantity: 1_000,
+      exercisePrice: 0,
+      expirationDate: '2035-01-01',
+      fairValuePerUnit: 10,
+      tranches: [
+        { vestDate: '2025-07-01', quantity: 900 },
+        { vestDate: '2027-01-01', quantity: 100 },
+      ],
+    }
+    const row = stockCompensationReport({
+      policy: { attribution: 'straight-line', forfeitures: 'as-occur' },
+      grants: [g],
+      eps: { periods: [{ from: '2026-01-01', to: '2026-12-31', netIncome: 1_000_000, weightedAverageShares: 1_000_000, averageSharePrice: 20 }] },
+      report: years('2025-01-01', '2026-12-31'),
+    }).eps.periods[0].grants[0]
+    // Flat at $1,000 for 80% of 2026, then linear to zero: about $900.
+    expect(row.averageUnrecognizedCost).toBeGreaterThan(890)
+    expect(row.averageUnrecognizedCost).toBeLessThan(910)
   })
   it('vested options of a participating grant dilute the two-class result', () => {
     // 1,000 common shares, 100 unvested participating shares kept out of the treasury stock

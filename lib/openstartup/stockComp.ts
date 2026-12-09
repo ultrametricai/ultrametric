@@ -2065,7 +2065,23 @@ function computeEps(
       const ts = [...new Set(marks)].sort((x, y) => x - y)
       const values = ts.map((t, i) => (i === 0 ? unrec(t, Math.max(t, m.grantDay)) : unrec(t, t)))
       let area = 0
-      for (let i = 0; i + 1 < ts.length; i++) area += ((values[i]! + values[i + 1]!) / 2) * (ts[i + 1]! - ts[i]!)
+      // Straight-line cost held up by the vested-cost floor is flat, then falls: where the
+      // remaining cost leaves the straight line between two marks, halve the interval. An
+      // interval with a forfeiture keeps the ratable line of Example 8.
+      const forfeitDays = m.pieces.flatMap((p) => p.forfeits.map((x) => x.day))
+      const areaBetween = (t0: number, v0: number, t1: number, v1: number): number => {
+        const line = ((v0 + v1) / 2) * (t1 - t0)
+        if (policy.attribution !== 'straight-line' || t1 - t0 < 2 || forfeitDays.some((x) => x > t0 && x <= t1)) return line
+        const bends = [1, 2, 3].some((q) => {
+          const t = Math.floor(t0 + ((t1 - t0) * q) / 4)
+          return t > t0 && t < t1 && Math.abs(unrec(t, Math.max(t, m.grantDay)) - (v0 + ((v1 - v0) * (t - t0)) / (t1 - t0))) > 0.01
+        })
+        if (!bends) return line
+        const mid = Math.floor((t0 + t1) / 2)
+        const vm = unrec(mid, Math.max(mid, m.grantDay))
+        return areaBetween(t0, v0, mid, vm) + areaBetween(mid, vm, t1, v1)
+      }
+      for (let i = 0; i + 1 < ts.length; i++) area += areaBetween(ts[i]!, values[i]!, ts[i + 1]!, values[i + 1]!)
       const averageUnrecognized = area / N
       const assumedProceeds = proceedDays / N + averageUnrecognized
       const repurchased = assumedProceeds / price
@@ -2197,6 +2213,13 @@ function taxRecords(m: GrantModel, policy: StockCompPolicy): TaxRecord[] {
     for (const x of [...p.expiries, ...p.cancelledVested]) out.push({ day: x.day, cost: x.units * (x.value ?? unitValue(p, x.day)), deduction: 0, what: '' })
     const vd = vestDayAt(p, Infinity)
     if (!(p.closed && p.closed.day <= vd)) {
+      // Units a modified condition left unvested whose cost is kept (Types I and II) can never
+      // give a deduction: their asset is written off at the vest date.
+      const kept = wholeOutcome(m, p, vd, isVested, 'cost') - vestedUnits(m, p, vd)
+      if (kept > 0) {
+        const value = p.layers.reduce((s, l) => (l.condition !== 'vest' && l.start <= vd && !(l.endedAt !== undefined && l.endedAt <= vd) ? s + l.fv : s), 0)
+        out.push({ day: vd, cost: kept * value, deduction: 0, what: '' })
+      }
       const early = earlyAtVest(m, p, vd)
       if (early > 0) out.push({ day: vd, cost: early * unitValue(p, vd), deduction: null, what: `early-exercised shares vesting on ${iso_(vd)}` })
       // Restricted stock is deductible when it vests (26 U.S.C. §83(a), (h)).
