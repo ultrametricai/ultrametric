@@ -68,7 +68,7 @@ Use the recorded prerequisites and conditions to follow the path. Row order is f
 agent-runnable · ~10 min
 
 
-Name the platform, customer or agency asking for a D-U-N-S Number and read its current requirement. Dun & Bradstreet (D&B) says no company needs one to operate.
+Name the platform, customer or agency asking for a D-U-N-S Number and read its current requirement.
 
 - Apple Developer Program: companies and educational institutions enrolling as an organization need one. Individual enrollment does not, and it is optional for government organizations.
 - Apple Business (which includes the former Apple Business Manager): Apple asks for two verification methods. A D-U-N-S Number or an EIN can serve as the business ID method; the other methods include a domain TXT record and official documents. A company can verify without a D-U-N-S Number.
@@ -76,7 +76,7 @@ Name the platform, customer or agency asking for a D-U-N-S Number and read its c
 - Enterprise and international procurement: some customers ask suppliers for one. Follow the buyer's own onboarding form.
 - US federal contracts and grants: these use the Unique Entity ID from SAM.gov, which replaced the DUNS Number on April 4, 2022. Register at SAM.gov instead.
 
-If nobody on the list applies, record that and stop.
+If no counterparty requires the number and the company has no identified use for it, record that and stop.
 
 - Sources: [Dun & Bradstreet: How to get a D-U-N-S Number](https://www.dnb.com/en-us/smb/duns/get-a-duns.html) · [Apple Developer: D-U-N-S Number](https://developer.apple.com/help/account/membership/D-U-N-S/) · [Apple Developer: Program enrollment](https://developer.apple.com/help/account/membership/program-enrollment/) · [Apple: Sign up for Apple Business](https://support.apple.com/guide/business/sign-up-and-verify-your-organization-axm402206497/web) · [Google Play: Information required for a developer account](https://support.google.com/googleplay/android-developer/answer/13628312?hl=en) · [GSA Vendor Support Center: Use your Unique Entity ID](https://vsc.gsa.gov/drupal/node/181) · [SAM.gov: Entity registration and the Unique Entity ID](https://sam.gov/entity-registration)
 - If "A named counterparty requires or accepts the number and the company chooses to use it": continue at step 2
@@ -90,7 +90,7 @@ manual form/portal · ~10 min
 
 *Follows step 1 (when A named counterparty requires or accepts the number and the company chooses to use it).*
 
-Search before requesting, because D&B may already have assigned one. A company enrolling with Apple can use Apple's lookup tool, which requires an Apple Account sign-in and asks for the legal entity name, headquarters address, mailing address and work contact details. Otherwise use D&B's free lookup. Try the address and phone number from before any move: D&B says a profile holding old details may not appear in a search. D-U-N-S Numbers are assigned by location, so select the record for the legal entity's headquarters and leave branch records alone. Stop at the search result; submitting a new request is a later, approved step.
+Search before requesting, because Dun & Bradstreet (D&B) may already have assigned one. A company enrolling with Apple can use Apple's lookup tool, which requires an Apple Account sign-in and asks for the legal entity name, headquarters address, mailing address and work contact details. Otherwise use D&B's free lookup. Try the address and phone number from before any move: D&B says a profile holding old details may not appear in a search. D-U-N-S Numbers are assigned by location, so select the record for the legal entity's headquarters and leave branch records alone. Stop at the search result; submitting a new request is a later, approved step.
 
 - Do it yourself: [D-U-N-S Number lookup](https://my.dnb.com/lookup)
 - Sources: [Dun & Bradstreet: D-U-N-S Number lookup](https://www.dnb.com/en-us/smb/duns/duns-lookup.html) · [Apple Developer: D-U-N-S Number](https://developer.apple.com/help/account/membership/D-U-N-S/)
@@ -106,7 +106,7 @@ agent-runnable · ~15 min
 
 *Follows step 2 (when No existing number is found).*
 
-Copy the legal name, including its suffix and punctuation, from the formation document. Confirm the current headquarters address with the officer, and compare it with the headquarters or principal-office field wherever the formation or registry records carry one. A registered-agent or registered-office address can differ from headquarters, so use it only if it is also the headquarters. Apple rejects DBAs, trade names and branches, and Google Play requires the name and address in the linked payments profile to match D&B exactly. A fictional company formed as "Example Robotics, Inc." uses that full name, even if its product is sold as "Example".
+Copy the legal name, including its suffix and punctuation, from the formation document. Confirm the current headquarters address with the officer, and compare it with the headquarters or principal-office field wherever the formation or registry records carry one. A registered-agent or registered-office address can differ from headquarters, so use it only if it is also the headquarters. Apple rejects DBAs, trade names and branches, and Google Play verifies the organization's legal name and address through its linked payments profile. A fictional company formed as "Example Robotics, Inc." uses that full name, even if its product is sold as "Example".
 
 For a US request, D&B may ask for:
 
@@ -182,8 +182,7 @@ Run this when the comparison fails, and after a move, name change or ownership c
 
 - D&B details are wrong: US-based, non-public companies request free changes in D-U-N-S Profile Manager, which verifies that the user is an owner, director or officer. The officer completes identity checks directly with D&B and keeps personal identifiers out of company records. Elsewhere, contact the local D&B office or partner.
 - Apple says the organization is not listed as a legal entity: D&B holds a different legal status or has not verified it. Send complete registration documents through the D&B support link on Apple's page, then allow up to 2 business days for the update to reach Apple.
-- Google Play reports a mismatch: correct the D&B profile or the payments profile before Google's stated deadline, since apps can be removed after it. The D-U-N-S Number on an existing payments profile cannot be edited; a different number requires a new profile.
-- D&B shows the company as out of business: ask D&B to reinstate the profile.
+- Google Play reports a mismatch: correct the D&B profile or the payments profile and complete the required verification. The D-U-N-S Number on an existing payments profile cannot be edited; a different number requires a new profile.
 
 - Verify: A fresh lookup shows the corrected details, and the dependent account no longer reports a mismatch.
 - Sources: [Dun & Bradstreet: D-U-N-S Profile Manager](https://www.dnb.com/en-us/smb/duns/duns-manager.html) · [Apple Developer: D-U-N-S Number](https://developer.apple.com/help/account/membership/D-U-N-S/) · [Google Play: Information required for a developer account](https://support.google.com/googleplay/android-developer/answer/13628312?hl=en) · [Google Play: Update developer identity details](https://support.google.com/googleplay/android-developer/answer/16260648?hl=en)
@@ -209,7 +208,7 @@ Run this when the comparison fails, and after a move, name change or ownership c
 
 ### France
 
-- Step 4: Use Altares, the D&B partner in France Altares describes itself as the exclusive D&B partner supplying the number in France, through Verif.com. It offers a free request through its customer service to find a company's number; distinguish that from its report products. ([Altares D-U-N-S page](https://www.altares.com/fr/nos-data/duns-number/))
+- Step 4: Use Altares, the D&B partner in France Altares describes itself as the exclusive D&B partner supplying the number in France, through Verif.com. Existing Altares customers can request a free lookup through customer service. Other users are directed to Verif.com; check the terms of any report product before purchasing. ([Altares D-U-N-S page](https://www.altares.com/fr/nos-data/duns-number/))
 
 <a id="geo-ca"></a>
 
