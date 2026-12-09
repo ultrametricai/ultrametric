@@ -2,7 +2,9 @@
 // exact to 18 places and refuses missing, reversed or later rates; the EMI and CSOP limits
 // replay HMRC's ETASSUM41230 example (a £60,000 CSOP option leaves £190,000 of EMI
 // headroom); the EMI notification deadline follows FA 2024 s 13; BSPCE conditions follow
-// BOI-RSA-ES-20-40-10 and -20 (28 May 2026). All fixtures are fictional.
+// BOI-RSA-ES-20-40-10 and -20 (28 May 2026); VSOP payout treatment follows EStG §§ 19, 19a,
+// 38 and 38a and SGB IV §§ 14 and 23a; the EMI independence test follows ITEPA 2003 Sch 5
+// para 9 with CTA 2010 s 1154 and ITA 2007 s 989. All fixtures are fictional.
 import fs from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -10,7 +12,9 @@ import {
   INTERNATIONAL_RULE_IDS,
   PLAN_TYPES,
   checkBspceGrant,
+  checkEmiIndependence,
   checkUkPlanLimits,
+  checkVsopAward,
   convertAmount,
   csopIndividualLimitGbp,
   emiCompanyLimitGbp,
@@ -37,7 +41,7 @@ describe('cited rules', () => {
   it('every rule id resolves to a card in its jurisdiction', () => {
     const ids = new Set([
       ...Object.values(INTERNATIONAL_RULE_IDS).map((r) => `${r.jurisdiction}:${r.ruleId}`),
-      ...Object.values(PLAN_TYPES).flatMap((p) => p.ruleIds.map((id) => `${id.startsWith('fr.') ? 'FR' : 'UK'}:${id}`)),
+      ...Object.values(PLAN_TYPES).flatMap((p) => p.ruleIds.map((id) => `${id.startsWith('fr.') ? 'FR' : id.startsWith('de.') ? 'DE' : 'UK'}:${id}`)),
     ])
     for (const entry of ids) {
       const [jurisdiction, ruleId] = entry.split(':') as [string, string]
@@ -182,6 +186,99 @@ describe('checkUkPlanLimits', () => {
   })
 })
 
+describe('checkEmiIndependence', () => {
+  const stated = { subsidiaryOfCompany: false, controlledByCompany: false, arrangements: false }
+  const single = (companyShares: string, founderShares: string) => ({
+    date: '2026-09-01',
+    holdings: [
+      { holderId: 'parent-co', classId: 'ordinary', shares: companyShares },
+      { holderId: 'founder', classId: 'ordinary', shares: founderShares },
+    ],
+    classes: [{ id: 'ordinary', fixedRateDividendOnly: false }],
+    holders: [{ id: 'parent-co', kind: 'company' as const }, { id: 'founder', kind: 'individual' as const }],
+    ...stated,
+  })
+  const codes = (r: { findings: { code: string }[] }) => r.findings.map((f) => f.code)
+
+  it('fails a company holding more than 50% of the ordinary share capital and passes exactly 50%', () => {
+    const over = checkEmiIndependence(single('500001', '499999'))
+    expect(over).toMatchObject({ status: 'conditions_not_met', holdings: [{ holderId: 'parent-co', kind: 'company', pct: '50.0001' }] })
+    expect(codes(over)).toEqual(['SUBSIDIARY_51'])
+    // With no dividend terms recorded, the class decides the result, so it is reviewed.
+    expect(codes(checkEmiIndependence({ ...single('500001', '499999'), classes: [{ id: 'ordinary' }] }))).toEqual(['FIXED_RATE_UNKNOWN'])
+    expect(checkEmiIndependence({ ...single('400000', '600000'), classes: [{ id: 'ordinary' }] }).status).toBe('conditions_met')
+    expect(checkEmiIndependence(single('500000', '500000'))).toMatchObject({ status: 'conditions_met', findings: [] })
+  })
+  it('measures several classes by nominal value', () => {
+    const facts = {
+      date: '2026-09-01',
+      holdings: [
+        { holderId: 'founder', classId: 'ordinary', shares: '600000' },
+        { holderId: 'investor-co', classId: 'a-ordinary', shares: '400000' },
+      ],
+      classes: [{ id: 'ordinary', nominalValue: '0.001', fixedRateDividendOnly: false }, { id: 'a-ordinary', nominalValue: '0.01', fixedRateDividendOnly: false }],
+      holders: [{ id: 'founder', kind: 'individual' as const }, { id: 'investor-co', kind: 'company' as const }],
+      ...stated,
+    }
+    // 4,000 of 4,600 nominal (86.96%), although 40% by count.
+    const result = checkEmiIndependence(facts)
+    expect(codes(result)).toEqual(['SUBSIDIARY_51'])
+    expect(result.holdings[0]?.pct).toBe('86.956522')
+    const unknown = checkEmiIndependence({ ...facts, classes: [{ id: 'ordinary' }, { id: 'a-ordinary', nominalValue: '0.01' }] })
+    expect(unknown).toMatchObject({ status: 'needs_review', holdings: [{ holderId: 'investor-co', pct: null }] })
+    expect(codes(unknown)).toEqual(['NOMINAL_VALUE_UNKNOWN'])
+    // A nominal value of zero gives no measure, so it cannot decide the test either way.
+    const zero = checkEmiIndependence({ ...facts, classes: [{ ...facts.classes[0]!, nominalValue: '0' }, facts.classes[1]!] })
+    expect(codes(zero)).toEqual(['NOMINAL_VALUE_UNKNOWN'])
+  })
+  it('excludes fixed-rate preference capital and reviews an unknown class only when it decides', () => {
+    const facts = (fixedRateDividendOnly?: boolean) => ({
+      date: '2026-09-01',
+      holdings: [
+        { holderId: 'investor-co', classId: 'ordinary', shares: '450' },
+        { holderId: 'founder', classId: 'ordinary', shares: '550' },
+        { holderId: 'investor-co', classId: 'preference', shares: '500' },
+      ],
+      classes: [
+        { id: 'ordinary', nominalValue: '1', fixedRateDividendOnly: false },
+        { id: 'preference', nominalValue: '1', ...(fixedRateDividendOnly === undefined ? {} : { fixedRateDividendOnly }) },
+      ],
+      holders: [{ id: 'investor-co', kind: 'company' as const }, { id: 'founder', kind: 'individual' as const }],
+      ...stated,
+    })
+    expect(checkEmiIndependence(facts(true))).toMatchObject({ status: 'conditions_met', holdings: [{ pct: '45' }] })
+    expect(codes(checkEmiIndependence(facts(false)))).toEqual(['SUBSIDIARY_51'])
+    expect(codes(checkEmiIndependence(facts()))).toEqual(['FIXED_RATE_UNKNOWN'])
+    // A known fixed-rate class drops out before nominal values are needed.
+    const mixed = facts(true)
+    expect(codes(checkEmiIndependence({ ...mixed, holdings: [...mixed.holdings.slice(0, 2), { holderId: 'investor-co', classId: 'ordinary', shares: '200' }, mixed.holdings[2]!], classes: [{ id: 'ordinary', fixedRateDividendOnly: false }, { id: 'preference', fixedRateDividendOnly: true }] }))).toEqual(['SUBSIDIARY_51'])
+  })
+  it('reviews a majority holder of unknown kind or an LLP and any non-individual rights', () => {
+    const base = single('700', '300')
+    expect(codes(checkEmiIndependence({ ...base, holders: [{ id: 'parent-co' }, { id: 'founder', kind: 'individual' }] }))).toEqual(['HOLDER_KIND_UNKNOWN'])
+    expect(codes(checkEmiIndependence({ ...base, holders: [{ id: 'parent-co', kind: 'llp' }, { id: 'founder', kind: 'individual' }] }))).toEqual(['LLP_HOLDER'])
+    expect(codes(checkEmiIndependence({ ...base, holders: [{ id: 'parent-co', kind: 'other' }, { id: 'founder', kind: 'individual' }] }))).toEqual(['OTHER_HOLDER'])
+    const rights = checkEmiIndependence({ ...single('100', '900'), rights: [{ holderId: 'parent-co', shares: '2000' }, { holderId: 'founder', shares: '50' }] })
+    expect(codes(rights)).toEqual(['RIGHTS_TO_SHARES'])
+    expect(codes(checkEmiIndependence({ ...single('100', '900'), rights: [{ holderId: 'parent-co' }] }))).toEqual(['RIGHTS_TO_SHARES'])
+  })
+  it('applies the stated facts and the employee-ownership trust rule', () => {
+    const { subsidiaryOfCompany: _s, controlledByCompany: _c, arrangements: _a, ...bare } = single('100', '900')
+    expect(codes(checkEmiIndependence(bare))).toEqual(['SUBSIDIARY_UNKNOWN', 'CONTROL_UNKNOWN', 'ARRANGEMENTS_UNKNOWN'])
+    expect(codes(checkEmiIndependence({ ...bare, ...stated, controlledByCompany: true }))).toEqual(['CONTROLLED_BY_COMPANY'])
+    expect(codes(checkEmiIndependence({ ...bare, ...stated, arrangements: true }))).toEqual(['ARRANGEMENTS'])
+    expect(codes(checkEmiIndependence({ ...bare, ...stated, subsidiaryOfCompany: true }))).toEqual(['SUBSIDIARY_OF_COMPANY'])
+    expect(checkEmiIndependence({ ...single('900', '100'), employeeOwnershipTrust: true })).toMatchObject({ status: 'conditions_met', findings: [] })
+    // Para 9(5) applies from 1 October 2014.
+    expect(codes(checkEmiIndependence({ ...single('900', '100'), date: '2014-09-30', employeeOwnershipTrust: true }))).toEqual(['SUBSIDIARY_51'])
+  })
+  it('rejects unknown classes and holders', () => {
+    expect(() => checkEmiIndependence({ ...single('1', '1'), classes: [] })).toThrow(RangeError)
+    expect(() => checkEmiIndependence({ ...single('1', '1'), holders: [] })).toThrow(RangeError)
+    expect(() => checkEmiIndependence({ ...single('1', '1'), date: '2026-02-30' })).toThrow(RangeError)
+  })
+})
+
 describe('checkBspceGrant', () => {
   const eligible = {
     grantDate: '2026-06-01',
@@ -222,5 +319,70 @@ describe('checkBspceGrant', () => {
     expect(() => checkBspceGrant({ ...eligible, registeredOn: '2026-07-01' })).toThrow(RangeError)
     expect(checkBspceGrant({ ...eligible, companyForm: 'sarl' }).status).toBe('conditions_not_met')
     expect(checkBspceGrant({ ...eligible, beneficiary: 'other' }).status).toBe('conditions_not_met')
+  })
+})
+
+describe('checkVsopAward', () => {
+  const full = {
+    grantDate: '2024-03-01',
+    settlement: 'cash' as const,
+    recipientEmployee: true,
+    domesticEmployer: true,
+    sociallyInsured: true,
+    payoutDate: '2027-02-15',
+  }
+  it('states the payout treatment for a cash award to an insured employee', () => {
+    const r = checkVsopAward(full)
+    expect(r.status).toBe('treatment_stated')
+    expect(r.taxYear).toBe('2027')
+    expect(r.needsReview).toBe(true)
+    const by = Object.fromEntries(r.findings.map((f) => [f.code, f]))
+    expect(by.NO_19A_DEFERRAL?.outcome).toBe('does_not_apply')
+    expect(by.EMPLOYMENT_INCOME).toMatchObject({ outcome: 'applies', ruleId: 'de.employment-income-benefits' })
+    expect(by.INFLOW_YEAR?.message).toContain('calendar year 2027')
+    expect(by.WAGE_TAX_WITHHOLDING?.ruleId).toBe('de.wage-tax-withholding')
+    expect(by.SOCIAL_INSURANCE_EARNINGS?.ruleId).toBe('de.social-security-earnings')
+    expect(by.ONE_OFF_PAYMENT?.outcome).toBe('needs_review')
+    expect(r.reviewItems.length).toBeGreaterThan(0)
+  })
+  it('needs review for each unknown fact', () => {
+    const r = checkVsopAward({ grantDate: '2024-03-01' })
+    expect(r.status).toBe('needs_review')
+    expect(r.taxYear).toBeNull()
+    expect(r.findings.map((f) => f.code)).toEqual(['SETTLEMENT_UNKNOWN', 'RECIPIENT_UNKNOWN'])
+    const partial = checkVsopAward({ grantDate: '2024-03-01', settlement: 'cash', recipientEmployee: true })
+    expect(partial.findings.map((f) => f.code)).toEqual([
+      'NO_19A_DEFERRAL', 'EMPLOYMENT_INCOME', 'INFLOW_YEAR', 'EMPLOYER_UNKNOWN', 'SOCIAL_INSURANCE_UNKNOWN',
+    ])
+    expect(partial.status).toBe('needs_review')
+  })
+  it('needs review until the payout date is known', () => {
+    const { payoutDate: _payoutDate, ...unpaid } = full
+    const r = checkVsopAward(unpaid)
+    expect(r.status).toBe('needs_review')
+    expect(r.findings.find((f) => f.code === 'INFLOW_YEAR')?.outcome).toBe('needs_review')
+  })
+  it('places stock settlement and non-employees outside the stated rules', () => {
+    expect(checkVsopAward({ ...full, settlement: 'stock' }).status).toBe('outside_rules')
+    const r = checkVsopAward({ ...full, recipientEmployee: false })
+    expect(r.status).toBe('outside_rules')
+    expect(r.findings.some((f) => f.code === 'EMPLOYMENT_INCOME')).toBe(false)
+  })
+  it('rejects a payout before the grant and malformed facts', () => {
+    expect(() => checkVsopAward({ ...full, payoutDate: '2024-02-28' })).toThrow(RangeError)
+    const loose = (facts: Record<string, unknown>) => checkVsopAward({ ...full, ...facts } as Parameters<typeof checkVsopAward>[0])
+    expect(() => loose({ settlement: null })).toThrow(RangeError)
+    expect(() => loose({ settlement: 'shares' })).toThrow(RangeError)
+    expect(() => loose({ recipientEmployee: 'false' })).toThrow(RangeError)
+    expect(() => loose({ sociallyInsured: 1 })).toThrow(RangeError)
+  })
+  it('returns arrays a caller can change without affecting later results', () => {
+    const first = checkVsopAward(full)
+    first.reviewItems.length = 0
+    first.ruleIds.push('x')
+    const second = checkVsopAward(full)
+    expect(second.reviewItems.length).toBeGreaterThan(0)
+    expect(second.ruleIds).not.toContain('x')
+    expect(PLAN_TYPES.vsop.ruleIds).not.toContain('x')
   })
 })
