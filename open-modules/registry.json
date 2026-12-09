@@ -4569,6 +4569,9 @@
                           },
                           "earlyExercised": {
                             "type": "boolean"
+                          },
+                          "earlyExercisedOn": {
+                            "type": "string"
                           }
                         },
                         "required": [
@@ -4840,6 +4843,162 @@
                     ]
                   }
                 },
+                "tax": {
+                  "type": "object",
+                  "properties": {
+                    "rate": {
+                      "type": "number"
+                    },
+                    "treatments": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "grantId": {
+                            "type": "string"
+                          },
+                          "treatment": {
+                            "type": "string",
+                            "enum": [
+                              "deductible",
+                              "iso",
+                              "nondeductible"
+                            ]
+                          },
+                          "deductionTiming": {
+                            "type": "string",
+                            "enum": [
+                              "vesting",
+                              "upfront-election"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "grantId",
+                          "treatment"
+                        ]
+                      }
+                    },
+                    "deductions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "grantId": {
+                            "type": "string"
+                          },
+                          "date": {
+                            "type": "string"
+                          },
+                          "amount": {
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "grantId",
+                          "date",
+                          "amount"
+                        ]
+                      }
+                    },
+                    "dispositions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "grantId": {
+                            "type": "string"
+                          },
+                          "date": {
+                            "type": "string"
+                          },
+                          "exerciseDate": {
+                            "type": "string"
+                          },
+                          "units": {
+                            "type": "number"
+                          },
+                          "lossWouldBeRecognized": {
+                            "type": "boolean"
+                          },
+                          "fairValueAtExercise": {
+                            "type": "number"
+                          },
+                          "salePrice": {
+                            "type": "number"
+                          },
+                          "exercisePrice": {
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "grantId",
+                          "date",
+                          "exerciseDate",
+                          "units",
+                          "fairValueAtExercise",
+                          "salePrice"
+                        ]
+                      }
+                    }
+                  }
+                },
+                "eps": {
+                  "type": "object",
+                  "properties": {
+                    "periods": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "label": {
+                            "type": "string"
+                          },
+                          "from": {
+                            "type": "string"
+                          },
+                          "to": {
+                            "type": "string"
+                          },
+                          "netIncome": {
+                            "type": "number"
+                          },
+                          "weightedAverageShares": {
+                            "type": "number"
+                          },
+                          "averageSharePrice": {
+                            "type": "number"
+                          },
+                          "dividendsPerShare": {
+                            "type": "number"
+                          },
+                          "dividendsToCommon": {
+                            "type": "number"
+                          },
+                          "dividendsToAwards": {
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "from",
+                          "to",
+                          "netIncome",
+                          "weightedAverageShares",
+                          "averageSharePrice"
+                        ]
+                      }
+                    },
+                    "participatingGrantIds": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "periods"
+                  ]
+                },
                 "report": {
                   "type": "object",
                   "properties": {
@@ -4978,6 +5137,26 @@
             "modifications": [],
             "splits": [],
             "earlyExercise": [],
+            "taxEffects": {
+              "status": "string",
+              "missing": [
+                "string"
+              ],
+              "rate": "null",
+              "periods": [],
+              "deferredTaxAssetBeginning": "number",
+              "deferredTaxAssetEnding": "number",
+              "grants": [],
+              "needsReview": "boolean"
+            },
+            "eps": {
+              "status": "string",
+              "missing": [
+                "string"
+              ],
+              "periods": [],
+              "needsReview": "boolean"
+            },
             "optionRollForwards": [
               {
                 "awardType": "string",

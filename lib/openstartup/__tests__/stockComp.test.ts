@@ -14,6 +14,7 @@ import {
   type StockCompEvent,
   type StockCompGrant,
   type StockCompInput,
+  type EpsPeriodInput,
 } from '../stockComp'
 
 const years = (from: string, to: string) => ({ from, to, frequency: 'year' as const })
@@ -1464,6 +1465,98 @@ describe('Early exercise of unvested options (ASC 718-10-55-31(a))', () => {
     )
     expect(r.disclosures.find((x) => x.item === 'Total intrinsic value of awards exercised or settled')!.value).toBe(100)
   })
+  it('a repurchase of one lot releases that lot’s price', () => {
+    // 100 shares at $4, then the rest repriced to $2 and 100 more: buying back the second lot
+    // releases 100 × $2.
+    const g = small([
+      { vestDate: '2027-01-01', quantity: 100 },
+      { vestDate: '2028-01-01', quantity: 100 },
+    ])
+    const r = runSmall(
+      g,
+      [
+        { type: 'early-exercise', grantId: 's', date: '2026-03-01', quantity: 100 },
+        { type: 'modify', grantId: 's', date: '2026-04-01', kind: 'reprice', fairValueBefore: 1, fairValueAfter: 1, newExercisePrice: 2 },
+        { type: 'early-exercise', grantId: 's', date: '2026-05-01', quantity: 100 },
+        { type: 'forfeit', grantId: 's', date: '2026-06-01', quantity: 100, earlyExercised: true, earlyExercisedOn: '2026-05-01' },
+      ],
+      '2026-01-01',
+      '2026-12-31',
+    )
+    expect(r.earlyExercise[0]).toMatchObject({ repurchasedUnits: 100, liabilityReleased: 200, liabilityEnding: 400 })
+  })
+  it('a vesting change keeps early-exercised shares in the earliest positions', () => {
+    // 1,000 options vesting together, 500 early-exercised, rescheduled into two annual halves:
+    // the early-exercised 500 take the first.
+    const g = small([{ vestDate: '2027-01-01', quantity: 1_000 }])
+    const r = runSmall(
+      g,
+      [
+        { type: 'early-exercise', grantId: 's', date: '2026-03-01', quantity: 500 },
+        {
+          type: 'modify',
+          grantId: 's',
+          date: '2026-06-01',
+          kind: 'change-vesting',
+          newTranches: [
+            { vestDate: '2027-01-01', quantity: 500 },
+            { vestDate: '2028-01-01', quantity: 500 },
+          ],
+        },
+      ],
+      '2027-01-01',
+      '2027-12-31',
+    )
+    expect(r.earlyExercise[0]).toMatchObject({ vestedUnits: 500, reclassifiedToEquity: 2_000, liabilityEnding: 0 })
+    expect(r.optionRollForwards[0].exercisableEnding.units).toBe(0)
+  })
+  it('repeated repurchases after a vesting extension take the oldest shares first', () => {
+    const g = small([{ vestDate: '2027-01-01', quantity: 200 }])
+    const r = runSmall(
+      g,
+      [
+        { type: 'early-exercise', grantId: 's', date: '2026-03-01', quantity: 100 },
+        { type: 'modify', grantId: 's', date: '2026-04-01', kind: 'reprice', fairValueBefore: 1, fairValueAfter: 1, newExercisePrice: 2 },
+        { type: 'early-exercise', grantId: 's', date: '2026-05-01', quantity: 100 },
+        { type: 'modify', grantId: 's', date: '2026-06-01', kind: 'change-vesting', newTranches: [{ vestDate: '2028-01-01', quantity: 200 }] },
+        { type: 'forfeit', grantId: 's', date: '2027-03-01', quantity: 50, earlyExercised: true },
+        { type: 'forfeit', grantId: 's', date: '2027-04-01', quantity: 50, earlyExercised: true },
+      ],
+      '2027-01-01',
+      '2027-12-31',
+    )
+    expect(r.earlyExercise[0]).toMatchObject({ repurchasedUnits: 100, liabilityReleased: 400, liabilityEnding: 200 })
+  })
+  it('a lot repurchase after a vesting extension releases that lot’s price', () => {
+    const g = small([{ vestDate: '2027-01-01', quantity: 200 }])
+    const r = runSmall(
+      g,
+      [
+        { type: 'early-exercise', grantId: 's', date: '2026-03-01', quantity: 100 },
+        { type: 'modify', grantId: 's', date: '2026-04-01', kind: 'reprice', fairValueBefore: 1, fairValueAfter: 1, newExercisePrice: 2 },
+        { type: 'early-exercise', grantId: 's', date: '2026-05-01', quantity: 100 },
+        { type: 'modify', grantId: 's', date: '2026-06-01', kind: 'change-vesting', newTranches: [{ vestDate: '2028-01-01', quantity: 200 }] },
+        { type: 'forfeit', grantId: 's', date: '2027-03-01', quantity: 100, earlyExercised: true, earlyExercisedOn: '2026-05-01' },
+      ],
+      '2027-01-01',
+      '2027-12-31',
+    )
+    expect(r.earlyExercise[0]).toMatchObject({ repurchasedUnits: 100, liabilityReleased: 200, liabilityEnding: 400 })
+  })
+  it('a fully repurchased lot without a share price leaves the known gains reported', () => {
+    const g = small([{ vestDate: '2027-01-01', quantity: 100 }], 2)
+    const r = runSmall(
+      g,
+      [
+        { type: 'early-exercise', grantId: 's', date: '2026-03-01', quantity: 50 },
+        { type: 'early-exercise', grantId: 's', date: '2026-04-01', quantity: 50, sharePrice: 5 },
+        { type: 'forfeit', grantId: 's', date: '2026-06-01', quantity: 50, earlyExercised: true },
+      ],
+      '2027-01-01',
+      '2027-12-31',
+    )
+    expect(r.disclosures.find((x) => x.item === 'Total intrinsic value of awards exercised or settled')!.value).toBe(150)
+  })
   it('refuses an early exercise beyond the unvested units or of a non-option', () => {
     expect(() => run([early, { ...early, date: '2026-05-01', quantity: 1 }], '2026-01-01', '2026-12-31')).toThrow(/up to the 0 unvested units/)
     expect(() =>
@@ -1476,6 +1569,964 @@ describe('Early exercise of unvested options (ASC 718-10-55-31(a))', () => {
     ).toThrow(/early exercise applies to options/)
   })
 })
+
+describe('Income tax effects (ASC 718-740; ASC 718-20-55-20 to 55-23 as amended by ASU 2016-09)', () => {
+  // Example 1, Case A with the enacted 35% rate: the deferred tax asset follows cost, and at
+  // exercise ($60 share price) the deduction is 747,526 × ($60 − $30) = $22,425,780.
+  const exercise: StockCompEvent = { type: 'exercise', grantId: 'case-a', date: '2028-01-01', quantity: 747_526, sharePrice: 60 }
+  const run = (events: StockCompEvent[], tax: StockCompInput['tax'], to = '2028-12-31') =>
+    stockCompensationReport({
+      policy: { attribution: 'graded', forfeitures: 'estimate' },
+      grants: [caseA],
+      events: [...caseAForfeits, ...events],
+      tax,
+      report: years('2025-01-01', to),
+    })
+  const nso = { rate: 0.35, treatments: [{ grantId: 'case-a', treatment: 'deductible' as const }] }
+  it('20X5: deferred tax asset of $1,407,753 ($4,022,151 × .35) (55-12 to 55-16)', () => {
+    const t = run([exercise], nso).taxEffects
+    expect(t.status).toBe('computed')
+    within(t.periods[0].deferredTaxBenefit, 1_407_753)
+    within(t.periods[0].incomeTaxBenefit, 1_407_753)
+  })
+  it('exercise: $3,843,405 asset written off, $7,849,023 current benefit, $4,005,618 excess benefit in income tax expense (55-20, 55-21)', () => {
+    const t = run([exercise], nso).taxEffects
+    const y = t.periods[3]
+    expect(y.label).toBe('2028')
+    within(y.deferredTaxAssetWrittenOff, 3_843_405)
+    within(y.currentTaxBenefit, 7_849_023)
+    within(y.excessTaxBenefit, 4_005_618)
+    expect(t.deferredTaxAssetEnding).toBe(0)
+    within(run([], nso, '2027-12-31').taxEffects.deferredTaxAssetEnding, 3_843_405)
+  })
+  it('expiry unexercised: the whole $3,843,405 asset is charged to income tax expense (55-23)', () => {
+    const t = run([{ type: 'expire', grantId: 'case-a', date: '2034-12-31' }], nso, '2034-12-31').taxEffects
+    const y = t.periods.find((p) => p.label === '2034')!
+    within(y.excessTaxBenefit, -3_843_405)
+    within(y.incomeTaxBenefit, -3_843_405)
+  })
+  it('cash-settled SARs: deferred tax asset of $958,307 on the $2,738,020 liability (55-136)', () => {
+    const r = stockCompensationReport({
+      policy: { attribution: 'graded', forfeitures: 'estimate' },
+      grants: [
+        {
+          ...caseA,
+          id: 'sars',
+          type: 'sar',
+          settlement: 'cash',
+          forfeitureEstimates: [{ asOf: '2025-01-01', annualRate: 0.03 }],
+          remeasurements: [{ date: '2025-12-31', fairValuePerUnit: 10 }],
+        },
+      ],
+      tax: { rate: 0.35 },
+      report: years('2025-01-01', '2025-12-31'),
+    })
+    within(r.taxEffects.deferredTaxAssetEnding, 958_307)
+  })
+  it('without a rate the tax effects need review', () => {
+    const t = run([exercise], undefined).taxEffects
+    expect(t.status).toBe('needs_review')
+    expect(t.missing[0]).toMatch(/tax\.rate/)
+    expect(t.periods).toEqual([])
+  })
+  it('an option grant needs its ISO or NSO treatment', () => {
+    const t = run([exercise], { rate: 0.35 }).taxEffects
+    expect(t.status).toBe('needs_review')
+    expect(t.missing).toEqual(["tax.treatments for option grant case-a: 'deductible' (NSO) or 'iso'"])
+    expect(t.periods[0].deferredTaxBenefit).toBe(0)
+  })
+  it('an exercise without a share price leaves the deduction unknown', () => {
+    const t = run([{ ...exercise, sharePrice: undefined }], nso).taxEffects
+    expect(t.missing[0]).toMatch(/deduction for grant case-a: exercise on 2028-01-01/)
+  })
+
+  // Fictional ISO: 1,000 options at $10, $2.50 fair value, one-year cliff; exercised when the
+  // share is worth $14 and sold seven months later.
+  const isoGrant: StockCompGrant = {
+    id: 'iso',
+    type: 'option',
+    grantDate: '2025-01-01',
+    quantity: 1_000,
+    exercisePrice: 10,
+    expirationDate: '2035-01-01',
+    fairValuePerUnit: 2.5,
+    tranches: [{ vestDate: '2026-01-01', quantity: 1_000 }],
+  }
+  const runIso = (salePrice: number, saleDate = '2026-09-01') =>
+    stockCompensationReport({
+      policy: { attribution: 'graded', forfeitures: 'as-occur' },
+      grants: [isoGrant],
+      events: [{ type: 'exercise', grantId: 'iso', date: '2026-02-01', quantity: 1_000, sharePrice: 14 }],
+      tax: {
+        rate: 0.21,
+        treatments: [{ grantId: 'iso', treatment: 'iso' }],
+        dispositions: [{ grantId: 'iso', date: saleDate, exerciseDate: '2026-02-01', units: 1_000, lossWouldBeRecognized: true, fairValueAtExercise: 14, salePrice }],
+      },
+      report: years('2025-01-01', '2027-12-31'),
+    }).taxEffects
+  it('ISOs: no deferred tax asset as cost is recognized (ASC 718-740-25-3)', () => {
+    const t = runIso(20)
+    expect(t.periods[0].deferredTaxBenefit).toBe(0)
+    expect(t.deferredTaxAssetEnding).toBe(0)
+  })
+  it('a disqualifying disposition is recognized when it occurs: 1,000 × ($14 − $10) × 21% = $840', () => {
+    const t = runIso(20)
+    expect(t.periods[1].disqualifyingDispositionBenefit).toBe(840)
+    expect(t.periods[1].incomeTaxBenefit).toBe(840)
+  })
+  it('the deduction is capped at the gain on sale (§422(c)(2)): sold at $12, 1,000 × $2 × 21% = $420', () => {
+    expect(runIso(12).periods[1].disqualifyingDispositionBenefit).toBe(420)
+  })
+  it('a sale after both holding periods is not a disqualifying disposition (§422(a)(1))', () => {
+    expect(() => runIso(20, '2027-03-01')).toThrow(/holding periods/)
+  })
+
+  it('two dispositions cannot sell the same exercised shares twice', () => {
+    expect(() =>
+      stockCompensationReport({
+        policy: { attribution: 'graded', forfeitures: 'as-occur' },
+        grants: [isoGrant],
+        events: [{ type: 'exercise', grantId: 'iso', date: '2026-02-01', quantity: 1_000, sharePrice: 14 }],
+        tax: {
+          rate: 0.21,
+          treatments: [{ grantId: 'iso', treatment: 'iso' }],
+          dispositions: [
+            { grantId: 'iso', date: '2026-09-01', exerciseDate: '2026-02-01', units: 1_000, lossWouldBeRecognized: true, fairValueAtExercise: 14, salePrice: 20 },
+            { grantId: 'iso', date: '2026-10-01', exerciseDate: '2026-02-01', units: 1_000, lossWouldBeRecognized: true, fairValueAtExercise: 14, salePrice: 20 },
+          ],
+        },
+        report: years('2025-01-01', '2027-12-31'),
+      }),
+    ).toThrow(/sales exceed the 1000 shares exercised on 2026-02-01/)
+  })
+  it('a disqualifying sale of early-exercised ISO shares is matched to the early-exercise lot', () => {
+    const t = stockCompensationReport({
+      policy: { attribution: 'graded', forfeitures: 'as-occur' },
+      grants: [isoGrant],
+      events: [{ type: 'early-exercise', grantId: 'iso', date: '2025-02-01', quantity: 1_000, sharePrice: 12 }],
+      tax: {
+        rate: 0.21,
+        treatments: [{ grantId: 'iso', treatment: 'iso' }],
+        dispositions: [{ grantId: 'iso', date: '2026-06-01', exerciseDate: '2025-02-01', units: 1_000, lossWouldBeRecognized: true, fairValueAtExercise: 12, salePrice: 20 }],
+      },
+      report: years('2025-01-01', '2026-12-31'),
+    }).taxEffects
+    expect(t.periods[1].disqualifyingDispositionBenefit).toBe(420)
+  })
+  it('an exercise and sale either side of a split use their own dates’ factors: 2,000 × $2 × 21% = $840', () => {
+    const t = stockCompensationReport({
+      policy: { attribution: 'graded', forfeitures: 'as-occur' },
+      grants: [isoGrant],
+      events: [{ type: 'exercise', grantId: 'iso', date: '2026-02-01', quantity: 1_000, sharePrice: 14 }],
+      splits: [{ date: '2026-04-01', ratio: 2 }],
+      tax: {
+        rate: 0.21,
+        treatments: [{ grantId: 'iso', treatment: 'iso' }],
+        dispositions: [{ grantId: 'iso', date: '2026-09-01', exerciseDate: '2026-02-01', units: 2_000, lossWouldBeRecognized: true, fairValueAtExercise: 14, salePrice: 10 }],
+      },
+      report: years('2025-01-01', '2026-12-31'),
+    }).taxEffects
+    expect(t.periods[1].disqualifyingDispositionBenefit).toBe(840)
+  })
+  it('a sale uses the price paid at exercise when the option is repriced later that day', () => {
+    const t = stockCompensationReport({
+      policy: { attribution: 'graded', forfeitures: 'as-occur' },
+      grants: [isoGrant],
+      events: [
+        { type: 'exercise', grantId: 'iso', date: '2026-02-01', quantity: 500, sharePrice: 14 },
+        { type: 'modify', grantId: 'iso', date: '2026-02-01', kind: 'reprice', fairValueBefore: 5, fairValueAfter: 9, newExercisePrice: 5 },
+      ],
+      tax: {
+        rate: 0.2,
+        treatments: [{ grantId: 'iso', treatment: 'iso' }],
+        dispositions: [{ grantId: 'iso', date: '2026-06-01', exerciseDate: '2026-02-01', units: 500, lossWouldBeRecognized: true, fairValueAtExercise: 14, salePrice: 20 }],
+      },
+      report: years('2025-01-01', '2026-12-31'),
+    }).taxEffects
+    // 500 × ($14 − $10) × 20%.
+    expect(t.periods[1].disqualifyingDispositionBenefit).toBe(400)
+  })
+  it('early-exercised shares repurchased before the sale cannot be sold', () => {
+    expect(() =>
+      stockCompensationReport({
+        policy: { attribution: 'graded', forfeitures: 'as-occur' },
+        grants: [isoGrant],
+        events: [
+          { type: 'early-exercise', grantId: 'iso', date: '2025-02-01', quantity: 1_000, sharePrice: 12 },
+          { type: 'forfeit', grantId: 'iso', date: '2025-06-01' },
+        ],
+        tax: {
+          rate: 0.2,
+          treatments: [{ grantId: 'iso', treatment: 'iso' }],
+          dispositions: [{ grantId: 'iso', date: '2025-09-01', exerciseDate: '2025-02-01', units: 1_000, lossWouldBeRecognized: true, fairValueAtExercise: 12, salePrice: 20 }],
+        },
+        report: years('2025-01-01', '2025-12-31'),
+      }),
+    ).toThrow(/sales exceed the 0 shares/)
+  })
+  it('negative disposition prices are refused', () => {
+    expect(() => runIso(-1)).toThrow(/prices must be >= 0/)
+  })
+  it('early-exercised shares a failed condition repurchases cannot be sold', () => {
+    expect(() =>
+      stockCompensationReport({
+        policy: { attribution: 'graded', forfeitures: 'as-occur' },
+        grants: [{ ...isoGrant, performance: [{ asOf: '2025-01-01', probable: false }] }],
+        events: [{ type: 'early-exercise', grantId: 'iso', date: '2025-02-01', quantity: 1_000 }],
+        tax: { rate: 0.2, treatments: [{ grantId: 'iso', treatment: 'iso' }], dispositions: [{ grantId: 'iso', date: '2026-02-01', exerciseDate: '2025-02-01', units: 1_000, lossWouldBeRecognized: true, fairValueAtExercise: 12, salePrice: 20 }] },
+        report: years('2025-01-01', '2026-12-31'),
+      }),
+    ).toThrow(/sales exceed the 0 shares/)
+  })
+  it('an option that expires without an event writes its deferred tax asset off', () => {
+    const t = stockCompensationReport({
+      policy: { attribution: 'graded', forfeitures: 'as-occur' },
+      grants: [{ ...isoGrant, id: 'nso', quantity: 100, fairValuePerUnit: 10, expirationDate: '2026-06-30', tranches: [{ vestDate: '2026-01-01', quantity: 100 }] }],
+      tax: { rate: 0.25, treatments: [{ grantId: 'nso', treatment: 'deductible' }] },
+      report: years('2025-01-01', '2026-12-31'),
+    }).taxEffects
+    expect(t.deferredTaxAssetEnding).toBe(0)
+    expect(t.periods[1].excessTaxBenefit).toBe(-250)
+  })
+  it('negative ISO sale prices are rejected on the tax-effects branch', () => {
+    expect(() => runIso(-1)).toThrow(/prices must be >= 0/)
+  })
+  it('ISO shares repurchased by a failed vesting condition cannot be sold later', () => {
+    const input: StockCompInput = {
+      policy: { attribution: 'graded', forfeitures: 'as-occur' },
+      grants: [{ ...isoGrant, performance: [{ asOf: '2025-01-01', probable: false }] }],
+      events: [{ type: 'early-exercise', grantId: 'iso', date: '2025-02-01', quantity: 1_000, sharePrice: 12 }],
+      tax: { rate: 0.21, treatments: [{ grantId: 'iso', treatment: 'iso' }],
+        dispositions: [{ grantId: 'iso', date: '2026-06-01', exerciseDate: '2025-02-01', units: 1_000, lossWouldBeRecognized: true, fairValueAtExercise: 12, salePrice: 20 }],
+      },
+      report: years('2025-01-01', '2026-12-31'),
+    }
+    const withoutSale = stockCompensationReport({ ...input, tax: { ...input.tax!, dispositions: [] } })
+    expect(withoutSale.earlyExercise[0].repurchasedUnits).toBe(1_000)
+    expect(() => stockCompensationReport(input)).toThrow(/sales exceed the 0 shares/)
+    // A half-vested outcome leaves 500 shares saleable, matching the report's allocation.
+    const partial = { ...input, grants: [{ ...isoGrant, performance: [{ asOf: '2025-01-01', probable: true, quantity: 500 }] }] }
+    expect(() => stockCompensationReport(partial)).toThrow(/sales exceed the 500 shares/)
+    const sold = stockCompensationReport({ ...partial, tax: { ...input.tax!, dispositions: [{ ...input.tax!.dispositions![0], units: 500 }] } })
+    expect(sold.taxEffects.periods[1].disqualifyingDispositionBenefit).toBe(210)
+  })
+  it('the gain cap applies to each exercise of a date at its own strike', () => {
+    const run = (units: number[]) =>
+      stockCompensationReport({
+        policy: { attribution: 'graded', forfeitures: 'as-occur' },
+        grants: [isoGrant],
+        events: [
+          { type: 'exercise', grantId: 'iso', date: '2026-02-01', quantity: 500, sharePrice: 14 },
+          { type: 'modify', grantId: 'iso', date: '2026-02-01', kind: 'reprice', fairValueBefore: 1, fairValueAfter: 1, newExercisePrice: 5 },
+          { type: 'exercise', grantId: 'iso', date: '2026-02-01', quantity: 500, sharePrice: 14 },
+        ],
+        tax: { rate: 0.2, treatments: [{ grantId: 'iso', treatment: 'iso' }], dispositions: units.map((n, i) => ({ grantId: 'iso', date: `2026-0${6 + i}-01`, exerciseDate: '2026-02-01', units: n, lossWouldBeRecognized: true, fairValueAtExercise: 14, salePrice: 8 })) },
+        report: years('2025-01-01', '2026-12-31'),
+      }).taxEffects.periods[1].disqualifyingDispositionBenefit
+    // 500 × $0 + 500 × $3 at 20% when sold together. A partial sale must identify its lots.
+    expect(run([1_000])).toBe(300)
+    expect(() => run([600, 400])).toThrow(/identify.*exercisePrice/)
+  })
+  it('partial same-day ISO sales identify the exercise-price lot and cannot oversell it', () => {
+    const sale = (units: number, exercisePrice?: number, date = '2026-06-01') => ({
+      grantId: 'iso', date, exerciseDate: '2026-02-01', units, lossWouldBeRecognized: true, fairValueAtExercise: 14, salePrice: 8, exercisePrice,
+    })
+    const report = (dispositions: NonNullable<StockCompInput['tax']>['dispositions']) => stockCompensationReport({
+      policy: { attribution: 'graded', forfeitures: 'as-occur' }, grants: [isoGrant],
+      events: [
+        { type: 'exercise', grantId: 'iso', date: '2026-02-01', quantity: 500, sharePrice: 14 },
+        { type: 'modify', grantId: 'iso', date: '2026-02-01', kind: 'reprice', fairValueBefore: 1, fairValueAfter: 1, newExercisePrice: 5 },
+        { type: 'exercise', grantId: 'iso', date: '2026-02-01', quantity: 500, sharePrice: 14 },
+      ],
+      tax: { rate: 0.2, treatments: [{ grantId: 'iso', treatment: 'iso' }], dispositions },
+      report: years('2025-01-01', '2026-12-31'),
+    }).taxEffects
+    expect(report([sale(1_000)]).periods[1].disqualifyingDispositionBenefit).toBe(300)
+    expect(() => report([sale(500)])).toThrow(/identify.*exercisePrice/)
+    expect(report([sale(500, 5), sale(500, 10, '2026-07-01')]).periods[1].disqualifyingDispositionBenefit).toBe(300)
+    expect(() => report([sale(600, 5)])).toThrow(/sales exceed the 500 shares/)
+    expect(() => report([sale(300, 5), sale(300, 5, '2026-07-01')])).toThrow(/sales exceed the 500 shares/)
+    expect(() => report([sale(1, 7)])).toThrow(/does not match/)
+  })
+  it.each([undefined, false])('ISO gain-cap eligibility %s leaves the tax result for review', (lossWouldBeRecognized) => {
+    const result = stockCompensationReport({
+      policy: { attribution: 'graded', forfeitures: 'as-occur' }, grants: [isoGrant],
+      events: [{ type: 'exercise', grantId: 'iso', date: '2026-02-01', quantity: 1_000, sharePrice: 14 }],
+      tax: { rate: 0.21, treatments: [{ grantId: 'iso', treatment: 'iso' }],
+        dispositions: [{ grantId: 'iso', date: '2026-06-01', exerciseDate: '2026-02-01', units: 1_000,
+          fairValueAtExercise: 14, salePrice: 20, lossWouldBeRecognized }],
+      },
+      report: years('2025-01-01', '2026-12-31'),
+    }).taxEffects
+    expect(result.status).toBe('needs_review')
+    expect(result.missing.join(' ')).toMatch(/lossWouldBeRecognized/)
+    expect(result.grants).toEqual([])
+    expect(result.periods[1].disqualifyingDispositionBenefit).toBe(0)
+  })
+  it('sales draw on their own exercise dates: newer shares can sell first', () => {
+    const t = stockCompensationReport({
+      policy: { attribution: 'graded', forfeitures: 'as-occur' },
+      grants: [isoGrant],
+      events: [
+        { type: 'exercise', grantId: 'iso', date: '2026-02-01', quantity: 500, sharePrice: 14 },
+        { type: 'exercise', grantId: 'iso', date: '2026-05-01', quantity: 500, sharePrice: 16 },
+      ],
+      tax: {
+        rate: 0.2,
+        treatments: [{ grantId: 'iso', treatment: 'iso' }],
+        dispositions: [
+          { grantId: 'iso', date: '2026-06-01', exerciseDate: '2026-05-01', units: 500, lossWouldBeRecognized: true, fairValueAtExercise: 16, salePrice: 20 },
+          { grantId: 'iso', date: '2026-07-01', exerciseDate: '2026-02-01', units: 500, lossWouldBeRecognized: true, fairValueAtExercise: 14, salePrice: 20 },
+        ],
+      },
+      report: years('2025-01-01', '2026-12-31'),
+    }).taxEffects
+    // 500 × $6 + 500 × $4 = $5,000 of deductions at 20%.
+    expect(t.periods[1].disqualifyingDispositionBenefit).toBe(1_000)
+  })
+  it('value added to the options on the vest date is not part of early-exercised shares’ cost', () => {
+    const t = stockCompensationReport({
+      policy: { attribution: 'graded', forfeitures: 'as-occur' },
+      grants: [{ ...isoGrant, id: 'nso', fairValuePerUnit: 1, quantity: 100, tranches: [{ vestDate: '2025-06-01', quantity: 100 }] }],
+      events: [
+        { type: 'early-exercise', grantId: 'nso', date: '2025-02-01', quantity: 40 },
+        { type: 'modify', grantId: 'nso', date: '2025-06-01', kind: 'other', fairValueBefore: 1, fairValueAfter: 2 },
+      ],
+      tax: { rate: 0.25, treatments: [{ grantId: 'nso', treatment: 'deductible', deductionTiming: 'vesting' }], deductions: [{ grantId: 'nso', date: '2025-06-01', amount: 0 }] },
+      report: years('2025-01-01', '2025-12-31'),
+    }).taxEffects
+    expect(t.periods[0].deferredTaxAssetWrittenOff).toBe(10)
+    expect(t.deferredTaxAssetEnding).toBe(30)
+  })
+  it('an exercise keeps the cost of its units when a same-day modification follows', () => {
+    const t = stockCompensationReport({
+      policy: { attribution: 'graded', forfeitures: 'as-occur' },
+      grants: [{ ...isoGrant, id: 'nso', fairValuePerUnit: 1, quantity: 100, tranches: [{ vestDate: '2025-06-01', quantity: 100 }] }],
+      events: [
+        { type: 'exercise', grantId: 'nso', date: '2025-09-01', quantity: 40, sharePrice: 10 },
+        { type: 'modify', grantId: 'nso', date: '2025-09-01', kind: 'other', fairValueBefore: 1, fairValueAfter: 2 },
+      ],
+      tax: { rate: 0.25, treatments: [{ grantId: 'nso', treatment: 'deductible' }] },
+      report: years('2025-01-01', '2025-12-31'),
+    }).taxEffects
+    // $40 of cost written off for the 40 exercised; the other 60 carry $1 + $1 = $120.
+    expect(t.periods[0].deferredTaxAssetWrittenOff).toBe(10)
+    expect(t.deferredTaxAssetEnding).toBe(30)
+  })
+  it('cost kept after a modified condition fails writes its deferred tax asset off at vesting', () => {
+    // Example 14, Case B, outcome 2: $146,900 is recognized and no option vests.
+    const t = stockCompensationReport({
+      policy: { attribution: 'graded', forfeitures: 'as-occur' },
+      grants: [
+        {
+          ...isoGrant,
+          id: 'nso',
+          quantity: 10_000,
+          fairValuePerUnit: 14.69,
+          tranches: [{ vestDate: '2028-01-01', quantity: 10_000 }],
+          performance: [
+            { asOf: '2025-01-01', probable: true },
+            { asOf: '2027-01-01', conditionId: 'raised', probable: false },
+          ],
+        },
+      ],
+      events: [
+        { type: 'modify', grantId: 'nso', date: '2027-01-01', kind: 'other', probability: 'probable-to-improbable', fairValueBefore: 8, fairValueAfter: 8, modifiedConditionId: 'raised' },
+      ],
+      tax: { rate: 0.35, treatments: [{ grantId: 'nso', treatment: 'deductible' }] },
+      report: years('2025-01-01', '2028-12-31'),
+    }).taxEffects
+    expect(t.deferredTaxAssetEnding).toBe(0)
+    expect(t.periods[3].excessTaxBenefit).toBe(-51_415)
+  })
+  it('failed units exclude a cost layer added only to the units that vested', () => {
+    const t = stockCompensationReport({
+      policy: { attribution: 'graded', forfeitures: 'as-occur' },
+      grants: [{ ...isoGrant, id: 'nso', quantity: 100, fairValuePerUnit: 1,
+        tranches: [{ vestDate: '2026-01-01', quantity: 100 }],
+        performance: [{ asOf: '2025-01-01', probable: true },
+          { asOf: '2026-01-01', conditionId: 'raised', probable: true, quantity: 50 }],
+      }],
+      events: [
+        { type: 'modify', grantId: 'nso', date: '2025-06-01', kind: 'other', probability: 'probable-to-improbable',
+          fairValueBefore: 1, fairValueAfter: 1, modifiedConditionId: 'raised' },
+        { type: 'modify', grantId: 'nso', date: '2026-01-01', kind: 'other', fairValueBefore: 1, fairValueAfter: 2 },
+      ],
+      tax: { rate: 0.25, treatments: [{ grantId: 'nso', treatment: 'deductible' }] },
+      report: years('2025-01-01', '2026-12-31'),
+    }).taxEffects
+    // Only the 50 failed units' original $1 cost is written off; the 50 vested units carry $2 each.
+    expect(t.periods[1].deferredTaxAssetWrittenOff).toBe(12.5)
+    expect(t.deferredTaxAssetEnding).toBe(25)
+  })
+  it('a cancelled unvested award writes its deferred tax asset off at cancellation', () => {
+    const t = stockCompensationReport({
+      policy: { attribution: 'graded', forfeitures: 'as-occur' },
+      grants: [{ ...isoGrant, id: 'nso', fairValuePerUnit: 10, quantity: 100, tranches: [{ vestDate: '2027-01-01', quantity: 100 }] }],
+      events: [{ type: 'cancel', grantId: 'nso', date: '2025-07-01' }],
+      tax: { rate: 0.25, treatments: [{ grantId: 'nso', treatment: 'deductible' }] },
+      report: years('2025-01-01', '2025-12-31'),
+    }).taxEffects
+    expect(t.deferredTaxAssetEnding).toBe(0)
+    expect(t.periods[0].excessTaxBenefit).toBe(-250)
+  })
+  it('a stated deduction covers only its own date; an uncovered vesting stays missing', () => {
+    const rsa: StockCompGrant = {
+      id: 'rsa2',
+      type: 'rsa',
+      grantDate: '2025-01-01',
+      quantity: 100,
+      fairValuePerUnit: 10,
+      tranches: [
+        { vestDate: '2026-01-01', quantity: 50 },
+        { vestDate: '2027-01-01', quantity: 50 },
+      ],
+    }
+    const t = stockCompensationReport({
+      policy: { attribution: 'graded', forfeitures: 'as-occur' },
+      grants: [rsa],
+      tax: { rate: 0.25, treatments: [{ grantId: 'rsa2', treatment: 'deductible', deductionTiming: 'vesting' }], deductions: [{ grantId: 'rsa2', date: '2026-01-01', amount: 600 }] },
+      report: years('2025-01-01', '2027-12-31'),
+    }).taxEffects
+    expect(t.status).toBe('needs_review')
+    expect(t.missing).toEqual(['deduction for grant rsa2: restricted stock vesting on 2027-01-01 (give sharePrice or tax.deductions)'])
+  })
+  it.each([undefined, 'upfront-election'] as const)('early-election timing %s requires liability-model review', (deductionTiming) => {
+    for (const type of ['option', 'rsa'] as const) {
+      const r = stockCompensationReport({
+        policy: { attribution: 'graded', forfeitures: 'as-occur' },
+        grants: [{ id: 'upfront', type, grantDate: '2025-01-01', quantity: 100, exercisePrice: 1,
+          purchasePrice: 1, expirationDate: '2035-01-01', fairValuePerUnit: 10,
+          tranches: [{ vestDate: '2026-01-01', quantity: 100 }],
+        }],
+        events: type === 'option' ? [{ type: 'early-exercise', grantId: 'upfront', date: '2025-01-01', quantity: 100, sharePrice: 11 }] : [],
+        tax: { rate: 0.25, treatments: [{ grantId: 'upfront', treatment: 'deductible', deductionTiming }],
+          deductions: [{ grantId: 'upfront', date: '2025-01-01', amount: 1_000 }],
+        },
+        report: years('2025-01-01', '2025-06-30'),
+      }).taxEffects
+      expect(r.status).toBe('needs_review')
+      expect(r.missing.join(' ')).toMatch(/deductionTiming/)
+      expect(r.grants).toEqual([])
+      expect(r.periods[0].incomeTaxBenefit).toBe(0)
+    }
+  })
+  it('a positive stated deduction without a modeled taxable event requires review', () => {
+    const r = stockCompensationReport({
+      policy: { attribution: 'graded', forfeitures: 'as-occur' },
+      grants: [isoGrant],
+      tax: { rate: 0.25, treatments: [{ grantId: 'iso', treatment: 'deductible' }],
+        deductions: [{ grantId: 'iso', date: '2025-01-01', amount: 1_000 }],
+      },
+      report: years('2025-01-01', '2025-06-30'),
+    }).taxEffects
+    expect(r.status).toBe('needs_review')
+    expect(r.missing.join(' ')).toMatch(/modeled taxable event/)
+    expect(r.grants).toEqual([])
+    expect(r.periods[0].incomeTaxBenefit).toBe(0)
+  })
+  it('RSUs deduct the share value at settlement; restricted stock needs its vesting deduction stated', () => {
+    const rsu: StockCompGrant = { id: 'rsu', type: 'rsu', grantDate: '2025-01-01', quantity: 100, fairValuePerUnit: 10, tranches: [{ vestDate: '2026-01-01', quantity: 100 }] }
+    const r = stockCompensationReport({
+      policy: { attribution: 'graded', forfeitures: 'as-occur' },
+      grants: [rsu, { ...rsu, id: 'rsa', type: 'rsa' }],
+      events: [{ type: 'exercise', grantId: 'rsu', date: '2026-01-01', quantity: 100, sharePrice: 15 }],
+      tax: { rate: 0.25, treatments: [{ grantId: 'rsa', treatment: 'deductible', deductionTiming: 'vesting' }] },
+      report: years('2025-01-01', '2026-12-31'),
+    })
+    expect(r.taxEffects.missing).toEqual(['deduction for grant rsa: restricted stock vesting on 2026-01-01 (give sharePrice or tax.deductions)'])
+    // RSU: deduction $1,500 against $1,000 of cost: $125 excess benefit.
+    expect(r.taxEffects.grants).toEqual([{ grantId: 'rsu', treatment: 'deductible', deferredTaxAssetEnding: 0, deductions: 1_500, excessTaxBenefit: 125 }])
+    const stated = stockCompensationReport({
+      policy: { attribution: 'graded', forfeitures: 'as-occur' },
+      grants: [{ ...rsu, id: 'rsa', type: 'rsa' }],
+      tax: { rate: 0.25, treatments: [{ grantId: 'rsa', treatment: 'deductible', deductionTiming: 'vesting' }], deductions: [{ grantId: 'rsa', date: '2026-01-01', amount: 800 }] },
+      report: years('2025-01-01', '2026-12-31'),
+    })
+    expect(stated.taxEffects.status).toBe('computed')
+    // $800 deduction against $1,000 of cost: a $50 deficiency.
+    expect(stated.taxEffects.periods[1].excessTaxBenefit).toBe(-50)
+  })
+})
+
+describe('Earnings per share (ASC 260-10-45-22 to 45-29A; 45-60B to 45-68B)', () => {
+  // Example 8 (ASC 260-10-55-68 to 55-70, as amended by ASU 2016-09), 20X7 mapped to 2025:
+  // 900,000 at-the-money options at $30, three-year cliff, $14.69 grant-date value, a 3%
+  // forfeiture estimate. 15,000 options are forfeited during the year; the illustration takes
+  // them as ratable, so (900,000 + 885,000) ÷ 2 = 892,500 are outstanding on average. Two
+  // forfeitures of 7,500 with 273 and 92 days left in the year give the same 892,500.
+  const ex8: StockCompGrant = {
+    id: 'ex8',
+    type: 'option',
+    grantDate: '2025-01-01',
+    quantity: 900_000,
+    exercisePrice: 30,
+    expirationDate: '2035-01-01',
+    fairValuePerUnit: 14.69,
+    tranches: [{ vestDate: '2028-01-01', quantity: 900_000 }],
+    forfeitureEstimates: [{ asOf: '2025-01-01', annualRate: 0.03 }],
+  }
+  const ex8Input = (netIncome: number): StockCompInput => ({
+    policy: { attribution: 'graded', forfeitures: 'estimate' },
+    grants: [ex8],
+    events: [
+      { type: 'forfeit', grantId: 'ex8', date: '2025-04-03', quantity: 7_500 },
+      { type: 'forfeit', grantId: 'ex8', date: '2025-10-01', quantity: 7_500 },
+    ],
+    eps: { periods: [{ from: '2025-01-01', to: '2025-12-31', netIncome, weightedAverageShares: 25_000_000, averageSharePrice: 44 }] },
+    report: years('2025-01-01', '2025-12-31'),
+  })
+  it('Example 8: 892,500 options, $26,775,000 + $10,944,050 assumed proceeds, 857,251 repurchased, 35,249 incremental shares', () => {
+    const r = stockCompensationReport(ex8Input(97_385_602))
+    const p = r.eps.periods[0]
+    expect(r.eps.status).toBe('computed')
+    expect(p.grants[0]).toMatchObject({ averageUnits: 892_500, averageUnrecognizedCost: 10_944_050, assumedProceeds: 37_719_050 })
+    expect(Math.floor(p.grants[0].repurchasedShares)).toBe(857_251)
+    expect(p.incrementalShares).toBe(35_249)
+    expect(p.dilutedShares).toBe(25_035_249)
+  })
+  it('Example 8: basic EPS $3.90, diluted EPS $3.89', () => {
+    const p = stockCompensationReport(ex8Input(97_385_602)).eps.periods[0]
+    expect(p.basic).toBe(3.9)
+    expect(p.diluted).toBe(3.89)
+    expect(p.dilutedMethod).toBe('treasury-stock')
+  })
+  it('a loss period adds no incremental shares (ASC 260-10-45-19)', () => {
+    const p = stockCompensationReport(ex8Input(-1_000_000)).eps.periods[0]
+    expect(p.incrementalShares).toBe(0)
+    expect(p.diluted).toBe(p.basic)
+  })
+  it('an out-of-the-money award is antidilutive and excluded (ASC 260-10-45-25)', () => {
+    const input = ex8Input(97_385_602)
+    const p = stockCompensationReport({ ...input, eps: { periods: [{ ...input.eps!.periods[0], averageSharePrice: 25 }] } }).eps.periods[0]
+    expect(p.grants[0].antidilutive).toBe(true)
+    expect(p.incrementalShares).toBe(0)
+  })
+  it('Grant Thornton §10.1.1: 6,000 unvested $5 options, $4,500 average unrecognized cost, $6 average price: 250 incremental shares, $1.99', () => {
+    // $2 fair value, four-year vesting from January 1, 2018; the year 2020.
+    const r = stockCompensationReport({
+      policy: { attribution: 'straight-line', forfeitures: 'as-occur' },
+      grants: [
+        {
+          id: 'gt',
+          type: 'option',
+          grantDate: '2018-01-01',
+          quantity: 6_000,
+          exercisePrice: 5,
+          expirationDate: '2028-01-01',
+          fairValuePerUnit: 2,
+          tranches: [{ vestDate: '2022-01-01', quantity: 6_000 }],
+        },
+      ],
+      eps: { periods: [{ from: '2020-01-01', to: '2020-12-31', netIncome: 100_000, weightedAverageShares: 50_000, averageSharePrice: 6 }] },
+      report: years('2020-01-01', '2020-12-31'),
+    })
+    const p = r.eps.periods[0]
+    // The guide uses whole years; by day the unrecognized cost at each year end is within $5 of $6,000 and $3,000.
+    expect(Math.abs(p.grants[0].averageUnrecognizedCost - 4_500)).toBeLessThan(5)
+    expect(Math.abs(p.incrementalShares - 250)).toBeLessThanOrEqual(1)
+    expect(p.diluted).toBe(1.99)
+  })
+  const epsRun = (grants: StockCompGrant[], period: Partial<EpsPeriodInput>, extra: Partial<StockCompInput> = {}) =>
+    stockCompensationReport({
+      policy: { attribution: 'graded', forfeitures: 'as-occur' },
+      grants,
+      eps: { periods: [{ from: '2025-01-01', to: '2025-12-31', netIncome: 100_000, weightedAverageShares: 50_000, averageSharePrice: 6, ...period }] },
+      report: years('2025-01-01', '2025-12-31'),
+      ...extra,
+    }).eps
+  it('vested restricted stock is already in the share count; only unvested shares are potential shares', () => {
+    const rsa: StockCompGrant = {
+      id: 'r',
+      type: 'rsa',
+      grantDate: '2024-01-01',
+      quantity: 200,
+      fairValuePerUnit: 1,
+      tranches: [
+        { vestDate: '2024-06-01', quantity: 100 },
+        { vestDate: '2027-01-01', quantity: 100 },
+      ],
+    }
+    expect(epsRun([rsa], {}).periods[0].grants[0].averageUnits).toBe(100)
+  })
+  it('an award that finishes vesting mid-period drops out of the average unrecognized cost', () => {
+    // $6,000 left on January 1, fully recognized by July 2: about $1,500 on average.
+    const g: StockCompGrant = {
+      id: 'o',
+      type: 'option',
+      grantDate: '2024-07-02',
+      quantity: 6_000,
+      exercisePrice: 5,
+      expirationDate: '2034-07-02',
+      fairValuePerUnit: 2,
+      tranches: [{ vestDate: '2025-07-02', quantity: 6_000 }],
+    }
+    const row = epsRun([g], {}).periods[0].grants[0]
+    expect(Math.abs(row.averageUnrecognizedCost - 1_500)).toBeLessThan(20)
+  })
+  it('a participating balance that changes in the period needs the dividends paid to the awards', () => {
+    const rsa: StockCompGrant = { id: 'p', type: 'rsa', grantDate: '2025-07-01', quantity: 1_000, fairValuePerUnit: 5, tranches: [{ vestDate: '2028-07-01', quantity: 1_000 }] }
+    const without = epsRun([rsa], { dividendsPerShare: 1 }, { eps: undefined })
+    expect(without.status).toBe('needs_review')
+    const changed = stockCompensationReport({
+      policy: { attribution: 'graded', forfeitures: 'as-occur' },
+      grants: [rsa],
+      eps: {
+        periods: [{ from: '2025-01-01', to: '2025-12-31', netIncome: 100_000, weightedAverageShares: 50_000, averageSharePrice: 6, dividendsPerShare: 1 }],
+        participatingGrantIds: ['p'],
+      },
+      report: years('2025-01-01', '2025-12-31'),
+    }).eps
+    expect(changed.missing[0]).toMatch(/give dividendsToAwards/)
+    const stated = stockCompensationReport({
+      policy: { attribution: 'graded', forfeitures: 'as-occur' },
+      grants: [rsa],
+      eps: {
+        periods: [{ from: '2025-01-01', to: '2025-12-31', netIncome: 100_000, weightedAverageShares: 50_000, averageSharePrice: 6, dividendsPerShare: 1, dividendsToAwards: 0 }],
+        participatingGrantIds: ['p'],
+      },
+      report: years('2025-01-01', '2025-12-31'),
+    }).eps
+    expect(stated.status).toBe('computed')
+    expect(stated.periods[0].twoClass!.distributedToAwards).toBe(0)
+  })
+  it('a service award given a performance condition by modification is listed for review', () => {
+    const g: StockCompGrant = { ...ex8, id: 'm', forfeitureEstimates: undefined }
+    const r = stockCompensationReport({
+      policy: { attribution: 'graded', forfeitures: 'as-occur' },
+      grants: [{ ...g, performance: undefined }],
+      events: [{ type: 'modify', grantId: 'm', date: '2025-06-01', kind: 'other', fairValueBefore: 1, fairValueAfter: 1, modifiedConditionId: 'new' }],
+      eps: { periods: [{ from: '2025-01-01', to: '2025-12-31', netIncome: 1, weightedAverageShares: 10, averageSharePrice: 44 }] },
+      report: years('2025-01-01', '2025-12-31'),
+    })
+    expect(r.eps.missing[0]).toMatch(/grant m: performance-condition awards/)
+  })
+  it('cost a repricing adds near year end counts only from the repricing date', () => {
+    const g: StockCompGrant = { ...ex8, id: 'rp', forfeitureEstimates: undefined }
+    const run = (events: StockCompEvent[]) =>
+      stockCompensationReport({
+        policy: { attribution: 'graded', forfeitures: 'as-occur' },
+        grants: [g],
+        events,
+        eps: { periods: [{ from: '2025-01-01', to: '2025-12-31', netIncome: 97_385_602, weightedAverageShares: 25_000_000, averageSharePrice: 44 }] },
+        report: years('2025-01-01', '2025-12-31'),
+      }).eps.periods[0].grants[0].averageUnrecognizedCost
+    const before = run([])
+    // $1 more per option from December 1: at most a month of the added cost enters the average.
+    const after = run([{ type: 'modify', grantId: 'rp', date: '2025-12-01', kind: 'other', fairValueBefore: 1, fairValueAfter: 2 }])
+    expect(after - before).toBeGreaterThan(0)
+    expect(after - before).toBeLessThan((900_000 * 31) / 365)
+  })
+  it('an award granted before its service starts carries its whole value as unrecognized cost', () => {
+    // Zero-strike options granted January 1, service from July 1, $10 value, $10 share price:
+    // the assumed proceeds of the unrecognized cost buy back every share for the first half.
+    const g: StockCompGrant = {
+      id: 'late',
+      type: 'option',
+      grantDate: '2025-01-01',
+      serviceStart: '2025-07-01',
+      quantity: 1_000,
+      exercisePrice: 0,
+      expirationDate: '2035-01-01',
+      fairValuePerUnit: 10,
+      tranches: [{ vestDate: '2028-07-01', quantity: 1_000 }],
+    }
+    const r = stockCompensationReport({
+      policy: { attribution: 'graded', forfeitures: 'as-occur' },
+      grants: [g],
+      eps: { periods: [{ from: '2025-01-01', to: '2025-06-30', netIncome: 100_000, weightedAverageShares: 50_000, averageSharePrice: 10 }] },
+      report: years('2025-01-01', '2025-06-30'),
+    }).eps.periods[0]
+    expect(r.grants[0].averageUnrecognizedCost).toBe(10_000)
+    expect(r.incrementalShares).toBe(0)
+  })
+  it('cost a cancellation recognized before service starts leaves the EPS proceeds', () => {
+    // 1,000 zero-strike options at $10, service from July 1; 500 cancelled in February. From
+    // March to June the other 500 carry $5,000: 500 − $5,000 ÷ $20 = 250 shares.
+    const g: StockCompGrant = {
+      id: 'c',
+      type: 'option',
+      grantDate: '2025-01-01',
+      serviceStart: '2025-07-01',
+      quantity: 1_000,
+      exercisePrice: 0,
+      expirationDate: '2035-01-01',
+      fairValuePerUnit: 10,
+      tranches: [{ vestDate: '2028-07-01', quantity: 1_000 }],
+    }
+    const r = stockCompensationReport({
+      policy: { attribution: 'graded', forfeitures: 'as-occur' },
+      grants: [g],
+      events: [{ type: 'cancel', grantId: 'c', date: '2025-02-01', quantity: 500 }],
+      eps: { periods: [{ from: '2025-03-01', to: '2025-06-30', netIncome: 100_000, weightedAverageShares: 50_000, averageSharePrice: 20 }] },
+      report: years('2025-01-01', '2025-06-30'),
+    }).eps.periods[0]
+    expect(r.grants[0].averageUnrecognizedCost).toBe(5_000)
+    expect(r.incrementalShares).toBe(250)
+  })
+  it('early-exercised shares have no further hypothetical exercise proceeds', () => {
+    const g: StockCompGrant = { ...ex8, id: 'ee', quantity: 24_000, exercisePrice: 1, fairValuePerUnit: 0, forfeitureEstimates: undefined, tranches: [{ vestDate: '2028-01-01', quantity: 24_000 }] }
+    const row = stockCompensationReport({
+      policy: { attribution: 'graded', forfeitures: 'as-occur' },
+      grants: [g],
+      events: [
+        { type: 'early-exercise', grantId: 'ee', date: '2025-01-01', quantity: 12_000 },
+        { type: 'modify', grantId: 'ee', date: '2025-01-01', kind: 'reprice', fairValueBefore: 0, fairValueAfter: 0, newExercisePrice: 0.5 },
+      ],
+      eps: { periods: [{ from: '2025-01-02', to: '2025-12-31', netIncome: 1_000_000, weightedAverageShares: 1_000_000, averageSharePrice: 2 }] },
+      report: years('2025-01-01', '2025-12-31'),
+    }).eps.periods[0].grants[0]
+    // The $12,000 already received is excluded. Only 12,000 unexercised options × $0.50 remain.
+    expect(row.assumedProceeds).toBe(6_000)
+  })
+  it('fully early-exercised shares dilute without hypothetical strike cash', () => {
+    const r = stockCompensationReport({
+      policy: { attribution: 'graded', forfeitures: 'as-occur' },
+      grants: [{ id: 'paid', type: 'option', grantDate: '2025-01-01', quantity: 1_000,
+        exercisePrice: 10, expirationDate: '2035-01-01', fairValuePerUnit: 0,
+        tranches: [{ vestDate: '2028-01-01', quantity: 1_000 }],
+      }],
+      events: [{ type: 'early-exercise', grantId: 'paid', date: '2025-01-01', quantity: 1_000 }],
+      eps: { periods: [{ from: '2025-01-02', to: '2025-12-31', netIncome: 10_000, weightedAverageShares: 1_000, averageSharePrice: 20 }] },
+      report: years('2025-01-01', '2025-12-31'),
+    })
+    // With no remaining compensation cost and all strike cash paid, no shares are hypothetically repurchased.
+    expect(r.eps.periods[0].grants[0].assumedProceeds).toBe(0)
+    expect(r.eps.periods[0].incrementalShares).toBe(1_000)
+    expect(r.eps.periods[0].diluted).toBe(5)
+    expect(r.earlyExercise[0].liabilityEnding).toBe(10_000)
+    expect(r.optionRollForwards[0].outstandingEnding.weightedAverageExercisePrice).toBe(10)
+  })
+  it('a front-loaded straight-line award holds its remaining cost at the vested-cost floor', () => {
+    // 900 of 1,000 options vest in six months, the rest after two years: through most of 2026
+    // the remaining cost stays at $1,000.
+    const g: StockCompGrant = {
+      id: 'fl',
+      type: 'option',
+      grantDate: '2025-01-01',
+      quantity: 1_000,
+      exercisePrice: 0,
+      expirationDate: '2035-01-01',
+      fairValuePerUnit: 10,
+      tranches: [
+        { vestDate: '2025-07-01', quantity: 900 },
+        { vestDate: '2027-01-01', quantity: 100 },
+      ],
+    }
+    const row = stockCompensationReport({
+      policy: { attribution: 'straight-line', forfeitures: 'as-occur' },
+      grants: [g],
+      eps: { periods: [{ from: '2026-01-01', to: '2026-12-31', netIncome: 1_000_000, weightedAverageShares: 1_000_000, averageSharePrice: 20 }] },
+      report: years('2025-01-01', '2026-12-31'),
+    }).eps.periods[0].grants[0]
+    // Flat at $1,000 for 80% of 2026, then linear to zero: about $900.
+    expect(row.averageUnrecognizedCost).toBeGreaterThan(890)
+    expect(row.averageUnrecognizedCost).toBeLessThan(910)
+  })
+  it('a cancellation on the first day of a period leaves its average', () => {
+    const row = (date: string) =>
+      stockCompensationReport({
+        policy: { attribution: 'graded', forfeitures: 'as-occur' },
+        grants: [{ id: 'c', type: 'option', grantDate: '2024-06-01', serviceStart: '2025-07-01', quantity: 1_000, exercisePrice: 0, expirationDate: '2035-01-01', fairValuePerUnit: 10, tranches: [{ vestDate: '2028-07-01', quantity: 1_000 }] }],
+        events: [{ type: 'cancel', grantId: 'c', date, quantity: 500 }],
+        eps: { periods: [{ from: '2025-01-01', to: '2025-06-30', netIncome: 100_000, weightedAverageShares: 50_000, averageSharePrice: 20 }] },
+        report: years('2025-01-01', '2025-06-30'),
+      }).eps.periods[0].grants[0]
+    expect(row('2025-01-01')).toMatchObject({ averageUnits: 500, averageUnrecognizedCost: 5_000, incrementalShares: 250 })
+    expect(row('2024-12-31').averageUnrecognizedCost).toBe(5_000)
+    // Last day of 181: 180 days at $10,000 and one at $5,000.
+    expect(row('2025-06-30').averageUnrecognizedCost).toBe(9_972.38)
+  })
+  it('value added before service starts leaves the proceeds as it is recognized', () => {
+    const r = stockCompensationReport({
+      policy: { attribution: 'graded', forfeitures: 'as-occur' },
+      grants: [{ id: 'c', type: 'option', grantDate: '2025-01-01', serviceStart: '2025-07-01', quantity: 1_000, exercisePrice: 0, expirationDate: '2035-01-01', fairValuePerUnit: 10, tranches: [{ vestDate: '2026-04-01', quantity: 1_000 }] }],
+      events: [{ type: 'modify', grantId: 'c', date: '2025-04-01', kind: 'other', fairValueBefore: 1, fairValueAfter: 3 }],
+      eps: { periods: [{ from: '2025-05-01', to: '2025-06-30', netIncome: 100_000, weightedAverageShares: 50_000, averageSharePrice: 20 }] },
+      report: years('2025-01-01', '2025-06-30'),
+    })
+    // $10,000 of original cost, plus $2,000 less the 30 to 91 of 365 days recognized since April 1.
+    within(r.eps.periods[0].grants[0].averageUnrecognizedCost, 10_000 + 2_000 * (1 - (30 + 91) / 2 / 365), 1)
+  })
+  it('expired options leave neither cost in the proceeds nor a share of earnings', () => {
+    const base: StockCompGrant = {
+      id: 'x', type: 'option', grantDate: '2025-01-01', serviceStart: '2025-12-01', quantity: 1_000, exercisePrice: 0, expirationDate: '2025-06-30', fairValuePerUnit: 10,
+      tranches: [{ vestDate: '2028-01-01', quantity: 1_000 }],
+    }
+    const run = (grant: StockCompGrant, events: StockCompEvent[], from: string, participatingGrantIds: string[]) =>
+      stockCompensationReport({
+        policy: { attribution: 'graded', forfeitures: 'as-occur' }, grants: [grant], events,
+        eps: { periods: [{ from, to: '2025-12-31', netIncome: 10_000, weightedAverageShares: 1_000, averageSharePrice: 20 }], participatingGrantIds },
+        report: years('2025-01-01', '2025-12-31'),
+      }).eps.periods[0]
+    // The 500 surviving shares carry $5,000: 500 − $5,000 ÷ $20 = 250 until service starts.
+    const survived = run({ ...base, serviceStart: '2026-01-01' }, [{ type: 'early-exercise', grantId: 'x', date: '2025-02-01', quantity: 500 }], '2025-08-01', [])
+    expect(survived.grants[0].averageUnrecognizedCost).toBe(5_000)
+    expect(survived.incrementalShares).toBe(250)
+    // 1,000 participating units for 181 of 365 days.
+    const shared = run({ ...base, fairValuePerUnit: 0 }, [], '2025-01-01', ['x'])
+    expect(shared.twoClass!.participatingUnits).toBeCloseTo((1_000 * 181) / 365, 2)
+    expect(shared.basic).toBeCloseTo(10_000 / (1_000 + (1_000 * 181) / 365), 1)
+  })
+  it('expired options leave diluted EPS without an expire event', () => {
+    const g: StockCompGrant = {
+      id: 'x',
+      type: 'option',
+      grantDate: '2020-01-01',
+      quantity: 1_000,
+      exercisePrice: 0,
+      expirationDate: '2025-06-30',
+      fairValuePerUnit: 1,
+      tranches: [{ vestDate: '2021-01-01', quantity: 1_000 }],
+    }
+    const run = (from: string, to: string) =>
+      stockCompensationReport({
+        policy: { attribution: 'graded', forfeitures: 'as-occur' },
+        grants: [g],
+        eps: { periods: [{ from, to, netIncome: 10_000, weightedAverageShares: 1_000, averageSharePrice: 20 }] },
+        report: years('2025-01-01', '2026-12-31'),
+      }).eps.periods[0]
+    expect(run('2026-01-01', '2026-12-31').diluted).toBe(10)
+    // Outstanding for 181 of 365 days in 2025.
+    expect(run('2025-01-01', '2025-12-31').incrementalShares).toBe(Math.round((1_000 * 181) / 365))
+  })
+  it('vested options of a participating grant dilute the two-class result', () => {
+    // 1,000 common shares, 100 unvested participating shares kept out of the treasury stock
+    // method by their remaining cost, and 1,000 vested zero-strike options of another
+    // participating grant: $10,000 ÷ (1,000 + 1,000 + 100) = $4.76.
+    const r = stockCompensationReport({
+      policy: { attribution: 'graded', forfeitures: 'as-occur' },
+      grants: [
+        { id: 'pa', type: 'rsa', grantDate: '2024-01-01', quantity: 100, fairValuePerUnit: 1_000, tranches: [{ vestDate: '2034-01-01', quantity: 100 }] },
+        { id: 'po', type: 'option', grantDate: '2024-01-01', quantity: 1_000, exercisePrice: 0, expirationDate: '2034-01-01', fairValuePerUnit: 1, tranches: [{ vestDate: '2024-06-01', quantity: 1_000 }] },
+      ],
+      eps: {
+        periods: [{ from: '2025-01-01', to: '2025-12-31', netIncome: 10_000, weightedAverageShares: 1_000, averageSharePrice: 20 }],
+        participatingGrantIds: ['pa', 'po'],
+      },
+      report: years('2025-01-01', '2025-12-31'),
+    }).eps.periods[0]
+    expect(r.dilutedMethod).toBe('two-class')
+    expect(r.diluted).toBe(4.76)
+  })
+  it('a stated common dividend total replaces dividends per share × weighted shares', () => {
+    const r = stockCompensationReport({
+      policy: { attribution: 'graded', forfeitures: 'as-occur' },
+      grants: [{ id: 'pa', type: 'rsa', grantDate: '2024-01-01', quantity: 100, fairValuePerUnit: 1, tranches: [{ vestDate: '2028-01-01', quantity: 100 }] }],
+      eps: {
+        periods: [
+          { from: '2025-01-01', to: '2025-12-31', netIncome: 10_000, weightedAverageShares: 1_500, averageSharePrice: 20, dividendsPerShare: 1, dividendsToCommon: 1_000 },
+        ],
+        participatingGrantIds: ['pa'],
+      },
+      report: years('2025-01-01', '2025-12-31'),
+    }).eps.periods[0]
+    // Undistributed $10,000 − $1,000 − $100 = $8,900, shared 1,500 : 100.
+    expect(r.twoClass!.distributedToCommon).toBe(1_000)
+    expect(r.basic).toBe(Math.round(((1_000 + (8_900 * 1_500) / 1_600) / 1_500) * 100) / 100)
+  })
+  it('a common dividend total does not establish the participating awards dividend', () => {
+    const run = (dividends: Partial<EpsPeriodInput>) => stockCompensationReport({
+      policy: { attribution: 'graded', forfeitures: 'as-occur' },
+      grants: [{ id: 'p', type: 'rsa', grantDate: '2024-01-01', quantity: 100,
+        fairValuePerUnit: 1, tranches: [{ vestDate: '2028-01-01', quantity: 100 }] }],
+      eps: { periods: [{ from: '2025-01-01', to: '2025-12-31', netIncome: 1_000,
+        weightedAverageShares: 100, averageSharePrice: 20, dividendsToCommon: 100, ...dividends }],
+        participatingGrantIds: ['p'] },
+      report: years('2025-01-01', '2025-12-31'),
+    }).eps
+    const missing = run({})
+    expect(missing.status).toBe('needs_review')
+    expect(missing.missing.join(' ')).toMatch(/dividendsToAwards/)
+    // $100 to each class leaves $800 shared equally: common EPS is ($100 + $400) / 100.
+    for (const supplied of [{ dividendsPerShare: 1 }, { dividendsToAwards: 100 }]) {
+      const result = run(supplied)
+      expect(result.status).toBe('computed')
+      expect(result.periods[0].basic).toBe(5)
+    }
+    // An explicitly stated zero is distinct from an omitted amount.
+    expect(run({ dividendsToAwards: 0 }).status).toBe('computed')
+  })
+  it('omits periods requiring separate dilution choices for multiple participating grants', () => {
+    const result = stockCompensationReport({
+      policy: { attribution: 'graded', forfeitures: 'estimate' },
+      grants: [
+        { id: 'costly', type: 'rsa', grantDate: '2024-01-01', quantity: 100, fairValuePerUnit: 1_000,
+          tranches: [{ vestDate: '2030-01-01', quantity: 100 }],
+          forfeitureEstimates: [{ asOf: '2024-01-01', expectedToVest: 0 }] },
+        { id: 'free', type: 'rsa', grantDate: '2024-01-01', quantity: 100, fairValuePerUnit: 0,
+          tranches: [{ vestDate: '2030-01-01', quantity: 100 }] },
+      ],
+      eps: { periods: [
+        { label: 'before grants', from: '2023-01-01', to: '2023-12-31', netIncome: 10_000,
+          weightedAverageShares: 100, averageSharePrice: 20 },
+        { label: 'mixed awards', from: '2025-01-01', to: '2025-12-31', netIncome: 10_000,
+          weightedAverageShares: 100, averageSharePrice: 20, dividendsPerShare: 10, dividendsToAwards: 1_000 },
+      ], participatingGrantIds: ['costly', 'free'] },
+      report: years('2023-01-01', '2025-12-31'),
+    }).eps
+    // GT §10.1.4 requires the more dilutive result for each participating security.
+    // The implementation compares only aggregate alternatives, so withhold this period.
+    expect(result.status).toBe('needs_review')
+    expect(result.missing.join(' ')).toMatch(/mixed awards.*multiple participating grants/)
+    expect(result.periods.map((period) => period.label)).toEqual(['before grants'])
+    expect(result.periods[0].basic).toBe(100)
+  })
+  it('IFRS reporting returns needs_review: IAS 33 is not modeled', () => {
+    const r = stockCompensationReport({ ...ex8Input(97_385_602), framework: 'ifrs', grants: [{ ...ex8, forfeitureEstimates: [{ asOf: '2025-01-01', annualRate: 0.03 }] }] })
+    expect(r.eps.status).toBe('needs_review')
+    expect(r.eps.missing[0]).toMatch(/IAS 33/)
+  })
+  it('performance awards and missing EPS inputs are listed for review', () => {
+    const none = stockCompensationReport({ policy: { attribution: 'graded', forfeitures: 'as-occur' }, grants: [ex8], report: years('2025-01-01', '2025-12-31') })
+    expect(none.eps.status).toBe('needs_review')
+    expect(none.eps.missing[0]).toMatch(/eps\.periods/)
+    const perf = stockCompensationReport({ ...ex8Input(1), grants: [{ ...ex8, performance: [{ asOf: '2025-01-01', probable: true }] }] })
+    expect(perf.eps.missing[0]).toMatch(/contingently issuable/)
+  })
+
+  // Example 9, Case D (ASC 260-10-55-76A to 55-76C), 20X8 mapped to 2026: 25,000 common shares,
+  // 5,000 unvested awards with nonforfeitable 1:1 dividends, net income $100,000, a $1.50
+  // dividend, and 300 awards not expected to vest at year end.
+  it('Example 9, Case D: two-class basic EPS $3.35 for common, $3.26 for the awards; undistributed $55,450, $1.85 a share', () => {
+    const r = stockCompensationReport({
+      policy: { attribution: 'graded', forfeitures: 'estimate' },
+      grants: [
+        {
+          id: 'rsa',
+          type: 'rsa',
+          grantDate: '2025-01-01',
+          quantity: 5_000,
+          fairValuePerUnit: 10,
+          tranches: [{ vestDate: '2028-01-01', quantity: 5_000 }],
+          forfeitureEstimates: [
+            { asOf: '2025-01-01', expectedToVest: 4_800 },
+            { asOf: '2026-12-31', expectedToVest: 4_700 },
+          ],
+        },
+      ],
+      eps: {
+        periods: [{ from: '2026-01-01', to: '2026-12-31', netIncome: 100_000, weightedAverageShares: 25_000, averageSharePrice: 20, dividendsPerShare: 1.5 }],
+        participatingGrantIds: ['rsa'],
+      },
+      report: years('2026-01-01', '2026-12-31'),
+    })
+    const p = r.eps.periods[0]
+    expect(p.twoClass).toEqual({
+      participatingUnits: 5_000,
+      unitsNotExpectedToVest: 300,
+      distributedToCommon: 37_500,
+      distributedToAwards: 7_050,
+      undistributedEarnings: 55_450,
+      undistributedPerShare: 1.85,
+      awardsEps: 3.26,
+    })
+    expect(p.basic).toBe(3.35)
+    expect(p.diluted).toBeLessThanOrEqual(p.basic)
+  })
+})
+
+
 
 describe('one set of outstanding units', () => {
   const g = (over: Partial<StockCompGrant> = {}): StockCompGrant => ({
@@ -1686,6 +2737,32 @@ describe('properties', () => {
         expect(split.optionRollForwards[0].granted.units).toBe(plain.optionRollForwards[0].granted.units * ratio)
         if (tolerance < 1) expect(split.optionRollForwards[0].forfeited.units).toBe(plain.optionRollForwards[0].forfeited.units * ratio)
       }
+  })
+  it('a split changes no tax effect, and the deferred tax asset balances', () => {
+    for (let seed = 1; seed <= 150; seed++) {
+      const run = (ratio: number) =>
+        stockCompensationReport({ ...history(seed, '2029-06-01', ratio), tax: { rate: 0.25, treatments: [{ grantId: 'g', treatment: 'deductible', deductionTiming: 'vesting' }], deductions: [1, 2, 3].map((y) => ({ grantId: 'g', date: `202${5 + y}-01-01`, amount: 0 })) } }).taxEffects
+      const plain = run(1)
+      run(3).periods.forEach((p, i) => within(p.incomeTaxBenefit, plain.periods[i].incomeTaxBenefit, 0.02))
+      const moved = plain.periods.reduce((n, p) => n + p.deferredTaxBenefit - p.deferredTaxAssetWrittenOff, plain.deferredTaxAssetBeginning)
+      within(moved, plain.deferredTaxAssetEnding, 0.2)
+    }
+  })
+  it('a split restates potential shares and changes no assumed proceeds', () => {
+    for (let seed = 1; seed <= 100; seed++) {
+      const run = (ratio: number) =>
+        stockCompensationReport({
+          ...history(seed, '2029-06-01', ratio),
+          eps: { periods: [2025, 2026, 2027].map((y) => ({ from: `${y}-01-01`, to: `${y}-12-31`, netIncome: 1_000_000, weightedAverageShares: 100_000, averageSharePrice: 9 })) },
+        }).eps.periods
+      const plain = run(1)
+      run(3).forEach((p, i) =>
+        p.grants.forEach((g, n) => {
+          within(g.assumedProceeds, plain[i].grants[n].assumedProceeds, 0.02)
+          within(g.incrementalShares, plain[i].grants[n].incrementalShares * 3, 0.05)
+        }),
+      )
+    }
   })
   it('every roll-forward balances', () => {
     for (let seed = 1; seed <= 300; seed++) {
