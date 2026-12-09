@@ -69,7 +69,9 @@ committed file drifts from regeneration or a committed case stops passing. Edit 
 definitions in the script, rerun it, and commit the output; the JSON files are generated
 and are not edited by hand.
 
-Two modules carry no vector file: `grant409aSanity` (its tests state there is
-deliberately no published valuation example to replay; the module refuses to value
-companies) and `capTableCodec` (a permalink encoding with round-trip tests, not numeric
-arithmetic).
+Modules without a vector file: `grant409aSanity` (its tests state there is deliberately
+no published valuation example to replay; the module refuses to value companies),
+`capTableCodec` (a permalink encoding with round-trip tests, not numeric arithmetic), and
+the decimal-contract modules `capTableDecimal`, `capTableSchedules`,
+`capTableInternational` and `roundAllocation`, whose worked examples are replayed in
+`lib/openstartup/__tests__/` but are not published here.

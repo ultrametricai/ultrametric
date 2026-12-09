@@ -117,6 +117,7 @@ Match the completed transfer, payment evidence and updated ownership records. Is
 
 - Verify: An authorized completed transfer or documented no-go, with reconciled consideration and ownership records.
 - Sources: [SEC private secondary markets](https://www.sec.gov/resources-small-businesses/capital-raising-building-blocks/private-secondary-markets)
+- Ultrametric Cap Table is built by Ultrametric Inc, which publishes these processes. Its `model_cap_table_round` tool with `liquidity` previews a secondary transfer or tender (legs, proration, proceeds and ledger records) without saving. After closing, those records are saved through `preview_cap_table_update` and `save_update`.
 
 
 ---
