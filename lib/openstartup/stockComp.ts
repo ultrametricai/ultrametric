@@ -95,6 +95,29 @@
 //   (26 U.S.C. §422(a)(1)). Valuation
 //   allowances and deduction limits (such as 26 U.S.C. §162(m)) are the preparer's: the
 //   report computes the gross asset (ASC 718-740-30-2).
+// - Earnings per share (input.eps), with net income, weighted-average common shares, the
+//   average share price and dividends as inputs per period. Diluted EPS uses the treasury
+//   stock method per award (ASC 260-10-45-22, 45-23, 45-28A, 45-28B): options and nonvested
+//   shares are outstanding from the grant date, weighted for the days outstanding (45-26);
+//   assumed proceeds are the exercise price plus the average unrecognized cost of the units
+//   actually outstanding (45-29, 45-29A; Example 8, ASC 260-10-55-68 to 55-70 as amended by
+//   ASU 2016-09, which removed excess tax benefits from proceeds); an award whose proceeds buy
+//   back at least the shares it issues is antidilutive and excluded (45-25), and in a loss
+//   period no incremental shares are added (45-17 to 45-19). Unvested awards with
+//   nonforfeitable dividends are participating securities (45-61A): basic EPS uses the
+//   two-class method (45-60B), with dividends on awards not expected to vest left in
+//   compensation cost and undistributed earnings shared 1:1 (45-68B; Example 9, Case D, ASC
+//   260-10-55-76A to 55-76C); losses are not allocated to them (45-67). Diluted EPS takes the
+//   more dilutive of the two-class and treasury stock results for one participating grant.
+//   Periods with multiple participating grants require separate dilution comparisons and
+//   are omitted with needs_review. Awards with performance
+//   conditions are contingently issuable shares (45-31, 45-48 to 45-57) and stock-settled
+//   SARs issue a spread-dependent number of shares: both are listed for review, not computed.
+//   Early-exercised shares that have not vested stay in the treasury stock method, with
+//   already-paid strike cash excluded from hypothetical proceeds (Equity Methods, December
+//   2021, EPS Treatment); their remaining compensation cost stays in proceeds. Only unvested participating
+//   awards are allocated earnings; vested awards that still carry dividend rights (45-61) are
+//   expected in the weighted-average share input.
 // - Disclosure tables: ASC 718-10-50-2(c) through (i) and (m).
 //
 // Published examples replayed in lib/openstartup/__tests__/stockComp.test.ts (ASC text as
@@ -282,6 +305,8 @@ export type StockCompEvent =
       /** The forfeiture is a repurchase of unvested early-exercised shares: it takes only those
        * shares. By default a forfeiture takes options not early-exercised first. */
       earlyExercised?: boolean
+      /** With earlyExercised: only shares early-exercised on this date (a repurchase of one lot). */
+      earlyExercisedOn?: string
     }
   /** Vested units exercised (options, SARs) or settled (RSUs). sharePrice gives the intrinsic
    * value disclosed and, for cash SARs, the payout. */
@@ -368,7 +393,35 @@ export interface StockCompInput {
   events?: StockCompEvent[]
   splits?: StockSplit[]
   tax?: TaxInputs
+  eps?: EpsInputs
   report: StockCompReportSpec
+}
+
+export interface EpsPeriodInput {
+  label?: string
+  from: string
+  to: string
+  /** Net income (loss) available to common shareholders for the period. */
+  netIncome: number
+  /** Weighted-average common shares outstanding (excluding unvested shares, which are not
+   * outstanding for basic EPS). */
+  weightedAverageShares: number
+  /** Average market price of a common share during the period. */
+  averageSharePrice: number
+  /** Dividends declared per common share in the period (two-class method). */
+  dividendsPerShare?: number
+  /** Dividends paid on common shares in the period. Needed when the common shares entitled
+   * to a dividend differ from the weighted average; otherwise dividendsPerShare × shares. */
+  dividendsToCommon?: number
+  /** Dividends paid in the period on participating awards expected to vest (charged to
+   * retained earnings). Needed when the participating balance changes during the period;
+   * otherwise dividendsPerShare × the awards expected to vest. */
+  dividendsToAwards?: number
+}
+export interface EpsInputs {
+  periods: EpsPeriodInput[]
+  /** Grants whose unvested units carry nonforfeitable dividends or dividend equivalents. */
+  participatingGrantIds?: string[]
 }
 
 export type TaxTreatment = 'deductible' | 'iso' | 'nondeductible'
@@ -465,6 +518,7 @@ export const StockCompEventSchema = z.discriminatedUnion('type', [
     allocation: z.enum(['pro-rata', 'latest-first']).optional(),
     exerciseDeadline: z.string().optional(),
     earlyExercised: z.boolean().optional(),
+    earlyExercisedOn: z.string().optional(),
   }),
   z.object({ type: z.literal('exercise'), ...base, quantity: z.number(), sharePrice: z.number().optional() }),
   z.object({ type: z.literal('early-exercise'), ...base, quantity: z.number(), sharePrice: z.number().optional() }),
@@ -519,6 +573,24 @@ export const StockCompInputSchema = z.object({
           }),
         )
         .optional(),
+    })
+    .optional(),
+  eps: z
+    .object({
+      periods: z.array(
+        z.object({
+          label: z.string().optional(),
+          from: z.string(),
+          to: z.string(),
+          netIncome: z.number(),
+          weightedAverageShares: z.number(),
+          averageSharePrice: z.number(),
+          dividendsPerShare: z.number().optional(),
+          dividendsToCommon: z.number().optional(),
+          dividendsToAwards: z.number().optional(),
+        }),
+      ),
+      participatingGrantIds: z.array(z.string()).optional(),
     })
     .optional(),
   report: z.object({
@@ -1080,18 +1152,20 @@ function splitPiece(m: GrantModel, p: Piece, units: number, d: number): Piece {
 }
 
 /** Move `units` early-exercised shares from one piece to another on day d. */
-function moveEarly(m: GrantModel, from: Piece, to: Piece, units: number, d: number): void {
-  for (const x of takeEarly(from, units, d, 'transfer')) to.early.push({ ...x, units: -x.units, lot: m.lotSeq++, kind: 'arrival' })
+function moveEarly(m: GrantModel, from: Piece, to: Piece, units: number, d: number, exercised?: number): void {
+  for (const x of takeEarly(from, units, d, 'transfer', exercised)) to.early.push({ ...x, units: -x.units, lot: m.lotSeq++, kind: 'arrival' })
 }
 
 /** Reduce p's early-exercise lots by `units` on day d, oldest lot first; returns the
  * (negative) entries pushed. */
-function takeEarly(p: Piece, units: number, d: number, kind: 'repurchase' | 'transfer'): EarlyEntry[] {
+function takeEarly(p: Piece, units: number, d: number, kind: 'repurchase' | 'transfer', exercised?: number): EarlyEntry[] {
   const out: EarlyEntry[] = []
   let left = units
   // Oldest exercise first: a lot moved between pieces keeps its exercise date.
   const exercisedOn = new Map(p.early.map((x) => [x.lot, x.exercised]))
-  const lots = [...new Set(p.early.map((x) => x.lot))].sort((a, b) => exercisedOn.get(a)! - exercisedOn.get(b)! || a - b)
+  const lots = [...new Set(p.early.filter((x) => exercised === undefined || x.exercised === exercised).map((x) => x.lot))].sort(
+    (a, b) => exercisedOn.get(a)! - exercisedOn.get(b)! || a - b,
+  )
   for (const lot of lots) {
     if (left <= 0) break
     const entries = p.early.filter((x) => x.lot === lot && x.day <= d)
@@ -1155,8 +1229,8 @@ function outstandingVested(m: GrantModel, p: Piece, k: number): number {
   if (v === 0) return 0
   return v - earlyAtVest(m, p, k) - sumUnits(p.exercises, k) - sumUnits(p.expiries, k) - sumUnits(p.cancelledVested, k)
 }
-function earlyUnits(p: Piece, k: number): number {
-  return p.early.reduce((s, x) => (x.day <= k ? s + x.units : s), 0)
+function earlyUnits(p: Piece, k: number, exercised?: number): number {
+  return p.early.reduce((s, x) => (x.day <= k && (exercised === undefined || x.exercised === exercised) ? s + x.units : s), 0)
 }
 /** Exercise prices received for the piece's early-exercised shares held at the end of day k. */
 function earlyValue(p: Piece, k: number): number {
@@ -1285,7 +1359,10 @@ function applyEvent(m: GrantModel, e: StockCompEvent, framework: Framework, elig
   const strikeNow = m.g.type === 'rsu' || m.g.type === 'rsa' ? 0 : latestAt(m.priceHistory, d).price
   if (e.type === 'forfeit') {
     const unvested = live().filter((p) => outstandingUnvested(m, p, eligible) > 0)
-    const available = unvested.reduce((s, p) => s + (e.earlyExercised ? earlyUnvested(m, p, eligible) : outstandingUnvested(m, p, eligible)), 0)
+    if (e.earlyExercisedOn !== undefined && !e.earlyExercised) throw new RangeError(`${label}: earlyExercisedOn needs earlyExercised`)
+    const lotDay = e.earlyExercisedOn === undefined ? undefined : day(e.earlyExercisedOn, `${label}.earlyExercisedOn`)
+    const held = (p: Piece) => (lotDay === undefined ? earlyUnvested(m, p, eligible) : isVested(p, eligible) ? 0 : earlyUnits(p, eligible, lotDay))
+    const available = unvested.reduce((s, p) => s + (e.earlyExercised ? held(p) : outstandingUnvested(m, p, eligible)), 0)
     const qty = e.quantity ?? available
     if (!Number.isInteger(qty) || qty < 0 || qty > available)
       throw new RangeError(`${label}: forfeit quantity must be an integer up to the ${available} unvested ${e.earlyExercised ? 'early-exercised shares' : 'units'}`)
@@ -1305,8 +1382,8 @@ function applyEvent(m: GrantModel, e: StockCompEvent, framework: Framework, elig
       }
       return splitOn(m, d, total, unvested.map(cap))
     }
-    const earlyCap = (p: Piece) => earlyUnvested(m, p, eligible)
-    const plainCap = (p: Piece) => outstandingUnvested(m, p, eligible) - earlyCap(p)
+    const earlyCap = (p: Piece) => (e.earlyExercised ? held(p) : earlyUnvested(m, p, eligible))
+    const plainCap = (p: Piece) => outstandingUnvested(m, p, eligible) - earlyUnvested(m, p, eligible)
     const plainTotal = e.earlyExercised ? 0 : unvested.reduce((s, p) => s + plainCap(p), 0)
     const plainParts = allocate(Math.min(qty, plainTotal), plainCap)
     const tentative = allocate(qty - Math.min(qty, plainTotal), earlyCap)
@@ -1329,10 +1406,16 @@ function applyEvent(m: GrantModel, e: StockCompEvent, framework: Framework, elig
         // Method 2: the units would have vested under the original schedule, so their
         // grant-date cost stays recognized and only the incremental cost reverses.
         const target = splitPiece(m, p, take, d)
-        // The closed piece carries exactly the early-exercised shares this forfeiture takes.
-        const short = earlyParts[i]! - earlyUnits(target, d)
-        if (short > 0) moveEarly(m, p, target, short, d)
-        else if (short < 0) moveEarly(m, target, p, -short, d)
+        // The closed piece carries exactly the early-exercised shares this forfeiture takes
+        // (of the named lot, when there is one).
+        if (lotDay !== undefined) {
+          moveEarly(m, target, p, earlyUnits(target, d), d)
+          moveEarly(m, p, target, earlyParts[i]!, d, lotDay)
+        } else {
+          const short = earlyParts[i]! - earlyUnits(target, d)
+          if (short > 0) moveEarly(m, p, target, short, d)
+          else if (short < 0) moveEarly(m, target, p, -short, d)
+        }
         target.closed = { day: d, kind: 'forfeit', price: ((take - earlyUnits(target, d)) * strikeNow + earlyValue(target, d)) / take }
         takeEarly(target, earlyUnits(target, d), d, 'repurchase')
         for (const l of target.layers) {
@@ -1341,7 +1424,7 @@ function applyEvent(m: GrantModel, e: StockCompEvent, framework: Framework, elig
         }
         return
       }
-      const removed = takeEarly(p, earlyParts[i]!, d, 'repurchase')
+      const removed = takeEarly(p, earlyParts[i]!, d, 'repurchase', lotDay)
       const paid = -removed.reduce((sum, x) => sum + x.units * x.price, 0)
       p.forfeits.push({ day: d, units: take, price: (plainParts[i]! * strikeNow + paid) / take })
     })
@@ -1572,6 +1655,12 @@ function changeVesting(m: GrantModel, e: Extract<StockCompEvent, { type: 'modify
       const take = Math.min(rest, leftInTranche)
       // The last slice of the piece is the piece itself; earlier slices split off.
       const target = take === rest ? p : splitPiece(m, p, take, d)
+      // Early-exercised shares hold the earliest positions: the earlier slice takes them first.
+      if (target !== p) {
+        const early = earlyUnits(p, d) + earlyUnits(target, d)
+        const short = Math.min(take, early) - earlyUnits(target, d)
+        if (short > 0) moveEarly(m, p, target, short, d)
+      }
       const vestDay = schedule[si]!.vestDay
       target.vestHistory.push({ from: d, vestDay })
       if (vestDay === d) today.push(target)
@@ -1723,6 +1812,45 @@ export interface TaxEffects {
   needsReview: true
 }
 
+export interface EpsGrantRow {
+  grantId: string
+  averageUnits: number
+  assumedProceeds: number
+  averageUnrecognizedCost: number
+  repurchasedShares: number
+  /** Zero when antidilutive. */
+  incrementalShares: number
+  antidilutive: boolean
+}
+export interface EpsPeriod {
+  label: string
+  from: string
+  to: string
+  basic: number
+  diluted: number
+  weightedAverageShares: number
+  incrementalShares: number
+  dilutedShares: number
+  /** Which computation gave diluted EPS. */
+  dilutedMethod: 'treasury-stock' | 'two-class' | 'basic'
+  grants: EpsGrantRow[]
+  twoClass: {
+    participatingUnits: number
+    unitsNotExpectedToVest: number
+    distributedToCommon: number
+    distributedToAwards: number
+    undistributedEarnings: number
+    undistributedPerShare: number
+    awardsEps: number
+  } | null
+}
+export interface EpsResult {
+  status: 'computed' | 'needs_review'
+  missing: string[]
+  periods: EpsPeriod[]
+  needsReview: true
+}
+
 export interface StockCompReport {
   framework: Framework
   policy: StockCompPolicy
@@ -1736,6 +1864,7 @@ export interface StockCompReport {
   /** Early exercises of unvested options, per grant (only grants with any). */
   earlyExercise: EarlyExerciseRow[]
   taxEffects: TaxEffects
+  eps: EpsResult
   optionRollForwards: OptionRollForward[]
   nonvestedRollForward: NonvestedRollForward | null
   disclosures: {
@@ -1911,6 +2040,273 @@ function nonvestedRollForward(models: GrantModel[], from: number, to: number): N
     forfeited: nb(forfeited),
     nonvestedEnding: nb(end),
   }
+}
+
+// ---------------------------------------------------------------------------
+// Earnings per share
+// ---------------------------------------------------------------------------
+
+/** Days on which a grant's outstanding units or exercise price can change. */
+function changeDays(m: GrantModel): number[] {
+  const out = [m.grantDay]
+  for (const p of m.pieces) {
+    out.push(p.activeFrom, ...p.vestHistory.map((v) => v.vestDay), ...p.vestHistory.map((v) => v.from))
+    for (const x of [...p.forfeits, ...p.exercises, ...p.expiries, ...p.cancelledVested, ...p.early]) out.push(x.day)
+    if (p.closed) out.push(p.closed.day)
+  }
+  for (const h of m.priceHistory) out.push(h.from)
+  return out.filter((d) => Number.isFinite(d))
+}
+
+function computeEps(
+  models: GrantModel[],
+  policy: StockCompPolicy,
+  eps: EpsInputs | undefined,
+  splits: readonly StockSplit[],
+  framework: Framework,
+): EpsResult {
+  if (framework === 'ifrs')
+    return {
+      status: 'needs_review',
+      missing: ['IAS 33 governs earnings per share under IFRS; it is not modeled under framework ifrs'],
+      periods: [],
+      needsReview: true,
+    }
+  const missing: string[] = []
+  if (!eps || eps.periods.length === 0)
+    return {
+      status: 'needs_review',
+      missing: ['eps.periods: net income, weighted-average common shares and the average share price for each period'],
+      periods: [],
+      needsReview: true,
+    }
+  const ids = new Set(models.map((m) => m.g.id))
+  const participating = new Set(eps.participatingGrantIds ?? [])
+  for (const id of participating) if (!ids.has(id)) throw new RangeError(`eps.participatingGrantIds names unknown grant ${id}`)
+  // Unrecognized cost of the units actually outstanding (ASC 260-10-45-29A): as-occur.
+  const actual: StockCompPolicy = { attribution: policy.attribution, forfeitures: 'as-occur' }
+  const conditioned = (m: GrantModel) =>
+    m.g.tranches.some((t) => t.conditionId !== undefined) || (m.g.performance ?? []).length > 0 || m.pieces.some((p) => p.vestConditions.length > 0)
+  for (const m of models) {
+    if (m.liability) continue
+    if (conditioned(m)) missing.push(`grant ${m.g.id}: performance-condition awards are contingently issuable shares (ASC 260-10-45-48 to 45-57); not computed`)
+    else if (m.g.type === 'sar') missing.push(`grant ${m.g.id}: stock-settled SARs issue shares that depend on the spread; not computed`)
+  }
+  const periods: EpsPeriod[] = eps.periods.flatMap((ep, idx): EpsPeriod[] => {
+    const label = ep.label ?? `${ep.from} to ${ep.to}`
+    const a = day(ep.from, `eps.periods[${idx}].from`)
+    const b = day(ep.to, `eps.periods[${idx}].to`)
+    if (b < a) throw new RangeError(`eps period ${label}: to precedes from`)
+    // Per-share inputs are restated for splits after the period (ASC 260-10-55-12).
+    const f = splits.reduce((x, sp) => (sp.date > ep.to ? x * sp.ratio : x), 1)
+    const W = ep.weightedAverageShares * f
+    const price = ep.averageSharePrice / f
+    const dps = (ep.dividendsPerShare ?? 0) / f
+    if (!(W > 0)) throw new RangeError(`eps period ${label}: weightedAverageShares must be > 0`)
+    if (!(price > 0)) throw new RangeError(`eps period ${label}: averageSharePrice must be > 0`)
+    const N = b - a + 1
+    const rows: (EpsGrantRow & { participating: boolean; vestedIncremental: number })[] = []
+    let participatingUnits = 0
+    let participatingGrants = 0
+    let notExpected = 0
+    let changedParticipating = false
+    for (const m of models) {
+      if (m.liability || m.grantDay > b || conditioned(m) || m.g.type === 'sar') continue
+      const strikeOf = (d: number) => (m.g.type === 'option' ? latestAt(m.priceHistory, d).price : 0)
+      const start = Math.max(a, m.grantDay)
+      const points = [...new Set([start, ...changeDays(m).filter((d) => d > start && d <= b)])].sort((x, y) => x - y)
+      let unitDays = 0
+      let proceedDays = 0
+      let unvestedDays = 0
+      // Vested restricted stock is issued and outstanding (in weightedAverageShares); only its
+      // unvested shares are potential shares.
+      const potential = (p: Piece, pt: number) => (m.g.type === 'rsa' ? outstandingUnvested(m, p, pt) : outstandingAll(m, p, pt))
+      const units = (pt: number) => m.pieces.reduce((s, p) => s + potential(p, pt), 0)
+      let first = -1
+      let last = -1
+      let vestedDays = 0
+      let vestedProceedDays = 0
+      points.forEach((pt, i) => {
+        const len = (points[i + 1] ?? b + 1) - pt
+        const n = m.pieces.reduce((s, p) => s + outstandingUnvested(m, p, pt), 0)
+        if (first < 0) first = n
+        last = n
+        const u = units(pt)
+        unitDays += u * len
+        // Strike cash already received from early exercise is excluded from hypothetical
+        // proceeds (Equity Methods, Early Exercises, EPS Treatment). Their remaining
+        // compensation cost still enters averageUnrecognized below.
+        const proceeds = m.pieces.reduce((s, p) => {
+          const early = earlyUnvested(m, p, pt)
+          const n = potential(p, pt)
+          return s + (n - early) * strikeOf(pt)
+        }, 0)
+        proceedDays += proceeds * len
+        unvestedDays += n * len
+        if (m.g.type === 'option') {
+          const v = m.pieces.reduce((s, p) => s + outstandingVested(m, p, pt), 0)
+          vestedDays += v * len
+          vestedProceedDays += v * strikeOf(pt) * len
+        }
+      })
+      const averageUnits = unitDays / N
+      if (averageUnits === 0) continue
+      const far = Math.max(m.awardEnd, ...m.pieces.flatMap((p) => p.layers.flatMap((l) => [...l.tranche, ...l.award].map((x) => x.end)))) + 1
+      // Unrecognized cost at the end of day t, from the facts known by day k. Before service
+      // starts, a granted award's whole value is still to be recognized: its original cost
+      // and any modification made by then.
+      const unrec = (t: number, k: number) => {
+        if (k >= m.serviceStart) return Math.max(0, grantCost(m, far, k, actual) - grantCost(m, t, k, actual))
+        // A cancelled piece's cost is already recognized; a modification's accrues from its date.
+        const open = m.pieces.filter((p) => !(p.closed && p.closed.day <= k))
+        const whole = open.reduce((s, p) => {
+          const q = costUnits(m, p, k, false)
+          return s + p.layers.reduce((x, l) => ((l.kind === 'original' || l.start <= k) && !(l.endedAt !== undefined && l.endedAt <= k) ? x + (l.fixedUnits ?? q) * l.fv : x), 0)
+        }, 0)
+        return Math.max(0, whole - grantCost({ ...m, pieces: open }, t, k, actual))
+      }
+      // Beginning: the day before the period, or for a grant made in it, the grant's full value.
+      // Between the opening, each vesting or modification in the period and the close the
+      // remaining cost is averaged linearly. Forfeitures do not split the average: Example 8
+      // (ASC 260-10-55-69 to 55-70) averages the opening and closing balances with forfeitures
+      // taken as ratable, and its $10,944,050 is replayed exactly that way.
+      const marks = [start - 1, b]
+      // A lapse, a cancellation or a modification's layer changes the balance on its day: that
+      // day takes the new balance, the first day of the period included.
+      const steps = new Set(m.expiryHistory.map((h) => h.day + 1))
+      for (const p of m.pieces) {
+        if (p.closed) steps.add(p.closed.day)
+        for (const l of p.layers) {
+          if (l.kind !== 'original') steps.add(l.start)
+          if (l.endedAt !== undefined) steps.add(l.endedAt)
+        }
+      }
+      for (const x of steps) marks.push(...[x - 1, x].filter((y) => y >= start - 1 && y <= b && x >= start))
+      for (const p of m.pieces) {
+        const v = vestDayAt(p, b)
+        // Each vesting, and each day a modification adds or ends a cost layer, splits the average.
+        // So does each day a schedule change rebases a layer's attribution.
+        const days = [
+          v,
+          ...p.layers.flatMap((l) => [l.start, ...(l.endedAt !== undefined ? [l.endedAt] : []), ...[...l.tranche, ...l.award].map((x) => x.from)]).filter((x) => x > start),
+        ]
+        for (const x of days) {
+          if (x - 1 > start - 1 && x - 1 < b) marks.push(x - 1)
+          if (x > start - 1 && x < b) marks.push(x)
+        }
+      }
+      const ts = [...new Set(marks)].sort((x, y) => x - y)
+      const values = ts.map((t, i) => (i === 0 ? unrec(t, Math.max(t, m.grantDay)) : unrec(t, t)))
+      let area = 0
+      // Straight-line cost held up by the vested-cost floor is flat, then falls: where the
+      // remaining cost leaves the straight line between two marks, halve the interval. An
+      // interval with a forfeiture keeps the ratable line of Example 8.
+      const forfeitDays = m.pieces.flatMap((p) => p.forfeits.map((x) => x.day))
+      const areaBetween = (t0: number, v0: number, t1: number, v1: number): number => {
+        const line = ((v0 + v1) / 2) * (t1 - t0)
+        if (policy.attribution !== 'straight-line' || t1 - t0 < 2 || forfeitDays.some((x) => x > t0 && x <= t1)) return line
+        const bends = [1, 2, 3].some((q) => {
+          const t = Math.floor(t0 + ((t1 - t0) * q) / 4)
+          return t > t0 && t < t1 && Math.abs(unrec(t, Math.max(t, m.grantDay)) - (v0 + ((v1 - v0) * (t - t0)) / (t1 - t0))) > 0.01
+        })
+        if (!bends) return line
+        const mid = Math.floor((t0 + t1) / 2)
+        const vm = unrec(mid, Math.max(mid, m.grantDay))
+        return areaBetween(t0, v0, mid, vm) + areaBetween(mid, vm, t1, v1)
+      }
+      for (let i = 0; i + 1 < ts.length; i++) area += steps.has(ts[i + 1]!) ? values[i + 1]! : areaBetween(ts[i]!, values[i]!, ts[i + 1]!, values[i + 1]!)
+      const averageUnrecognized = area / N
+      const assumedProceeds = proceedDays / N + averageUnrecognized
+      const repurchased = assumedProceeds / price
+      const incremental = averageUnits - repurchased
+      const isParticipating = participating.has(m.g.id)
+      if (isParticipating) {
+        if (unvestedDays > 0) participatingGrants++
+        if (first !== last || m.grantDay > a) changedParticipating = true
+        participatingUnits += unvestedDays / N
+        if (policy.forfeitures === 'estimate')
+          notExpected += m.pieces.reduce((s, p) => (isVested(p, b) ? s : s + Math.max(0, baseUnits(p, b) - costUnits(m, p, b, true))), 0)
+      }
+      // A participating grant's vested, unexercised options do not participate, but they dilute:
+      // their treasury stock shares (exercise price only; their cost is recognized).
+      const vestedIncremental = isParticipating ? Math.max(0, vestedDays / N - vestedProceedDays / N / price) : 0
+      rows.push({
+        grantId: m.g.id,
+        vestedIncremental,
+        averageUnits: Math.round(averageUnits * 100) / 100,
+        assumedProceeds: round2(assumedProceeds),
+        averageUnrecognizedCost: round2(averageUnrecognized),
+        repurchasedShares: Math.round(repurchased * 100) / 100,
+        incrementalShares: incremental > 0 ? incremental : 0,
+        antidilutive: !(incremental > 0),
+        participating: isParticipating,
+      })
+    }
+    // Each participating security needs its own dilution comparison (GT §10.1.4).
+    // The aggregate alternatives below model a single participating grant only.
+    if (participatingGrants > 1) {
+      missing.push(`eps period ${label}: multiple participating grants require separate dilution comparisons; period not computed`)
+      return []
+    }
+    const sumInc = (xs: typeof rows) => xs.reduce((s, r) => s + r.incrementalShares, 0)
+    const loss = ep.netIncome < 0
+    const tsmIncremental = loss ? 0 : Math.round(sumInc(rows))
+    const basicPlain = ep.netIncome / W
+    let basic = basicPlain
+    let twoClass: EpsPeriod['twoClass'] = null
+    let dilutedTwoClass = Infinity
+    if (participatingUnits > 0) {
+      // ASC 260-10-45-60B, 45-68B: dividends to awards not expected to vest are compensation.
+      const P = participatingUnits
+      const distributedToCommon = ep.dividendsToCommon ?? dps * W
+      if (changedParticipating && ep.dividendsToAwards === undefined && dps > 0)
+        missing.push(`eps period ${label}: the participating awards changed during the period; give dividendsToAwards for the dividends each award was entitled to`)
+      if (ep.dividendsToAwards === undefined && ep.dividendsPerShare === undefined && distributedToCommon > 0)
+        missing.push(`eps period ${label}: common dividends do not establish the awards' dividends; give dividendsToAwards or dividendsPerShare`)
+      const distributedToAwards = ep.dividendsToAwards ?? dps * Math.max(0, P - notExpected)
+      const undistributed = ep.netIncome - distributedToCommon - distributedToAwards
+      const allocate = (commonShares: number) => (undistributed > 0 ? (undistributed * commonShares) / (commonShares + P) : undistributed)
+      basic = (distributedToCommon + allocate(W)) / W
+      const perShare = undistributed > 0 ? undistributed / (W + P) : 0
+      twoClass = {
+        participatingUnits: Math.round(P * 100) / 100,
+        unitsNotExpectedToVest: Math.round(notExpected * 100) / 100,
+        distributedToCommon: round2(distributedToCommon),
+        distributedToAwards: round2(distributedToAwards),
+        undistributedEarnings: round2(undistributed),
+        undistributedPerShare: round2(perShare),
+        awardsEps: round2((distributedToAwards + perShare * P) / P),
+      }
+      const otherInc = loss
+        ? 0
+        : Math.round(sumInc(rows.filter((r) => !r.participating)) + rows.reduce((s, r) => s + (r.participating ? r.vestedIncremental : 0), 0))
+      dilutedTwoClass = (distributedToCommon + allocate(W + otherInc)) / (W + otherInc)
+    }
+    const dilutedTsm = ep.netIncome / (W + tsmIncremental)
+    let diluted = Math.min(dilutedTsm, dilutedTwoClass)
+    let method: EpsPeriod['dilutedMethod'] = dilutedTwoClass < dilutedTsm ? 'two-class' : 'treasury-stock'
+    // Antidilution (ASC 260-10-45-17 to 45-19): diluted EPS never exceeds basic.
+    if (loss || diluted >= basic) {
+      diluted = basic
+      method = 'basic'
+    }
+    const twoClassInc = Math.round(sumInc(rows.filter((r) => !r.participating)) + rows.reduce((s, r) => s + (r.participating ? r.vestedIncremental : 0), 0))
+    const incrementalShares = method === 'two-class' ? twoClassInc : method === 'basic' ? 0 : tsmIncremental
+    return [{
+      label,
+      from: iso(a),
+      to: iso(b),
+      basic: round2(basic),
+      diluted: round2(diluted),
+      weightedAverageShares: W,
+      incrementalShares,
+      dilutedShares: W + incrementalShares,
+      dilutedMethod: method,
+      grants: rows.map(({ participating: _p, vestedIncremental: _v, ...r }) => ({ ...r, incrementalShares: Math.round(r.incrementalShares * 100) / 100 })),
+      twoClass,
+    }]
+  })
+  return { status: missing.length === 0 ? 'computed' : 'needs_review', missing, periods, needsReview: true }
 }
 
 // ---------------------------------------------------------------------------
@@ -2537,6 +2933,7 @@ export function stockCompensationReport(rawInput: StockCompInput): StockCompRepo
     splits,
     earlyExercise: earlyRows,
     taxEffects: computeTaxEffects(models, bounds, cum, input.tax, to, framework, policy),
+    eps: computeEps(models, policy, input.eps, input.splits ?? [], framework),
     optionRollForwards: optionRfs,
     nonvestedRollForward: nonvested,
     disclosures,

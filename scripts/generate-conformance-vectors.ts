@@ -1654,6 +1654,97 @@ export const CONFORMANCE_MODULES: readonly ConformanceModuleDef[] = [
         },
       },
       {
+        name: 'asc260-example8-treasury-stock-method',
+        description:
+          '900,000 options at $30 with a $14.69 grant-date value, 15,000 forfeited during the year (two forfeitures of 7,500 with ' +
+          '273 and 92 days left reproduce the illustration\'s ratable 892,500 average), average share price $44, net income ' +
+          '$97,385,602 and 25,000,000 weighted-average shares: assumed proceeds $37,719,050, 35,249 incremental shares, basic ' +
+          'EPS $3.90, diluted $3.89.',
+        source:
+          'ASC 260-10-55-68 to 55-70 (Example 8) as amended by FASB Accounting Standards Update No. 2016-09, pp. 7-9 — ' +
+          'https://storage.fasb.org/ASU%202016-09.pdf; also reproduced in Grant Thornton (June 2019) §10.1.1',
+        inputs: [
+          {
+            policy: { attribution: 'graded', forfeitures: 'estimate' },
+            grants: [
+              {
+                id: 'ex8',
+                type: 'option',
+                grantDate: '2025-01-01',
+                quantity: 900_000,
+                exercisePrice: 30,
+                expirationDate: '2035-01-01',
+                fairValuePerUnit: 14.69,
+                tranches: [{ vestDate: '2028-01-01', quantity: 900_000 }],
+                forfeitureEstimates: [{ asOf: '2025-01-01', annualRate: 0.03 }],
+              },
+            ],
+            events: [
+              { type: 'forfeit', grantId: 'ex8', date: '2025-04-03', quantity: 7_500 },
+              { type: 'forfeit', grantId: 'ex8', date: '2025-10-01', quantity: 7_500 },
+            ],
+            eps: { periods: [{ from: '2025-01-01', to: '2025-12-31', netIncome: 97_385_602, weightedAverageShares: 25_000_000, averageSharePrice: 44 }] },
+            report: { from: '2025-01-01', to: '2025-12-31', frequency: 'year' },
+          },
+        ],
+        expected: {
+          eps: {
+            status: 'computed',
+            periods: [
+              {
+                basic: 3.9,
+                diluted: 3.89,
+                incrementalShares: 35_249,
+                dilutedShares: 25_035_249,
+                grants: [{ averageUnits: 892_500, averageUnrecognizedCost: 10_944_050, assumedProceeds: 37_719_050 }],
+              },
+            ],
+          },
+        },
+      },
+      {
+        name: 'asc260-example9-case-d-two-class-method',
+        description:
+          '25,000 common shares and 5,000 unvested awards with nonforfeitable 1:1 dividends, net income $100,000, a $1.50 dividend, ' +
+          '300 awards not expected to vest: $7,050 distributed to the awards, $55,450 undistributed ($1.85 a share), basic EPS ' +
+          '$3.35 for common stock and $3.26 for the awards.',
+        source: GT_SOURCE + 'ASC 260-10-55-76A to 55-76C (§10.1.4)',
+        inputs: [
+          {
+            policy: { attribution: 'graded', forfeitures: 'estimate' },
+            grants: [
+              {
+                id: 'rsa',
+                type: 'rsa',
+                grantDate: '2025-01-01',
+                quantity: 5_000,
+                fairValuePerUnit: 10,
+                tranches: [{ vestDate: '2028-01-01', quantity: 5_000 }],
+                forfeitureEstimates: [
+                  { asOf: '2025-01-01', expectedToVest: 4_800 },
+                  { asOf: '2026-12-31', expectedToVest: 4_700 },
+                ],
+              },
+            ],
+            eps: {
+              periods: [{ from: '2026-01-01', to: '2026-12-31', netIncome: 100_000, weightedAverageShares: 25_000, averageSharePrice: 20, dividendsPerShare: 1.5 }],
+              participatingGrantIds: ['rsa'],
+            },
+            report: { from: '2026-01-01', to: '2026-12-31', frequency: 'year' },
+          },
+        ],
+        expected: {
+          eps: {
+            periods: [
+              {
+                basic: 3.35,
+                twoClass: { distributedToAwards: 7_050, undistributedEarnings: 55_450, undistributedPerShare: 1.85, awardsEps: 3.26 },
+              },
+            ],
+          },
+        },
+      },
+      {
         name: 'asc718-cash-settled-sar-remeasurement',
         description:
           'Cash-settled SARs: 821,406 expected to vest, remeasured to $10 at the end of 20X5; one third of $8,214,060 = $2,738,020.',

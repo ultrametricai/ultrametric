@@ -1501,7 +1501,7 @@ purchase price; a stated fair value (an appraiser's or lattice figure) overrides
 
 | Function | Inputs | Returns |
 | --- | --- | --- |
-| `stockCompensationReport` | framework (`us-gaap` or `ifrs`), policy (attribution `graded` or `straight-line`; forfeitures `as-occur` or `estimate`), grants with tranches and valuation inputs, events, share splits after grant, report period and frequency | per-grant fair values and expected terms, period expense and cumulative, per-grant period expense, modifications with their Type (I to IV) and incremental cost, the splits restated, early exercises (liability for prices received, reclassification as shares vest, repurchases, unvested shares outside basic EPS), income tax effects by period (deferred tax benefit, asset written off, current benefit, excess benefit or deficiency, ISO disqualifying dispositions) with `needs_review` and the missing inputs when the rate, an option's ISO or NSO treatment or a deduction is not given, option and SAR roll-forwards (weighted-average exercise price, remaining term, aggregate intrinsic value), the nonvested table, unrecognized cost with its weighted-average recognition period, the disclosure items with their paragraph, `needsReview` |
+| `stockCompensationReport` | framework (`us-gaap` or `ifrs`), policy (attribution `graded` or `straight-line`; forfeitures `as-occur` or `estimate`), grants with tranches and valuation inputs, events, share splits after grant, report period and frequency | per-grant fair values and expected terms, period expense and cumulative, per-grant period expense, modifications with their Type (I to IV) and incremental cost, the splits restated, early exercises (liability for prices received, reclassification as shares vest, repurchases, unvested shares outside basic EPS), income tax effects by period (deferred tax benefit, asset written off, current benefit, excess benefit or deficiency, ISO disqualifying dispositions) with `needs_review` and the missing inputs when the rate, an option's ISO or NSO treatment or a deduction is not given, earnings per share by period from net income, weighted-average shares and the average share price (treasury stock method per award, two-class method for awards with nonforfeitable dividends), option and SAR roll-forwards (weighted-average exercise price, remaining term, aggregate intrinsic value), the nonvested table, unrecognized cost with its weighted-average recognition period, the disclosure items with their paragraph, `needsReview` |
 | `tranchesFromSchedule` | quantity, start, months, cliff months, frequency months | vesting tranches under the ledger's cliff and cumulative-floor convention |
 | `simplifiedExpectedTerm` | tranche vesting years and quantities, contractual term | the SAB Topic 14 simplified expected term |
 
@@ -1538,6 +1538,17 @@ or other dispositions return `needs_review` without a computed deduction for tha
 A partial sale across different exercise prices on one exercise date must identify the paid-price
 lot with `exercisePrice`; it cannot consume shares from another price lot.
 
+Diluted EPS uses the treasury stock method per award, from the grant date and weighted for
+the days outstanding, with assumed proceeds of unpaid exercise prices plus the average
+unrecognized cost of the units actually outstanding (ASC 260-10-45-22 to 45-29A, as amended
+by ASU 2016-09), antidilutive awards and loss periods excluded (45-17 to 45-19, 45-25).
+Basic and diluted EPS use the two-class method for unvested awards with nonforfeitable
+dividends (45-60B, 45-61A, 45-67, 45-68B), with diluted EPS taking the more dilutive result
+for one participating grant. Periods with multiple participating grants are omitted and return `needs_review`: separate dilution
+comparisons for each participating security are not modeled (Grant Thornton §10.1.4).
+Strike cash already received from early exercise is excluded from hypothetical exercise
+proceeds; remaining compensation cost is included (Equity Methods, EPS Treatment).
+
 **Worked example.** The Codification's Example 1, Case B (ASC 718-20-55-25 to 55-32),
 replayed in `lib/openstartup/__tests__/stockComp.test.ts` with 20X5 mapped to 2025: Entity T
 grants 900,000 options vesting 25%, 25% and 50% over three years, valued per tranche at
@@ -1558,7 +1569,10 @@ is met), the Resource Group's Method 2 vesting change ($4 remaining plus $2 incr
 three years), the tax entries of Example 1, Case A as amended by ASU 2016-09 (a $1,407,753
 deferred tax asset in the first year; at exercise $3,843,405 written off, $7,849,023 current
 benefit, $4,005,618 excess benefit), the $958,307 deferred tax asset on the cash-settled SAR
-liability, the cash-settled
+liability, Example 8's treasury stock method (892,500 options, $37,719,050 assumed
+proceeds, 35,249 incremental shares, $3.90 basic and $3.89 diluted EPS), Example 9, Case D's
+two-class method ($55,450 undistributed, $1.85 a share, $3.35 for common stock and $3.26
+for the awards), the cash-settled
 SAR liability of $2,738,020, and SAB 110's 6.25-year simplified term. The Codification
 prints whole dollars, so dollar figures are asserted within $1.
 
@@ -1575,7 +1589,9 @@ Unknown timing, `upfront-election` timing (including section 83(b) elections), a
 deductions without a modeled taxable event return `needs_review`. Deferred tax liabilities
 are not modeled. The module
 values with Black-Scholes only; lattice values enter as a
-stated fair value. Not modeled: EPS dilution, tax effects outside US federal rules,
+stated fair value. Not modeled: tax effects outside US federal rules, contingently
+issuable shares from performance awards and the shares stock-settled SARs issue in diluted
+EPS (listed for review), participation ratios other than 1:1,
 liability awards other than cash-settled SARs, intrinsic-value measurement of liabilities,
 market conditions, repurchase prices below the price paid on early-exercised shares (the
 liability released is the price paid), modifications of cash-settled SARs, Method 1 of the
