@@ -45,8 +45,7 @@ hopefully, with reasons:
 - **EC Art. 28 SCC sub-page** — guessable slugs 404; `eu-scc-controller-processor` links the
   stable SCC hub, which hosts both sets.
 - **Option plan and stock option grant forms** — Cooley GO offers none and Clerky's are
-  platform-gated. `orrick-stock-plan-toolkit` emails its forms and `crowell-growthstudio-forms`
-  downloads without registration; both records state their terms.
+  platform-gated. `orrick-stock-plan-toolkit` emails its forms; the record states its terms.
 - **NVCA PIPE and university-licensing documents** — live on the same page but out of scope
   for a startup registry (public-company PIPEs, TTO licensing); deliberately not cataloged.
 
@@ -136,7 +135,6 @@ than duplicating rows:
 | `orrick-tech-studio` | [Tech Studio forms library (incorporation, financing, equity, consents)](https://www.orrick.com/en/Tech-Studio) | Orrick | Confirm statutory formalities of board action (see `open-law/US-DE`); some downloads gated by registration |
 | `orrick-incorporation-toolkit` | [Incorporation Toolkit — charter, bylaws, board/stockholder consents, founder stock](https://www.orrick.com/en/tech-studio/forms/Incorporation-Toolkit) | Orrick | Review before filing; cross-check against the Cooley package |
 | `orrick-stock-plan-toolkit` | [Stock Plan Toolkit — stock plan, option agreement, restricted stock agreements, plan consents](https://www.orrick.com/en/tech-studio/forms/Stock-Plan-Toolkit) | Orrick | Plan terms, ISO and state securities compliance; read Orrick's terms of use |
-| `crowell-growthstudio-forms` | [GrowthStudio forms — equity incentive plan, option grants, restricted stock purchase, initial consents](https://www.crowell.com/en/growthstudio-resources) | Crowell & Moring | Bring older text up to date; plan terms and securities compliance |
 | `orrick-cap-table-template` | [Capitalization Table template](https://www.orrick.com/en/tech-studio/forms/Capitalization-Table) | Orrick | Reconcile the ledger with consents and certificates |
 
 ## Hiring
@@ -222,9 +220,9 @@ where no well-accepted form is free to use. For these documents, use the standar
 | --- | --- |
 | SAFE | Y Combinator's forms: `yc-postmoney-safe-cap`, `yc-postmoney-safe-discount`, `yc-postmoney-safe-mfn` |
 | Section 83(b) election | IRS Form 15620: `irs-form-15620` |
-| Equity incentive plan | `orrick-stock-plan-toolkit` or `crowell-growthstudio-forms` |
-| Stock option grant and agreement | The form that goes with the plan: `orrick-stock-plan-toolkit` or `crowell-growthstudio-forms` |
-| Restricted stock purchase agreement | `cooley-incorporation-package-de`, `orrick-incorporation-toolkit` or `crowell-growthstudio-forms` |
+| Equity incentive plan | `orrick-stock-plan-toolkit` |
+| Stock option grant and agreement | The form that goes with the plan: `orrick-stock-plan-toolkit` |
+| Restricted stock purchase agreement | `cooley-incorporation-package-de` or `orrick-incorporation-toolkit` |
 
 Where several are listed, the order states no preference. Each record's `license_note` states
 the publisher's terms.

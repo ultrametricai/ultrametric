@@ -44,7 +44,6 @@ describe('document templates', () => {
       'orrick-stock-plan-toolkit',
       'orrick-incorporation-toolkit',
       'cooley-incorporation-package-de',
-      'crowell-growthstudio-forms',
     ]) {
       expect(documents, id).toContain(id)
     }
