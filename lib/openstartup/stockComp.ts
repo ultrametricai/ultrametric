@@ -1249,6 +1249,11 @@ function lapse(m: GrantModel, by: number, framework: Framework): void {
   const last = latestAt(m.expiryHistory, by).day
   if (!Number.isFinite(last) || last >= by) return
   const d = Math.max(last + 1, m.grantDay)
+  // Units due to vest the day after expiration were unvested when the award ended.
+  for (const p of [...m.pieces]) {
+    const options = outstandingUnvested(m, p, last) - earlyUnvested(m, p, last)
+    if (!isVested(p, last) && isVested(p, d) && options > 0) splitPiece(m, p, options, d).vestHistory.push({ from: d, vestDay: d + 1 })
+  }
   const at = { grantId: m.g.id, date: iso(d) }
   const unvested = m.pieces.reduce((s, p) => s + outstandingUnvested(m, p, d) - earlyUnvested(m, p, d), 0)
   const vested = m.pieces.reduce((s, p) => s + outstandingVested(m, p, d), 0)
@@ -2035,31 +2040,31 @@ function computeTaxEffects(
         if (!(x.fairValueAtExercise >= 0 && x.salePrice >= 0 && (x.exercisePrice ?? 0) >= 0)) throw new RangeError(`${label}: prices must be >= 0`)
         // Each sale draws on the shares exercised (or early-exercised and not repurchased by the
         // sale) on its exercise date, less the shares earlier sales took from that date.
-        let acquired = 0
-        let paid = 0
+        const lots: { units: number; price: number }[] = []
         for (const p of m.pieces) {
-          for (const y of p.exercises)
-            if (y.day === ex) {
-              acquired += y.units
-              paid += y.units * (y.price ?? latestAt(m.priceHistory, y.day).price)
-            }
-          for (const l of earlyLots(m, p, d))
-            if (l.exercised === ex) {
-              acquired += l.units
-              paid += l.units * l.price
-            }
+          for (const y of p.exercises) if (y.day === ex) lots.push({ units: y.units, price: y.price ?? latestAt(m.priceHistory, y.day).price })
+          for (const l of earlyLots(m, p, d)) if (l.exercised === ex) lots.push({ units: l.units, price: l.price })
         }
+        const acquired = Math.floor(lots.reduce((n, l) => n + l.units, 0) + 1e-6)
         const soldFromLot = (sold.get(ex) ?? 0) + x.units
         sold.set(ex, soldFromLot)
         if (soldFromLot > acquired) throw new RangeError(`${label}: sales exceed the ${acquired} shares exercised on ${x.exerciseDate}`)
         // 26 U.S.C. §422(a)(1): disqualifying if within 2 years of grant or 1 year of exercise.
         if (iso(d) >= addMonthsClamped(m.g.grantDate, 24) && iso(d) >= addMonthsClamped(x.exerciseDate, 12))
           throw new RangeError(`${label}: the holding periods of 26 U.S.C. §422(a)(1) are met, so the sale is not a disqualifying disposition`)
-        // The price paid for the shares of that date, unless stated.
-        const strike = x.exercisePrice ?? (acquired > 0 ? paid / acquired : latestAt(m.priceHistory, ex).price)
-        // §422(c)(2): the ordinary income (and the employer's §421(b) deduction) is capped at the gain on sale.
-        const perUnit = Math.max(0, Math.min(x.fairValueAtExercise - strike, x.salePrice - strike))
-        const deduction = x.units * perUnit
+        // Lot by lot, at the price paid for it unless stated. §422(c)(2) caps each share's
+        // ordinary income (and the employer's §421(b) deduction) at its gain on sale.
+        let skip = soldFromLot - x.units
+        let left = x.units
+        let deduction = 0
+        for (const l of lots) {
+          const passed = Math.min(skip, l.units)
+          skip -= passed
+          const units = Math.min(left, l.units - passed)
+          left -= units
+          const strike = x.exercisePrice ?? l.price
+          deduction += units * Math.max(0, Math.min(x.fairValueAtExercise - strike, x.salePrice - strike))
+        }
         const i = bounds.findIndex((b) => d >= b.start && d <= b.end)
         if (i >= 0) {
           periods[i]!.disqualifyingDispositionBenefit += r * deduction
