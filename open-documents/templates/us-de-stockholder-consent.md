@@ -1,5 +1,3 @@
-**Template notice.** This document was generated from an open template. It is not legal advice. Have qualified counsel review it before anyone signs it.
-
 # Action by Written Consent of the Stockholders of {{companyName}}
 
 The undersigned stockholders of {{companyName}}, a Delaware corporation (the "Company"), holding shares with not less than the minimum number of votes that would be necessary to take the following actions at a meeting at which all shares entitled to vote were present and voted, act by written consent without a meeting under Section 228 of the Delaware General Corporation Law, and adopt the following resolutions effective as of {{effectiveDate}}.
@@ -31,3 +29,5 @@ Shares held: {{holder.shares}} shares of {{holder.shareClass}}
 Date: ______________________________
 
 {{/each}}
+
+© 2026 Ultrametric Inc. Licensed under CC BY 4.0 with the additional permission in LICENSE: no credit is needed in copies you fill in and sign. Provided as is, without warranty; not legal advice. Full terms: https://github.com/ultrametricai/ultrametric/blob/main/open-documents/templates/DISCLAIMER.md

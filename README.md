@@ -195,9 +195,10 @@ is the guide. See it live at
 The openly published startup legal [documents](open-documents/) are collected and grouped
 by what they are for. Each entry links the publisher's live page and carries the date it was last
 checked. Known gaps are recorded too. [Fillable US/Delaware equity
-templates](open-documents/README.md#fillable-templates) (board consent, equity incentive
-plan, option and RSU grants, restricted stock purchase, SAFE, stock certificate) carry
-merge fields an agent fills from cap-table ledger data. See it live at
+templates](open-documents/README.md#fillable-templates) (RSU award, board and
+stockholder consents, stock certificate, uncertificated share notice) carry merge fields an
+agent fills from cap-table ledger data. Where a standard form is already in use, such as
+YC's SAFE or IRS Form 15620, the registry links it instead. See it live at
 [ultrametric.ai/open-documents](https://ultrametric.ai/open-documents).
 
 | Category | Example documents |
@@ -415,4 +416,5 @@ and the [MCP tool reference](https://docs.ultrametric.ai/mcp/tools) for availabl
 ## License
 
 Code is Apache-2.0 ([LICENSE](./LICENSE)); the data is viewable and quotable with
-attribution, and bulk reuse needs written permission ([DATA-LICENSE](./DATA-LICENSE)).
+attribution, and bulk reuse needs written permission ([DATA-LICENSE](./DATA-LICENSE)). Document
+templates are CC BY 4.0 ([open-documents/templates/LICENSE](./open-documents/templates/LICENSE)).
