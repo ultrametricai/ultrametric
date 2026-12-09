@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { Evidence, Story, Verdict } from '../../lib/schemas'
 import { CELL_HASH_VERSION, PROMPT_VERSION, cellHash } from '../stages/judge'
-import { prepareRetainedRepair, reconcileRefresh } from '../refresh-reconciliation'
+import { prepareRetainedRepair, reconcileRefresh, ReconciliationError } from '../refresh-reconciliation'
 import { reconcileRetainedJudgmentCaches } from '../scripts/reconcile-retained-judgment-caches-2026-12-09'
 
 const storyA: Story = { id: 'story-a', title: 'Install dependencies', persona: 'developer', theme: 'core', group: 'core', weight: 2 }
@@ -15,11 +15,12 @@ const rowFor = (story: Story): Verdict => ({ productId: 'vendor', storyId: story
 const oldA = rowFor(storyA)
 const oldB = rowFor(storyB)
 const proposal: Verdict = { ...oldA, quality: 7, confidence: 'low', rationale: 'New wording; missing for 10: more documentation' }
+const proposalB: Verdict = { ...oldB, quality: 7, confidence: 'low', rationale: 'New wording; missing for 10: more documentation' }
 
 const roots: string[] = []
 afterEach(() => { for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true, maxRetries: 3 }) })
 
-function fixture() {
+function fixture(refreshed: Verdict[] = [proposal, oldB], expectedRetained: string[] = ['vendor:story-a']) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'retained-cache-reconciliation-')); roots.push(root)
   const git = (...args: string[]) => execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: 'pipe' }).trim()
   const write = (file: string, value: unknown) => { const target = path.join(root, file); fs.mkdirSync(path.dirname(target), { recursive: true }); fs.writeFileSync(target, JSON.stringify(value, null, 2) + '\n') }
@@ -41,13 +42,14 @@ function fixture() {
   save([oldA, oldB])
   git('add', '.'); git('commit', '-qm', 'fixture')
   const baseline = git('rev-parse', 'HEAD')
-  // A refresh re-rolls story-a without new support; reconciliation retains the
-  // published grade and records the divergent raw cache in the retention ledger.
-  save([proposal, oldB])
+  // A refresh re-rolls cells without new support; reconciliation retains the
+  // published grades and records the divergent raw caches in the retention ledger.
+  save(refreshed)
   const report = reconcileRefresh({ arena: 'test', baseline, root })
-  expect(report.retained).toEqual(['vendor:story-a'])
+  expect(report.retained).toEqual(expectedRetained)
   const run = (write = true) => reconcileRetainedJudgmentCaches({ arena: 'test', root, write })
-  return { root, read, bytes, write, dir, cacheA, cacheB, ledger, baseline, run }
+  const commit = () => { git('add', '.'); git('commit', '-qm', 'state'); return git('rev-parse', 'HEAD') }
+  return { root, read, bytes, write, save, commit, dir, cacheA, cacheB, ledger, baseline, run }
 }
 
 describe('retained judgment cache reconciliation', { timeout: 60000 }, () => {
@@ -92,6 +94,41 @@ describe('retained judgment cache reconciliation', { timeout: 60000 }, () => {
     expect(report.patched).toEqual(['vendor:story-a'])
     expect(report.outsideRetention).toEqual(['vendor:story-b'])
     expect(f.bytes(f.cacheB)).toBe(cacheBefore)
+  })
+  it('writes nothing when any retained cell fails validation (plan before write)', () => {
+    const f = fixture([proposal, proposalB], ['vendor:story-a', 'vendor:story-b'])
+    fs.rmSync(path.join(f.root, f.cacheB))
+    const cacheBefore = f.bytes(f.cacheA)
+    const ledgerBefore = f.bytes(f.ledger)
+    expect(() => f.run()).toThrow('Retained cell has no raw judge cache: vendor:story-b')
+    expect(f.bytes(f.cacheA)).toBe(cacheBefore)
+    expect(f.bytes(f.ledger)).toBe(ledgerBefore)
+  })
+  it('fails closed, exactly as before alignment, when a stale-hash cell re-rolls unsupported later', () => {
+    // A retained cell of a product whose pack changed after retention carries a stale
+    // cache hash. Alignment patches its verdict for the recount but cannot settle it;
+    // the pending re-judge re-rolls it. If a re-roll flips the grade without new
+    // support before reconciliation can prove an origin, scheduled reconciliation
+    // blocks the cell instead of accepting the flip, the same outcome the stale
+    // divergent cache produced before alignment.
+    const f = fixture()
+    const extra: Evidence = { ...evidence, id: 'extra', url: 'https://example.invalid/extra', excerpt: 'Dependencies install offline as well.' }
+    const pack = [evidence, extra]
+    f.write(`${f.dir}/evidence/vendor.json`, pack)
+    const report = f.run()
+    expect(report.hashStale).toEqual(['vendor:story-a'])
+    const aligned = f.commit()
+    // The simulated re-judge writes fresh caches under the new pack: story-b keeps its
+    // published row, story-a re-rolls to the old proposal citing no new support.
+    f.write(f.cacheA, { hash: cellHash(storyA, pack, PROMPT_VERSION), keyVersion: CELL_HASH_VERSION, verdict: proposal })
+    f.write(f.cacheB, { hash: cellHash(storyB, pack, PROMPT_VERSION), keyVersion: CELL_HASH_VERSION, verdict: oldB })
+    f.write(`${f.dir}/verdicts.json`, [proposal, oldB])
+    let blocked: Array<{ cell: string; reason: string }> = []
+    try { reconcileRefresh({ arena: 'test', baseline: aligned, root: f.root }); throw new Error('Expected failure') } catch (error) {
+      expect(error).toBeInstanceOf(ReconciliationError)
+      blocked = (error as ReconciliationError).report.blocked
+    }
+    expect(blocked).toMatchObject([{ cell: 'vendor:story-a', reason: expect.stringContaining('Missing retained baseline origin') }])
   })
   it('is idempotent: a second run patches nothing and leaves every byte in place', () => {
     const f = fixture()

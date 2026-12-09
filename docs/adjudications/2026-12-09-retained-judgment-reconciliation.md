@@ -57,7 +57,9 @@ read, never written.
 
 The script refuses to touch any cell not named by a retention decision and fails
 closed on a missing cache, a malformed ledger, or a published row that no longer
-satisfies the verdict rules. After patching, it rewrites the arena's retention
+satisfies the verdict rules. Every cell is validated and planned before any file
+is written, the order `reconcileRefresh` uses, so a failure on a later cell
+leaves every file untouched. After patching, it rewrites the arena's retention
 sidecar with no retained entries and a recomputed snapshot identity (the same
 digest `refresh-reconciliation.ts` computes), because a retained entry whose raw
 cache matches the published row is an orphan to `prepareRetainedRepair`, and a stale
@@ -67,7 +69,13 @@ authentication. A second run finds every cell settled and writes nothing.
 
 Cells of the wave-11 target products whose evidence packs changed carry stale cache
 hashes; they are patched for the recount but remain cache misses, and the pending
-keyed re-judge re-rolls them under the appended evidence as intended.
+keyed re-judge re-rolls them under the appended evidence as intended. Until that
+re-judge lands, scheduled reconciliation and retained repair fail closed on those
+cells instead of accepting an unproven flip, the same outcome their stale divergent
+caches produced before this alignment; a unit test pins that path. Keeping their
+retained ledger entries was not an option: an entry whose stale cache cannot prove
+its origin fails `verifyRetainedDecision` and would block the whole arena's
+scheduled repair.
 
 ## Scope
 
@@ -97,8 +105,9 @@ touched by this plan.
   unchanged verdicts.
 - Unit tests (`rankings-engine/__tests__/retained-judgment-cache-reconciliation.test.ts`)
   cover mismatch detection, verbatim patching with hash preservation, refusal of
-  cells without a retention decision, idempotence, and `prepareRetainedRepair`
-  acceptance of the rewritten sidecar.
+  cells without a retention decision, idempotence, plan-before-write atomicity,
+  the stale-hash fail-closed path, and `prepareRetainedRepair` acceptance of the
+  rewritten sidecar.
 
 The wave-11 ledger entries for these five arenas flip from
 `blocked-retained-judgment-review` to reconciled, restoring the executable re-judge

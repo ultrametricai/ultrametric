@@ -94,15 +94,18 @@ export function reconcileRetainedJudgmentCaches({ arena, root = process.cwd(), w
   const report: ArenaReport = { arena, patched: [], settled: [], hashValid: [], hashStale: [], outsideRetention: [], ledgerRewritten: false }
   const cacheFile = (row: Verdict) => path.join(root, 'rankings-engine', 'cache', 'judge', arena, row.productId, `${row.storyId}.json`)
 
-  const patchCache = (row: Verdict, rawRow: Record<string, unknown>) => {
+  // Every cell is validated and planned before any file is written, the same order
+  // reconcileRefresh uses, so a failure on a later cell leaves every file untouched.
+  const plannedWrites: Array<{ file: string; cache: Record<string, unknown> }> = []
+  const planPatch = (row: Verdict, rawRow: Record<string, unknown>) => {
     const cell = key(row)
     if (!retainedCells.has(cell)) throw new Error(`Refusing to patch a cell without a retention decision: ${cell}`)
     const file = cacheFile(row)
     const cache = readJson(file) as Record<string, unknown>
-    // The published row is written verbatim; hash, keyVersion and any other cache
+    // The published row is copied verbatim; hash, keyVersion and any other cache
     // fields stay as the judge wrote them.
     cache.verdict = rawRow
-    if (write) writeJson(file, cache)
+    plannedWrites.push({ file, cache })
   }
 
   for (const [index, row] of rows.entries()) {
@@ -124,26 +127,27 @@ export function reconcileRetainedJudgmentCaches({ arena, root = process.cwd(), w
     if (equal(cache.verdict, row)) { report.settled.push(cell); continue }
     const violation = validateVerdictRules(row, packs[row.productId], story)
     if (violation) throw new Error(`Published retained row fails verdict rules, refusing to copy it: ${cell}: ${violation}`)
-    patchCache(row, rawRows[index])
+    planPatch(row, rawRows[index])
     report.patched.push(cell)
     const current = cache.keyVersion === CELL_HASH_VERSION && cache.hash === cellHash(story, packs[row.productId], PROMPT_VERSION)
     ;(current ? report.hashValid : report.hashStale).push(cell)
   }
 
+  // The whole plan validated; apply the cache writes now.
+  if (write) for (const { file, cache } of plannedWrites) writeJson(file, cache)
+
   // Rewrite the retention sidecar so its identity matches the aligned snapshot and no
   // retained entry claims a divergence that no longer exists. The snapshot and digest
   // mirror refresh-reconciliation.ts exactly: zod-parsed catalog and matrix, evidence
   // packs in roster order, raw cache JSON in matrix order.
-  const patchedCells = new Set(report.patched)
+  const planned = new Map(plannedWrites.map(({ file, cache }) => [file, cache]))
   const caches: Record<string, unknown> = {}
-  for (const [index, row] of rows.entries()) {
+  for (const row of rows) {
     const file = cacheFile(row)
-    if (!fs.existsSync(file)) { caches[key(row)] = null; continue }
-    const cache = readJson(file) as Record<string, unknown>
-    // On a dry run the patch was not written, so the planned verdict is applied here
-    // to report the ledger identity the write run will produce.
-    if (!write && patchedCells.has(key(row))) cache.verdict = rawRows[index]
-    caches[key(row)] = cache
+    // On a dry run the planned patches were not written, so they are applied here to
+    // report the ledger identity the write run will produce.
+    if (!write && planned.has(file)) { caches[key(row)] = planned.get(file); continue }
+    caches[key(row)] = fs.existsSync(file) ? readJson(file) : null
   }
   const nextLedger = { version: 2 as const, arena, identity: digest({ products, stories, rows, packs, caches }), retained: [] }
   if (ledger.retained.length || ledger.identity !== nextLedger.identity) {
