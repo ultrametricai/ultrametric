@@ -108,7 +108,9 @@
 //   two-class method (45-60B), with dividends on awards not expected to vest left in
 //   compensation cost and undistributed earnings shared 1:1 (45-68B; Example 9, Case D, ASC
 //   260-10-55-76A to 55-76C); losses are not allocated to them (45-67). Diluted EPS takes the
-//   more dilutive of the two-class and treasury stock results. Awards with performance
+//   more dilutive of the two-class and treasury stock results for one participating grant.
+//   Periods with multiple participating grants require separate dilution comparisons and
+//   are omitted with needs_review. Awards with performance
 //   conditions are contingently issuable shares (45-31, 45-48 to 45-57) and stock-settled
 //   SARs issue a spread-dependent number of shares: both are listed for review, not computed.
 //   Early-exercised shares that have not vested stay in the treasury stock method, with
@@ -2090,7 +2092,7 @@ function computeEps(
     if (conditioned(m)) missing.push(`grant ${m.g.id}: performance-condition awards are contingently issuable shares (ASC 260-10-45-48 to 45-57); not computed`)
     else if (m.g.type === 'sar') missing.push(`grant ${m.g.id}: stock-settled SARs issue shares that depend on the spread; not computed`)
   }
-  const periods: EpsPeriod[] = eps.periods.map((ep, idx) => {
+  const periods: EpsPeriod[] = eps.periods.flatMap((ep, idx): EpsPeriod[] => {
     const label = ep.label ?? `${ep.from} to ${ep.to}`
     const a = day(ep.from, `eps.periods[${idx}].from`)
     const b = day(ep.to, `eps.periods[${idx}].to`)
@@ -2105,6 +2107,7 @@ function computeEps(
     const N = b - a + 1
     const rows: (EpsGrantRow & { participating: boolean; vestedIncremental: number })[] = []
     let participatingUnits = 0
+    let participatingGrants = 0
     let notExpected = 0
     let changedParticipating = false
     for (const m of models) {
@@ -2218,6 +2221,7 @@ function computeEps(
       const incremental = averageUnits - repurchased
       const isParticipating = participating.has(m.g.id)
       if (isParticipating) {
+        if (unvestedDays > 0) participatingGrants++
         if (first !== last || m.grantDay > a) changedParticipating = true
         participatingUnits += unvestedDays / N
         if (policy.forfeitures === 'estimate')
@@ -2237,6 +2241,12 @@ function computeEps(
         antidilutive: !(incremental > 0),
         participating: isParticipating,
       })
+    }
+    // Each participating security needs its own dilution comparison (GT §10.1.4).
+    // The aggregate alternatives below model a single participating grant only.
+    if (participatingGrants > 1) {
+      missing.push(`eps period ${label}: multiple participating grants require separate dilution comparisons; period not computed`)
+      return []
     }
     const sumInc = (xs: typeof rows) => xs.reduce((s, r) => s + r.incrementalShares, 0)
     const loss = ep.netIncome < 0
@@ -2282,7 +2292,7 @@ function computeEps(
     }
     const twoClassInc = Math.round(sumInc(rows.filter((r) => !r.participating)) + rows.reduce((s, r) => s + (r.participating ? r.vestedIncremental : 0), 0))
     const incrementalShares = method === 'two-class' ? twoClassInc : method === 'basic' ? 0 : tsmIncremental
-    return {
+    return [{
       label,
       from: iso(a),
       to: iso(b),
@@ -2294,7 +2304,7 @@ function computeEps(
       dilutedMethod: method,
       grants: rows.map(({ participating: _p, vestedIncremental: _v, ...r }) => ({ ...r, incrementalShares: Math.round(r.incrementalShares * 100) / 100 })),
       twoClass,
-    }
+    }]
   })
   return { status: missing.length === 0 ? 'computed' : 'needs_review', missing, periods, needsReview: true }
 }

@@ -2447,6 +2447,31 @@ describe('Earnings per share (ASC 260-10-45-22 to 45-29A; 45-60B to 45-68B)', ()
     // An explicitly stated zero is distinct from an omitted amount.
     expect(run({ dividendsToAwards: 0 }).status).toBe('computed')
   })
+  it('omits periods requiring separate dilution choices for multiple participating grants', () => {
+    const result = stockCompensationReport({
+      policy: { attribution: 'graded', forfeitures: 'estimate' },
+      grants: [
+        { id: 'costly', type: 'rsa', grantDate: '2024-01-01', quantity: 100, fairValuePerUnit: 1_000,
+          tranches: [{ vestDate: '2030-01-01', quantity: 100 }],
+          forfeitureEstimates: [{ asOf: '2024-01-01', expectedToVest: 0 }] },
+        { id: 'free', type: 'rsa', grantDate: '2024-01-01', quantity: 100, fairValuePerUnit: 0,
+          tranches: [{ vestDate: '2030-01-01', quantity: 100 }] },
+      ],
+      eps: { periods: [
+        { label: 'before grants', from: '2023-01-01', to: '2023-12-31', netIncome: 10_000,
+          weightedAverageShares: 100, averageSharePrice: 20 },
+        { label: 'mixed awards', from: '2025-01-01', to: '2025-12-31', netIncome: 10_000,
+          weightedAverageShares: 100, averageSharePrice: 20, dividendsPerShare: 10, dividendsToAwards: 1_000 },
+      ], participatingGrantIds: ['costly', 'free'] },
+      report: years('2023-01-01', '2025-12-31'),
+    }).eps
+    // GT §10.1.4 requires the more dilutive result for each participating security.
+    // The implementation compares only aggregate alternatives, so withhold this period.
+    expect(result.status).toBe('needs_review')
+    expect(result.missing.join(' ')).toMatch(/mixed awards.*multiple participating grants/)
+    expect(result.periods.map((period) => period.label)).toEqual(['before grants'])
+    expect(result.periods[0].basic).toBe(100)
+  })
   it('IFRS reporting returns needs_review: IAS 33 is not modeled', () => {
     const r = stockCompensationReport({ ...ex8Input(97_385_602), framework: 'ifrs', grants: [{ ...ex8, forfeitureEstimates: [{ asOf: '2025-01-01', annualRate: 0.03 }] }] })
     expect(r.eps.status).toBe('needs_review')

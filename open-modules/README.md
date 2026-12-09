@@ -1518,7 +1518,9 @@ the days outstanding, with assumed proceeds of unpaid exercise prices plus the a
 unrecognized cost of the units actually outstanding (ASC 260-10-45-22 to 45-29A, as amended
 by ASU 2016-09), antidilutive awards and loss periods excluded (45-17 to 45-19, 45-25).
 Basic and diluted EPS use the two-class method for unvested awards with nonforfeitable
-dividends (45-60B, 45-61A, 45-67, 45-68B), with diluted EPS taking the more dilutive result.
+dividends (45-60B, 45-61A, 45-67, 45-68B), with diluted EPS taking the more dilutive result
+for one participating grant. Periods with multiple participating grants are omitted and return `needs_review`: separate dilution
+comparisons for each participating security are not modeled (Grant Thornton §10.1.4).
 Strike cash already received from early exercise is excluded from hypothetical exercise
 proceeds; remaining compensation cost is included (Equity Methods, EPS Treatment).
 
