@@ -416,6 +416,28 @@ describe('Example 14: modifications of performance awards (ASC 718-20-55-109 to 
     expect(() => stockCompensationReport({ ...input, grants: [{ ...grant, performance }] }))
       .toThrow(/modified condition new.*50 modified units/)
   })
+  it.each([40, 60])('unrecognized cost keeps the whole group for a %s-unit modified outcome', (quantity) => {
+    const result = stockCompensationReport({
+      policy: { attribution: 'graded', forfeitures: 'as-occur' },
+      grants: [{
+        id: 'cohort', type: 'option', grantDate: '2025-01-01', quantity: 100,
+        exercisePrice: 1, expirationDate: '2035-01-01', fairValuePerUnit: 8,
+        tranches: [{ vestDate: '2026-01-01', quantity: 50 }, { vestDate: '2027-01-01', quantity: 50 }],
+        performance: [
+          { asOf: '2025-01-01', probable: false },
+          { asOf: '2025-06-01', conditionId: 'modified', probable: true, quantity },
+        ],
+      }],
+      events: [{
+        type: 'modify', grantId: 'cohort', date: '2025-06-01', kind: 'other',
+        probability: 'improbable-to-probable', fairValueBefore: 8, fairValueAfter: 8,
+        modifiedConditionId: 'modified',
+      }],
+      report: years('2025-01-01', '2025-12-31'),
+    })
+    // Recognized plus remaining cost is the whole group's outcome, never one copy per tranche.
+    within(result.totalExpense + result.unrecognizedCost, quantity * 8, 0.02)
+  })
   it('rejects a quantified modified condition shared by different original condition groups', () => {
     const input: StockCompInput = {
       policy: { attribution: 'graded', forfeitures: 'estimate' },
