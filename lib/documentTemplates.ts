@@ -24,16 +24,17 @@ export type TemplateSigningType = (typeof TEMPLATE_SIGNING_TYPES)[number]
 
 export const TEMPLATE_SOURCE_KINDS = ['original', 'open-licensed'] as const
 
-/** Licence classes that permit publishing modified text. Original text carries the repository
- * licence; an adapted source must carry one of the others. */
+/** Licence classes that permit publishing modified text. Original text carries the
+ * templates licence (open-documents/templates/LICENSE); an adapted source must carry one of the others. */
 export const TEMPLATE_LICENSES = {
-  original: ['apache-2.0'],
+  original: ['cc-by-4.0'],
   'open-licensed': ['public-domain', 'cc0', 'cc-by-4.0', 'ogl'],
 } as const satisfies Record<(typeof TEMPLATE_SOURCE_KINDS)[number], readonly DocumentLicense[]>
 
-/** The sentence every template body carries, verbatim. */
+/** The notice every template body opens with, verbatim, on its own page before the document.
+ * The full text is open-documents/templates/DISCLAIMER.md. */
 export const TEMPLATE_NOTICE =
-  'This document was generated from an open template. It is not legal advice. Have qualified counsel review it before anyone signs it.'
+  'This notice is not part of the document that follows. Ultrametric provides this template as is, without warranty. Ultrametric is not a law firm and is not a party to the document. The template is not legal, tax or accounting advice. Use it at your own risk and have qualified counsel review it before anyone signs it. Full disclaimer: https://github.com/ultrametricai/ultrametric/blob/main/open-documents/templates/DISCLAIMER.md'
 
 export interface TemplateAuthority {
   citation: string
@@ -165,7 +166,9 @@ export function validateTemplateRegistry(
       errors.push(`${where}: body file ${t.file} missing`)
       continue
     }
-    if (!text.includes(TEMPLATE_NOTICE)) errors.push(`${where}: body must carry the template notice verbatim`)
+    const firstPage = text.split('\n[[page-break]]\n')[0]
+    if (!text.startsWith(`**Template notice.** ${TEMPLATE_NOTICE}\n`)) errors.push(`${where}: body must open with the template notice verbatim`)
+    else if (firstPage === text || /^#/m.test(firstPage)) errors.push(`${where}: a page break must separate the template notice from the document`)
     errors.push(...validateTemplateBody(text, t.fields ?? []).map((e) => `${where}: ${e}`))
     for (const name of t.requires_any ?? []) if (!fields.has(name)) errors.push(`${where}: requires_any names unknown field ${name}`)
     errors.push(...validateTemplateValues(t.fields ?? [], t.example ?? {}, t.requires_any).map((e) => `${where}: example ${e}`))
@@ -184,14 +187,14 @@ export function validateTemplateRegistry(
 export function validateDocumentTemplates(): string[] {
   const registry = loadTemplateRegistry()
   const documentIds = new Set(loadDocumentRegistry().documents.map((d) => d.id))
-  const listed = new Set(registry.templates.map((t) => t.file))
+  const listed = new Set(['README.md', 'DISCLAIMER.md', ...registry.templates.map((t) => t.file)])
   const errors = validateTemplateRegistry(
     registry,
     (t) => (fs.existsSync(path.join(DIR, t.file)) ? loadTemplateBody(t) : null),
     { documentIds, ruleIds: lawRuleIds() },
   )
   for (const file of fs.readdirSync(DIR)) {
-    if (file.endsWith('.md') && file !== 'README.md' && !listed.has(file)) errors.push(`open-documents/templates/${file} is not in registry.json`)
+    if (file.endsWith('.md') && !listed.has(file)) errors.push(`open-documents/templates/${file} is not in registry.json`)
   }
   return errors
 }

@@ -1,4 +1,6 @@
-**Template notice.** This document was generated from an open template. It is not legal advice. Have qualified counsel review it before anyone signs it.
+**Template notice.** This notice is not part of the document that follows. Ultrametric provides this template as is, without warranty. Ultrametric is not a law firm and is not a party to the document. The template is not legal, tax or accounting advice. Use it at your own risk and have qualified counsel review it before anyone signs it. Full disclaimer: https://github.com/ultrametricai/ultrametric/blob/main/open-documents/templates/DISCLAIMER.md
+
+[[page-break]]
 
 # Action by Written Consent of the Stockholders of {{companyName}}
 
