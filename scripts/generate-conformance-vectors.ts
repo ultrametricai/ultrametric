@@ -1559,6 +1559,101 @@ export const CONFORMANCE_MODULES: readonly ConformanceModuleDef[] = [
         },
       },
       {
+        name: 'asc718-example1-case-a-tax-effects-at-exercise',
+        description:
+          'Example 1, Case A with a 35% enacted rate: a $1,407,753 deferred tax asset in 20X5 ($4,022,151 × .35). At exercise ' +
+          '(share price $60) the $3,843,405 asset is written off, the current benefit is $7,849,023 (747,526 × $30 × .35) and the ' +
+          '$4,005,618 excess benefit goes to income tax expense.',
+        source:
+          'FASB Accounting Standards Update No. 2016-09 (March 2016), amended paragraphs 718-20-55-12 to 55-21, pp. 17-20 — ' +
+          'https://storage.fasb.org/ASU%202016-09.pdf',
+        tolerance: 1,
+        inputs: [
+          {
+            policy: { attribution: 'graded', forfeitures: 'estimate' },
+            grants: [
+              {
+                id: 'case-a',
+                type: 'option',
+                grantDate: '2025-01-01',
+                quantity: 900_000,
+                exercisePrice: 30,
+                expirationDate: '2035-01-01',
+                fairValuePerUnit: 14.69,
+                tranches: [{ vestDate: '2028-01-01', quantity: 900_000 }],
+                forfeitureEstimates: [
+                  { asOf: '2025-01-01', annualRate: 0.03 },
+                  { asOf: '2026-12-31', annualRate: 0.06 },
+                ],
+              },
+            ],
+            events: [
+              { type: 'forfeit', grantId: 'case-a', date: '2025-07-01', quantity: 45_000 },
+              { type: 'forfeit', grantId: 'case-a', date: '2026-07-01', quantity: 50_526 },
+              { type: 'forfeit', grantId: 'case-a', date: '2027-07-01', quantity: 56_948 },
+              { type: 'exercise', grantId: 'case-a', date: '2028-01-01', quantity: 747_526, sharePrice: 60 },
+            ],
+            tax: { rate: 0.35, treatments: [{ grantId: 'case-a', treatment: 'deductible' }] },
+            report: { from: '2025-01-01', to: '2028-12-31', frequency: 'year' },
+          },
+        ],
+        expected: {
+          taxEffects: {
+            status: 'computed',
+            periods: [
+              { label: '2025', deferredTaxBenefit: 1_407_753 },
+              {},
+              {},
+              { label: '2028', deferredTaxAssetWrittenOff: 3_843_405, currentTaxBenefit: 7_849_023, excessTaxBenefit: 4_005_618 },
+            ],
+            deferredTaxAssetEnding: 0,
+          },
+        },
+      },
+      {
+        name: 'asc718-iso-disqualifying-disposition',
+        description:
+          '1,000 ISOs at $10 exercised when the share is worth $14 and sold seven months later at $20, a 21% rate: no deferred ' +
+          'tax asset as cost is recognized; the disposition deduction, the lesser of the $4 spread and the $10 gain, gives $840 ' +
+          'in the year of sale.',
+        source:
+          'ASC 718-740-25-3 as reproduced in Grant Thornton (June 2019) §9.6; 26 U.S.C. §422(a)(1), (c)(2) and §421(b) ' +
+          '(https://www.law.cornell.edu/uscode/text/26/422, https://www.law.cornell.edu/uscode/text/26/421); fictional figures',
+        inputs: [
+          {
+            policy: { attribution: 'graded', forfeitures: 'as-occur' },
+            grants: [
+              {
+                id: 'iso',
+                type: 'option',
+                grantDate: '2025-01-01',
+                quantity: 1_000,
+                exercisePrice: 10,
+                expirationDate: '2035-01-01',
+                fairValuePerUnit: 2.5,
+                tranches: [{ vestDate: '2026-01-01', quantity: 1_000 }],
+              },
+            ],
+            events: [{ type: 'exercise', grantId: 'iso', date: '2026-02-01', quantity: 1_000, sharePrice: 14 }],
+            tax: {
+              rate: 0.21,
+              treatments: [{ grantId: 'iso', treatment: 'iso' }],
+              dispositions: [{ grantId: 'iso', date: '2026-09-01', exerciseDate: '2026-02-01', units: 1_000, lossWouldBeRecognized: true, fairValueAtExercise: 14, salePrice: 20 }],
+            },
+            report: { from: '2025-01-01', to: '2026-12-31', frequency: 'year' },
+          },
+        ],
+        expected: {
+          taxEffects: {
+            periods: [
+              { deferredTaxBenefit: 0 },
+              { disqualifyingDispositionBenefit: 840, incomeTaxBenefit: 840 },
+            ],
+            deferredTaxAssetEnding: 0,
+          },
+        },
+      },
+      {
         name: 'asc718-cash-settled-sar-remeasurement',
         description:
           'Cash-settled SARs: 821,406 expected to vest, remeasured to $10 at the end of 20X5; one third of $8,214,060 = $2,738,020.',
