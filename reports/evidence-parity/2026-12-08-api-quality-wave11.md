@@ -21,9 +21,9 @@ business-phone) were blocked while every retained cell in those arenas published
 a value that differed from the raw judge cache, which makes a scoped run reject
 an untouched sibling before the target product is judged. The reviewed
 reconciliation plan
-`docs/adjudications/2026-12-09-retained-judgment-reconciliation.md` aligned
-those raw caches with the published grades on 2026-12-09, so the five entries
-carry executable commands again.
+`docs/adjudications/2026-12-09-retained-judgment-reconciliation.md` (PR #871)
+aligned those raw caches with the published grades on 2026-12-09, so the five
+entries carry executable commands again.
 
 Original wave inputs remain in commit `e66e59c5beed3f4e6f8621c3f460c95e5c49735a`.
 Quo and Alloy wave-10 inputs remain in commit
