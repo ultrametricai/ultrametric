@@ -608,6 +608,8 @@ interface Layer {
   endedAt?: number | undefined
   /** Units fixed at creation (incremental cost on units already vested). */
   fixedUnits?: number | undefined
+  /** With fixedUnits: the layer also covers early-exercised shares (the modification vested them). */
+  coversEarly?: boolean | undefined
   /** 'vest': the layer's units follow the vesting condition (a modified condition) rather
    * than the original condition that governs grant-date cost. */
   condition?: 'vest' | undefined
@@ -1507,6 +1509,7 @@ function applyEvent(m: GrantModel, e: StockCompEvent, framework: Framework, elig
       fv: added,
       start: d,
       fixedUnits: vestedNow ? vestedUnits : undefined,
+      coversEarly: vestedNowHere.has(p) || undefined,
       // Types III and IV: the replacement follows the modified condition alone. Types I and II:
       // the incremental value is measured on the greater of the units qualifying under either
       // condition (55-114), which is the cost mode.
@@ -1922,9 +1925,13 @@ interface TaxRecord {
   what: string
 }
 
-/** Grant-date value per unit of a piece on day k: every live cost layer's fair value. */
-function unitValue(p: Piece, k: number): number {
-  return p.layers.reduce((s, l) => (l.start <= k && !(l.endedAt !== undefined && l.endedAt <= k) ? s + l.fv : s), 0)
+/** Grant-date value per unit of a piece on day k: every live cost layer's fair value. For
+ * early-exercised shares, value added only to vested options is left out. */
+function unitValue(p: Piece, k: number, early = false): number {
+  return p.layers.reduce(
+    (s, l) => (l.start <= k && !(l.endedAt !== undefined && l.endedAt <= k) && !(early && l.fixedUnits !== undefined && !l.coversEarly) ? s + l.fv : s),
+    0,
+  )
 }
 
 /** The units leaving a deductible grant's temporary difference, with their deductions. */
@@ -1963,7 +1970,7 @@ function taxRecords(m: GrantModel, policy: StockCompPolicy): TaxRecord[] {
         out.push({ day: vd, cost: kept * value, deduction: 0, what: '' })
       }
       const early = earlyAtVest(m, p, vd)
-      if (early > 0) out.push({ day: vd, cost: early * unitValue(p, vd), deduction: null, what: `early-exercised shares vesting on ${iso_(vd)}` })
+      if (early > 0) out.push({ day: vd, cost: early * unitValue(p, vd, true), deduction: null, what: `early-exercised shares vesting on ${iso_(vd)}` })
       // Restricted stock is deductible when it vests (26 U.S.C. §83(a), (h)).
       if (m.g.type === 'rsa') {
         const units = vestedUnits(m, p, vd)
