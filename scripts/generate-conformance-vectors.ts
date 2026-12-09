@@ -1525,6 +1525,40 @@ export const CONFORMANCE_MODULES: readonly ConformanceModuleDef[] = [
         },
       },
       {
+        name: 'asc718-early-exercise-not-substantive',
+        description:
+          '4,800 options at $1 (12-month cliff, then monthly over 48 months, $0.6312 fair value) all exercised two weeks after ' +
+          'grant. Cost follows the original vesting; in the second year 2,100 shares vest, $2,100 of the $4,800 liability moves ' +
+          'to equity and those shares count as exercised; 2,700 shares stay unvested and outside basic EPS.',
+        source:
+          'ASC 718-10-55-31(a) as reproduced in Grant Thornton (June 2019) §7.6.3, pp. 147-148; Equity Methods, "Stock Option Early Exercises: ' +
+          'Accounting Considerations" (December 2021, https://equitymethods.com/articles/stock-option-early-exercises-accounting-considerations/); ' +
+          'fictional figures, arithmetic in lib/openstartup/__tests__/stockComp.test.ts',
+        inputs: [
+          {
+            policy: { attribution: 'graded', forfeitures: 'as-occur' },
+            grants: [
+              {
+                id: 'early',
+                type: 'option',
+                grantDate: '2026-03-15',
+                quantity: 4_800,
+                exercisePrice: 1,
+                expirationDate: '2036-03-15',
+                fairValuePerUnit: 0.6312,
+                tranches: stockComp.tranchesFromSchedule({ quantity: 4_800, start: '2026-03-15', months: 48, cliffMonths: 12 }),
+              },
+            ],
+            events: [{ type: 'early-exercise', grantId: 'early', date: '2026-04-01', quantity: 4_800, sharePrice: 1 }],
+            report: { from: '2027-01-01', to: '2027-12-31', frequency: 'year' },
+          },
+        ],
+        expected: {
+          earlyExercise: [{ liabilityBeginning: 4_800, vestedUnits: 2_100, reclassifiedToEquity: 2_100, liabilityEnding: 2_700, unvestedSharesEnding: 2_700 }],
+          optionRollForwards: [{ exercised: { units: 2_100 }, exercisableEnding: { units: 0 } }],
+        },
+      },
+      {
         name: 'asc718-cash-settled-sar-remeasurement',
         description:
           'Cash-settled SARs: 821,406 expected to vest, remeasured to $10 at the end of 20X5; one third of $8,214,060 = $2,738,020.',
