@@ -1149,7 +1149,8 @@ function applyEvent(m: GrantModel, e: StockCompEvent, framework: Framework): voi
   const condition = (p: Piece) => {
     if (e.modifiedConditionId === undefined || isVested(p, d)) return
     p.vestConditions.push({ from: d, conditionId: e.modifiedConditionId })
-    if (originalImprobable) p.conditionReplacedAt = d
+    // The earliest replacement stands: later ones do not revive the original condition.
+    if (originalImprobable) p.conditionReplacedAt = Math.min(p.conditionReplacedAt ?? d, d)
   }
   if (e.kind !== 'accelerate') for (const p of live()) condition(p)
   // An acceleration modifies only the units it accelerates; other modifications reach every

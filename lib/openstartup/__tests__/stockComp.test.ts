@@ -375,6 +375,20 @@ describe('Example 14: modifications of performance awards (ASC 718-20-55-109 to 
     // The replacement condition fails, so neither the replacement nor the repricing costs anything.
     expect(r.totalExpense).toBe(0)
   })
+  it('a second Type III replacement leaves the periods between them unchanged', () => {
+    const performance: StockCompGrant['performance'] = [
+      { asOf: '2025-01-01', probable: true },
+      { asOf: '2026-01-01', conditionId: 'new', probable: true },
+      { asOf: '2027-06-01', conditionId: 'new', probable: false },
+      { asOf: '2027-12-31', conditionId: 'newer', probable: true },
+    ]
+    const first = modII({ date: '2026-01-01', probability: 'improbable-to-probable', modifiedConditionId: 'new' })
+    const reprice: StockCompEvent = { type: 'modify', grantId: 'sales', date: '2027-01-01', kind: 'reprice', fairValueBefore: 8, fairValueAfter: 9, newExercisePrice: 20 }
+    const second = modII({ date: '2027-12-01', probability: 'improbable-to-probable', modifiedConditionId: 'newer' })
+    const one = stockCompensationReport({ policy: { attribution: 'graded', forfeitures: 'as-occur' }, grants: [{ ...sales, performance: performance.slice(0, 3) }], events: [first, reprice], report: years('2025-01-01', '2027-11-30') })
+    const two = stockCompensationReport({ policy: { attribution: 'graded', forfeitures: 'as-occur' }, grants: [{ ...sales, performance }], events: [first, reprice, second], report: years('2025-01-01', '2027-11-30') })
+    expect(two.periods).toEqual(one.periods)
+  })
   it("a modified condition's quantity cannot exceed the grant", () => {
     expect(() => runModII([{ asOf: '2027-01-01', conditionId: 'raised', probable: true, quantity: 20_000 }], [modII()])).toThrow(/performance quantity must be in \[0, 10000\]/)
   })
