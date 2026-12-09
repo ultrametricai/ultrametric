@@ -390,6 +390,43 @@ describe('Example 14: modifications of performance awards (ASC 718-20-55-109 to 
     const two = stockCompensationReport({ policy: { attribution: 'graded', forfeitures: 'as-occur' }, grants: [{ ...sales, performance }], events: [first, reprice, second], report: years('2025-01-01', '2027-11-30') })
     expect(two.periods).toEqual(one.periods)
   })
+  it('rejects a quantified modified condition shared by different original condition groups', () => {
+    const input: StockCompInput = {
+      policy: { attribution: 'graded', forfeitures: 'estimate' },
+      grants: [{
+        id: 'combined-outcome', type: 'option', grantDate: '2024-01-01', quantity: 100,
+        exercisePrice: 1, expirationDate: '2030-01-01', fairValuePerUnit: 8,
+        tranches: [
+          { vestDate: '2025-01-01', quantity: 50, conditionId: 'a' },
+          { vestDate: '2025-01-01', quantity: 50, conditionId: 'b' },
+        ],
+        performance: [
+          { asOf: '2024-01-01', conditionId: 'a', probable: false },
+          { asOf: '2024-01-01', conditionId: 'b', probable: false },
+          { asOf: '2024-07-01', conditionId: 'combined', probable: true, quantity: 50 },
+        ],
+      }],
+      events: [{
+        type: 'modify', grantId: 'combined-outcome', date: '2024-07-01', kind: 'other',
+        probability: 'improbable-to-probable', fairValueBefore: 8, fairValueAfter: 8,
+        modifiedConditionId: 'combined',
+      }],
+      report: years('2024-01-01', '2025-01-02'),
+    }
+    // Applying the same 50-unit outcome to both original 50-unit groups used to report
+    // 100 exercisable options and $800. Their allocation is not specified by this input.
+    expect(() => stockCompensationReport(input)).toThrow(/modified condition combined.*multiple original condition groups/)
+    // All-or-none outcomes need no quantity allocation and remain supported.
+    const grant = input.grants[0]!
+    for (const probable of [true, false]) {
+      const performance = grant.performance!.map((a) => a.conditionId === 'combined'
+        ? { asOf: a.asOf, conditionId: 'combined', probable }
+        : a)
+      const result = stockCompensationReport({ ...input, grants: [{ ...grant, performance }] })
+      expect(result.totalExpense).toBe(probable ? 800 : 0)
+      expect(result.optionRollForwards[0]!.exercisableEnding.units).toBe(probable ? 100 : 0)
+    }
+  })
   it("a modified condition's quantity cannot exceed the grant", () => {
     expect(() => runModII([{ asOf: '2027-01-01', conditionId: 'raised', probable: true, quantity: 20_000 }], [modII()])).toThrow(/performance quantity must be in \[0, 10000\]/)
   })
