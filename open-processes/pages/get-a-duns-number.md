@@ -74,7 +74,7 @@ Name the platform, customer or agency asking for a D-U-N-S Number and read its c
 - Apple Business (which includes the former Apple Business Manager): Apple asks for two verification methods. A D-U-N-S Number or an EIN can serve as the business ID method; the other methods include a domain TXT record and official documents. A company can verify without a D-U-N-S Number.
 - Google Play: an organization account needs one. Known government organizations, and organizations that cannot obtain a number, ask Google Play support about an alternative before creating the account.
 - Enterprise and international procurement: some customers ask suppliers for one. Follow the buyer's own onboarding form.
-- US federal contracts and grants: these use the Unique Entity ID from SAM.gov, which replaced the DUNS Number on April 4, 2022. Register at SAM.gov instead.
+- US federal contracts and grants: these use the Unique Entity ID from SAM.gov, which replaced the DUNS Number on April 4, 2022. Use SAM.gov instead.
 
 If no counterparty requires the number and the company has no identified use for it, record that and stop.
 
@@ -135,7 +135,7 @@ An authorized company officer reviews the worksheet, approves this submission an
 - Google Play or another US need: use D&B's request form and choose the matching category. D&B says normal processing can take up to 30 business days.
 - Outside the US: use the country's D&B office or network partner from D&B's directory. Apple describes the number as free in most jurisdictions, so check the local page for any charge.
 
-D&B also offers an optional paid expedite, with delivery in up to 8 business days after a complete form is submitted. The pages reviewed for this guide do not state the fee, so read it at checkout. Compare the deadline with the published wait before choosing. D&B says no product or service purchase is required to obtain, use or maintain the number; a sales call or credit-monitoring offer can be declined without affecting it. Any purchase needs its own approval.
+D&B also offers an optional paid expedite, with delivery in up to 8 business days after a complete form is submitted. Check the current fee at checkout. Compare the deadline with the published wait before choosing. D&B says no product or service purchase is required to obtain, use or maintain the number; a sales call or credit-monitoring offer can be declined without affecting it. Any purchase needs its own approval.
 
 - Verify: The D&B or Apple confirmation for the submitted request is saved with the date, route and submitted details.
 - Do it yourself: [D&B request form](https://www.dnb.com/en-us/smb/duns/get-a-duns.html#gadintro)
