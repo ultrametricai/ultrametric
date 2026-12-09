@@ -604,6 +604,8 @@ interface Layer {
   endedAt?: number | undefined
   /** Units fixed at creation (incremental cost on units already vested). */
   fixedUnits?: number | undefined
+  /** With fixedUnits: the layer also covers early-exercised shares (the modification vested them). */
+  coversEarly?: boolean | undefined
   /** 'vest': the layer's units follow the vesting condition (a modified condition) rather
    * than the original condition that governs grant-date cost. */
   condition?: 'vest' | undefined
@@ -1249,16 +1251,11 @@ function lapse(m: GrantModel, by: number, framework: Framework): void {
   const last = latestAt(m.expiryHistory, by).day
   if (!Number.isFinite(last) || last >= by) return
   const d = Math.max(last + 1, m.grantDay)
-  // Units due to vest the day after expiration were unvested when the award ended.
-  for (const p of [...m.pieces]) {
-    const options = outstandingUnvested(m, p, last) - earlyUnvested(m, p, last)
-    if (!isVested(p, last) && isVested(p, d) && options > 0) splitPiece(m, p, options, d).vestHistory.push({ from: d, vestDay: d + 1 })
-  }
   const at = { grantId: m.g.id, date: iso(d) }
-  const unvested = m.pieces.reduce((s, p) => s + outstandingUnvested(m, p, d) - earlyUnvested(m, p, d), 0)
-  const vested = m.pieces.reduce((s, p) => s + outstandingVested(m, p, d), 0)
-  if (unvested > 0) applyEvent(m, { type: 'forfeit', ...at, quantity: unvested }, framework)
-  if (vested > 0) applyEvent(m, { type: 'expire', ...at, quantity: vested }, framework)
+  const unvested = m.pieces.reduce((s, p) => s + outstandingUnvested(m, p, last) - earlyUnvested(m, p, last), 0)
+  const vested = m.pieces.reduce((s, p) => s + outstandingVested(m, p, last), 0)
+  if (unvested > 0) applyEvent(m, { type: 'forfeit', ...at, quantity: unvested }, framework, last)
+  if (vested > 0) applyEvent(m, { type: 'expire', ...at, quantity: vested }, framework, last)
   m.lapsed = { day: d, unvested, total: unvested + vested }
 }
 /** A record of units that have already lapsed: any expiry, the lapse-day forfeiture of the
@@ -1272,16 +1269,18 @@ function recordsLapse(m: GrantModel, e: StockCompEvent, d: number): boolean {
   return e.quantity > m.pieces.reduce((s, p) => s + earlyUnvested(m, p, d), 0)
 }
 
-function applyEvent(m: GrantModel, e: StockCompEvent, framework: Framework): void {
+function applyEvent(m: GrantModel, e: StockCompEvent, framework: Framework, eligibilityDay?: number): void {
   const d = day(e.date, `event ${e.type} ${e.grantId}.date`)
   const label = `event ${e.type} on ${e.date} for grant ${m.g.id}`
+  // Automatic lapse records removals the next day, using eligibility at expiration.
+  const eligible = eligibilityDay ?? d
   if (d < m.grantDay) throw new RangeError(`${label}: dated before the grant`)
   const live = () => m.pieces.filter((p) => !(p.closed && p.closed.day <= d))
   // The exercise price in force now, after the events already applied today.
   const strikeNow = m.g.type === 'rsu' || m.g.type === 'rsa' ? 0 : latestAt(m.priceHistory, d).price
   if (e.type === 'forfeit') {
-    const unvested = live().filter((p) => outstandingUnvested(m, p, d) > 0)
-    const available = unvested.reduce((s, p) => s + (e.earlyExercised ? earlyUnvested(m, p, d) : outstandingUnvested(m, p, d)), 0)
+    const unvested = live().filter((p) => outstandingUnvested(m, p, eligible) > 0)
+    const available = unvested.reduce((s, p) => s + (e.earlyExercised ? earlyUnvested(m, p, eligible) : outstandingUnvested(m, p, eligible)), 0)
     const qty = e.quantity ?? available
     if (!Number.isInteger(qty) || qty < 0 || qty > available)
       throw new RangeError(`${label}: forfeit quantity must be an integer up to the ${available} unvested ${e.earlyExercised ? 'early-exercised shares' : 'units'}`)
@@ -1301,8 +1300,8 @@ function applyEvent(m: GrantModel, e: StockCompEvent, framework: Framework): voi
       }
       return splitOn(m, d, total, unvested.map(cap))
     }
-    const earlyCap = (p: Piece) => earlyUnvested(m, p, d)
-    const plainCap = (p: Piece) => outstandingUnvested(m, p, d) - earlyCap(p)
+    const earlyCap = (p: Piece) => earlyUnvested(m, p, eligible)
+    const plainCap = (p: Piece) => outstandingUnvested(m, p, eligible) - earlyCap(p)
     const plainTotal = e.earlyExercised ? 0 : unvested.reduce((s, p) => s + plainCap(p), 0)
     const plainParts = allocate(Math.min(qty, plainTotal), plainCap)
     const tentative = allocate(qty - Math.min(qty, plainTotal), earlyCap)
@@ -1321,7 +1320,7 @@ function applyEvent(m: GrantModel, e: StockCompEvent, framework: Framework): voi
     unvested.forEach((p, i) => {
       const take = plainParts[i]! + earlyParts[i]!
       if (take === 0) return
-      if (p.vestingChanged && p.vestHistory[0]!.vestDay <= d) {
+      if (p.vestingChanged && p.vestHistory[0]!.vestDay <= eligible) {
         // Method 2: the units would have vested under the original schedule, so their
         // grant-date cost stays recognized and only the incremental cost reverses.
         const target = splitPiece(m, p, take, d)
@@ -1389,12 +1388,12 @@ function applyEvent(m: GrantModel, e: StockCompEvent, framework: Framework): voi
     return
   }
   if (e.type === 'expire') {
-    const vested = live().filter((p) => outstandingVested(m, p, d) > 0)
-    const available = vested.reduce((s, p) => s + outstandingVested(m, p, d), 0)
+    const vested = live().filter((p) => outstandingVested(m, p, eligible) > 0)
+    const available = vested.reduce((s, p) => s + outstandingVested(m, p, eligible), 0)
     const qty = e.quantity ?? available
     if (!Number.isInteger(qty) || qty < 0 || qty > available)
       throw new RangeError(`${label}: expire quantity must be an integer up to the ${available} vested outstanding units`)
-    const parts = splitOn(m, d, qty, vested.map((p) => outstandingVested(m, p, d)))
+    const parts = splitOn(m, d, qty, vested.map((p) => outstandingVested(m, p, eligible)))
     vested.forEach((p, i) => parts[i]! > 0 && p.expiries.push({ day: d, units: parts[i]!, price: strikeNow, value: unitValue(p, d) }))
     return
   }
@@ -1506,6 +1505,7 @@ function applyEvent(m: GrantModel, e: StockCompEvent, framework: Framework): voi
       fv: added,
       start: d,
       fixedUnits: vestedNow ? vestedUnits : undefined,
+      coversEarly: vestedNowHere.has(p) || undefined,
       // Types III and IV: the replacement follows the modified condition alone. Types I and II:
       // the incremental value is measured on the greater of the units qualifying under either
       // condition (55-114), which is the cost mode.
@@ -1921,9 +1921,13 @@ interface TaxRecord {
   what: string
 }
 
-/** Grant-date value per unit of a piece on day k: every live cost layer's fair value. */
-function unitValue(p: Piece, k: number): number {
-  return p.layers.reduce((s, l) => (l.start <= k && !(l.endedAt !== undefined && l.endedAt <= k) ? s + l.fv : s), 0)
+/** Grant-date value per unit of a piece on day k: every live cost layer's fair value. For
+ * early-exercised shares, value added only to vested options is left out. */
+function unitValue(p: Piece, k: number, early = false): number {
+  return p.layers.reduce(
+    (s, l) => (l.start <= k && !(l.endedAt !== undefined && l.endedAt <= k) && !(early && l.fixedUnits !== undefined && !l.coversEarly) ? s + l.fv : s),
+    0,
+  )
 }
 
 /** The units leaving a deductible grant's temporary difference, with their deductions. */
@@ -1962,7 +1966,7 @@ function taxRecords(m: GrantModel, policy: StockCompPolicy): TaxRecord[] {
         out.push({ day: vd, cost: kept * value, deduction: 0, what: '' })
       }
       const early = earlyAtVest(m, p, vd)
-      if (early > 0) out.push({ day: vd, cost: early * unitValue(p, vd), deduction: null, what: `early-exercised shares vesting on ${iso_(vd)}` })
+      if (early > 0) out.push({ day: vd, cost: early * unitValue(p, vd, true), deduction: null, what: `early-exercised shares vesting on ${iso_(vd)}` })
       // Restricted stock is deductible when it vests (26 U.S.C. §83(a), (h)).
       if (m.g.type === 'rsa') {
         const units = vestedUnits(m, p, vd)
