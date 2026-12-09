@@ -691,18 +691,28 @@ function vestConditionAt(p: Piece, k: number): string | undefined {
 function performanceFactor(m: GrantModel, p: Piece, k: number, mode: Mode = 'cost'): number {
   const modified = vestConditionAt(p, k)
   if (modified === undefined) return conditionFactor(m, p, k, p.conditionId)
-  const vest = conditionFactor(m, p, k, modified)
+  const vest = conditionFactor(m, p, k, modified, true)
   if (mode === 'vest' || (p.conditionReplacedAt !== undefined && p.conditionReplacedAt <= k)) return vest
   return Math.max(vest, conditionFactor(m, p, k, p.conditionId))
 }
 
-function conditionFactor(m: GrantModel, p: Piece, k: number, cond: string | undefined): number {
+function conditionFactor(m: GrantModel, p: Piece, k: number, cond: string | undefined, modified = false): number {
   const list = (m.g.performance ?? []).filter((a) => a.conditionId === cond)
   const conditioned = cond !== undefined || list.length > 0
   if (!conditioned) return 1
   const a = latestDated(list, (x) => x.asOf, 'performance.asOf', k)
   if (!a || !a.probable) return 0
   if (a.quantity === undefined) return 1
+  if (modified && a.quantity > 0) {
+    // The input does not allocate a quantified modified outcome across different original
+    // condition groups. Reusing each group's denominator would count that outcome repeatedly.
+    // Ignore pieces not yet created so later splits do not change earlier reporting periods.
+    const originalGroups = new Set(m.pieces
+      .filter((x) => grantedAt(x, k) > 0 && vestConditionAt(x, k) === cond)
+      .map((x) => x.conditionId))
+    if (originalGroups.size > 1)
+      throw new RangeError(`grant ${m.g.id}: modified condition ${cond} has a quantity spanning multiple original condition groups; its allocation requires review`)
+  }
   const denom =
     p.conditionId === undefined
       ? m.g.quantity
