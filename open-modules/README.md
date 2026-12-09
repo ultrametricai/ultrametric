@@ -1514,7 +1514,9 @@ market conditions, repurchase prices below the price paid on early-exercised sha
 liability released is the price paid), modifications of cash-settled SARs, Method 1 of the
 Resource Group vesting-change election, and the IFRS 2 treatment of modifications of awards
 not expected to vest (Types III and IV, refused under `ifrs`). A split that leaves fractional
-units is refused; record the rounded post-split award instead. Under `ifrs` the
+units is refused; record the rounded post-split award instead. Positive quantified outcomes
+for a modified condition spanning multiple original condition groups are refused because
+their allocation is unspecified; all-or-none outcomes remain supported. Under `ifrs` the
 module requires graded attribution and estimated forfeitures. The Example 9 disclosure
 illustration prints a $47 ending weighted-average exercise price that its own rows do not
 produce ($46.34); the test asserts the computed figure. The FASB Codification and the IFRS 2
