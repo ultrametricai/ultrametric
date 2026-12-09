@@ -415,4 +415,5 @@ and the [MCP tool reference](https://docs.ultrametric.ai/mcp/tools) for availabl
 ## License
 
 Code is Apache-2.0 ([LICENSE](./LICENSE)); the data is viewable and quotable with
-attribution, and bulk reuse needs written permission ([DATA-LICENSE](./DATA-LICENSE)).
+attribution, and bulk reuse needs written permission ([DATA-LICENSE](./DATA-LICENSE)). Document
+templates are CC BY 4.0 ([open-documents/templates/LICENSE](./open-documents/templates/LICENSE)).

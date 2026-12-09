@@ -44,10 +44,9 @@ hopefully, with reasons:
 - **ICO's old IDTA guidance path** — 404; `uk-idta-addendum` links the current home.
 - **EC Art. 28 SCC sub-page** — guessable slugs 404; `eu-scc-controller-processor` links the
   stable SCC hub, which hosts both sets.
-- **Ungated option plan / stock option grant templates** — no openly published canonical
-  exists: Cooley GO doesn't offer one, and Orrick's equity forms sit behind Tech Studio
-  registration (covered by `orrick-tech-studio` with that caveat stated). Clerky's materials
-  are platform-gated. The fillable templates below fill the gap with original text.
+- **Option plan and stock option grant forms** — Cooley GO offers none and Clerky's are
+  platform-gated. `orrick-stock-plan-toolkit` emails its forms and `crowell-growthstudio-forms`
+  downloads without registration; both records state their terms.
 - **NVCA PIPE and university-licensing documents** — live on the same page but out of scope
   for a startup registry (public-company PIPEs, TTO licensing); deliberately not cataloged.
 
@@ -136,7 +135,12 @@ than duplicating rows:
 | --- | --- | --- | --- |
 | `orrick-tech-studio` | [Tech Studio forms library (incorporation, financing, equity, consents)](https://www.orrick.com/en/Tech-Studio) | Orrick | Confirm statutory formalities of board action (see `open-law/US-DE`); some downloads gated by registration |
 | `orrick-incorporation-toolkit` | [Incorporation Toolkit — charter, bylaws, board/stockholder consents, founder stock](https://www.orrick.com/en/tech-studio/forms/Incorporation-Toolkit) | Orrick | Review before filing; cross-check against the Cooley package |
+| `orrick-stock-plan-toolkit` | [Stock Plan Toolkit — stock plan, option agreement, restricted stock agreements, plan consents](https://www.orrick.com/en/tech-studio/forms/Stock-Plan-Toolkit) | Orrick | Plan terms, ISO and state securities compliance; read Orrick's terms of use |
+| `crowell-growthstudio-forms` | [GrowthStudio forms — equity incentive plan, option grants, restricted stock purchase, initial consents](https://www.crowell.com/en/growthstudio-resources) | Crowell & Moring | Bring older text up to date; plan terms and securities compliance |
 | `orrick-cap-table-template` | [Capitalization Table template](https://www.orrick.com/en/tech-studio/forms/Capitalization-Table) | Orrick | Reconcile the ledger with consents and certificates |
+| `seedlegals-allotment-resolutions-example` | [Written resolutions for the allotment of new shares (worked example)](https://help.seedlegals.com/en/2767688-written-resolution-for-the-allotment-of-new-shares-template) | SeedLegals | Wording for sections 569 and 571; site terms unread |
+| `companies-house-resolution-template` | [Give notice of a resolution (example template)](https://www.gov.uk/government/publications/give-notice-of-a-special-written-or-ordinary-resolution) | UK Government (Companies House) | Blank filing form; resolution wording |
+| `uniwide-share-certificate` | [Share certificate template (UK private company)](https://www.uniwide.co.uk/free-share-certificate-template/) | Uniwide Formations | Add "fully paid" and the share class |
 
 ## Hiring
 
@@ -214,52 +218,61 @@ than duplicating rows:
 ## Fillable templates
 
 `templates/` holds document text published here, with merge fields, so the API and agents can
-fill it from cap-table ledger data and send it for signature. Each template is either original
-text written for this repository (licensed under the repository's Apache 2.0 `LICENSE`) or text
-whose publisher licence permits redistribution with modification (public domain, CC0, CC BY 4.0,
-or the Open Government Licence; the gate rejects other classes). Forms whose terms do not
-permit that stay link-only records above and are cited from the template's
-`third_party_forms`. The licence review behind each choice (checked 2026-12-02):
+fill it from cap-table ledger data and send it for signature. A template is published only
+where no well-accepted form is free to use. For these documents, use the standard form:
 
-- Y Combinator SAFE: CC BY-ND 4.0, and the footer asks users not to disseminate modified
-  versions publicly. The SAFE template is original text; `yc-postmoney-safe-*` link the standard forms.
-- NVCA models, Cooley GO, Orrick Tech Studio, and Clerky: terms reserve redistribution and
-  modification, so no text is copied.
-- Series Seed (CC0), Bonterms and Common Paper (CC BY 4.0): openly licensed, but they publish
-  no option, RSU, restricted stock, board consent, plan, or certificate forms.
-- Rev. Proc. 2012-29 and IRS Form 15620: U.S. government works (17 U.S.C. § 105). The 83(b)
-  template adapts the Rev. Proc. sample election.
+| Document | Use |
+| --- | --- |
+| SAFE | Y Combinator's forms: `yc-postmoney-safe-cap`, `yc-postmoney-safe-discount`, `yc-postmoney-safe-mfn` |
+| Section 83(b) election | IRS Form 15620: `irs-form-15620` |
+| Equity incentive plan | `orrick-stock-plan-toolkit` or `crowell-growthstudio-forms` |
+| Stock option grant and agreement | The form that goes with the plan: `orrick-stock-plan-toolkit` or `crowell-growthstudio-forms` |
+| Restricted stock purchase agreement | `cooley-incorporation-package-de`, `orrick-incorporation-toolkit` or `crowell-growthstudio-forms` |
+| UK members' resolution | `seedlegals-allotment-resolutions-example` (wording) and `companies-house-resolution-template` (filing) |
+| UK share certificate | `uniwide-share-certificate` |
+
+Where several are listed, the order states no preference. Each record's `license_note` states
+the publisher's terms.
+
+The RSU award and the consents work with any equity plan: they name the company's plan and
+attach no plan text. Confirm the plan permits RSUs before using the RSU award.
+
+The templates are licensed under CC BY 4.0 with an added permission: a copy filled in,
+negotiated or signed for a transaction needs no credit
+([templates/LICENSE](templates/LICENSE)). They come as is, with no warranty, and are not legal,
+tax or accounting advice; the full text is in
+[templates/DISCLAIMER.md](templates/DISCLAIMER.md). Each body opens with the same short notice
+on its own page, ahead of and separate from the document the parties sign. Example values in
+`registry.json` are fictional.
+
+Template text is either original or comes from a source whose licence permits redistribution
+with modification (public domain, CC0, CC BY 4.0, or the Open Government Licence; the gate
+rejects other classes). Other forms stay link-only records above and are cited from the
+template's `third_party_forms`.
 
 The UK set (jurisdiction `UK`) is original text for a private company limited by shares
-registered in England and Wales under the Companies Act 2006, with EMI and non-tax-advantaged
-options under ITEPA 2003. No lawyer qualified in England and
-Wales has reviewed it, and each template says so. It copies no third-party form; the Cooley GO UK and SeedLegals records
-above stay link-only, and the government model articles are cited where a template relies on
-them. Pound amounts are `decimal` fields printed after a `£` sign, because the `money` type prints
-dollars. The board resolution records the follow-on duties: the register entry (s 554), the share
-certificate (s 769), the SH01 return of allotment within one month (s 555), and EMI notice to HMRC.
+registered in England and Wales, with EMI and non-tax-advantaged options under ITEPA 2003. Each
+template says that no lawyer qualified in England and Wales has reviewed it. Pound amounts are
+`decimal` fields printed after a `£` sign, because the `money` type prints dollars.
 
-Every body carries the same notice: it is not legal advice and counsel reviews it before
-anyone signs. Example values in `registry.json` are fictional.
+There is no UK template for a members' resolution or a share certificate. Before the board
+allots shares or grants options, the members may need to give authority under section 551 of the
+Companies Act 2006 and disapply pre-emption rights by special resolution under section 569, 570
+or 571. The board resolution records that decision and does not replace it. For the section 551
+and 570 wording, see `seedlegals-allotment-resolutions-example`; to file it, see
+`companies-house-resolution-template`.
 
 | Template | id | Licence | Basis |
 | --- | --- | --- | --- |
-| [Stock option grant notice and option agreement (ISO or NSO)](templates/us-de-stock-option-grant.md) | us-de-stock-option-grant | Apache 2.0, original | 26 U.S.C. § 422; Treas. Reg. §§ 1.409A-1, 1.422-4; Rule 701; 8 Del. C. § 157 |
-| [Restricted stock unit award notice and agreement](templates/us-de-rsu-award.md) | us-de-rsu-award | Apache 2.0, original | Treas. Reg. § 1.409A-1(b)(4); Rule 701 |
-| [Restricted stock purchase agreement with 83(b) election](templates/us-de-restricted-stock-purchase.md) | us-de-restricted-stock-purchase | Apache 2.0, original; exhibit adapts a public-domain sample | 8 Del. C. §§ 152, 153, 202(a); 26 U.S.C. § 83; Rev. Proc. 2012-29 § 6 |
-| [Section 83(b) election](templates/us-fed-83b-election.md) | us-fed-83b-election | Public domain source, adapted | Treas. Reg. § 1.83-2; Rev. Proc. 2012-29 § 6 |
-| [Board consent: grants, issuances, SAFE financing, plan, 409A value](templates/us-de-board-consent.md) | us-de-board-consent | Apache 2.0, original | 8 Del. C. §§ 116, 141(f), 152, 153, 157; Treas. Reg. § 1.409A-1(b)(5) |
-| [Stockholder consent: plan approval and reserve increase](templates/us-de-stockholder-consent.md) | us-de-stockholder-consent | Apache 2.0, original | 8 Del. C. § 228; 26 U.S.C. § 422(b)(1); Treas. Reg. § 1.422-3 |
-| [SAFE (post-money or pre-money; cap, discount, both, or MFN)](templates/us-de-safe.md) | us-de-safe | Apache 2.0, original | Regulation D (17 CFR §§ 230.501, 230.506) |
-| [Stock certificate](templates/us-de-stock-certificate.md) | us-de-stock-certificate | Apache 2.0, original | 8 Del. C. §§ 151(f), 158, 202(a) |
-| [Notice of issuance of uncertificated shares](templates/us-de-uncertificated-share-notice.md) | us-de-uncertificated-share-notice | Apache 2.0, original | 8 Del. C. §§ 151(f), 202(a) |
-| [Equity incentive plan](templates/us-de-equity-incentive-plan.md) | us-de-equity-incentive-plan | Apache 2.0, original | 26 U.S.C. § 422; Treas. Reg. §§ 1.409A-1, 1.422-3; Rule 701; 8 Del. C. § 157 |
-| [EMI option agreement](templates/uk-emi-option-agreement.md) | uk-emi-option-agreement | Apache 2.0, original | ITEPA 2003 Sch 5 paras 5-7, 25-33, 35-38, 44, 57F; ITEPA 2003 s 529; FA 2026 s 13 |
-| [Option agreement (non-tax-advantaged)](templates/uk-unapproved-option-agreement.md) | uk-unapproved-option-agreement | Apache 2.0, original | CA 2006 ss 549-551, 560, 561, 580; ITEPA 2003 ss 475-477 |
-| [Share subscription letter](templates/uk-share-subscription-letter.md) | uk-share-subscription-letter | Apache 2.0, original | CA 2006 ss 554, 555, 580, 582, 769 |
-| [Board resolution or minutes: allotment of shares and grant of options](templates/uk-board-allotment-resolution.md) | uk-board-allotment-resolution | Apache 2.0, original | CA 2006 ss 29, 30, 44, 248, 549-551, 554, 555, 560-562, 565, 566, 569-571, 769; Model Articles art 8; ITEPA 2003 Sch 5 para 44 |
-| [Members' written resolution: authority to allot and pre-emption disapplication](templates/uk-shareholder-written-resolution.md) | uk-shareholder-written-resolution | Apache 2.0, original | CA 2006 ss 30, 282, 283, 288, 291, 296, 297, 551, 560, 569-571 |
-| [Share certificate](templates/uk-share-certificate.md) | uk-share-certificate | Apache 2.0, original | CA 2006 ss 44, 768, 769; Model Articles art 24 |
+| [Restricted stock unit award notice and agreement](templates/us-de-rsu-award.md) | us-de-rsu-award | CC BY 4.0, original | Treas. Reg. § 1.409A-1(b)(4); Rule 701 |
+| [Board consent: grants, issuances, SAFE financing, plan, 409A value](templates/us-de-board-consent.md) | us-de-board-consent | CC BY 4.0, original | 8 Del. C. §§ 116, 141(f), 152, 153, 157; Treas. Reg. § 1.409A-1(b)(5) |
+| [Stockholder consent: plan approval and reserve increase](templates/us-de-stockholder-consent.md) | us-de-stockholder-consent | CC BY 4.0, original | 8 Del. C. § 228; 26 U.S.C. § 422(b)(1); Treas. Reg. § 1.422-3 |
+| [Stock certificate](templates/us-de-stock-certificate.md) | us-de-stock-certificate | CC BY 4.0, original | 8 Del. C. §§ 151(f), 158, 202(a) |
+| [Notice of issuance of uncertificated shares](templates/us-de-uncertificated-share-notice.md) | us-de-uncertificated-share-notice | CC BY 4.0, original | 8 Del. C. §§ 151(f), 202(a) |
+| [EMI option agreement](templates/uk-emi-option-agreement.md) | uk-emi-option-agreement | CC BY 4.0, original | ITEPA 2003 Sch 5 paras 5-7, 25-33, 35-38, 44, 57F; ITEPA 2003 s 529; FA 2026 s 13 |
+| [Option agreement (non-tax-advantaged)](templates/uk-unapproved-option-agreement.md) | uk-unapproved-option-agreement | CC BY 4.0, original | CA 2006 ss 549-551, 560, 561, 580; ITEPA 2003 ss 475-477 |
+| [Share subscription letter](templates/uk-share-subscription-letter.md) | uk-share-subscription-letter | CC BY 4.0, original | CA 2006 ss 554, 555, 580, 582, 769 |
+| [Board resolution or minutes: allotment of shares and grant of options](templates/uk-board-allotment-resolution.md) | uk-board-allotment-resolution | CC BY 4.0, original | CA 2006 ss 29, 30, 44, 248, 549-551, 554, 555, 560-562, 565, 566, 569-571, 769; Model Articles art 8; ITEPA 2003 Sch 5 para 44 |
 
 ### Template format
 

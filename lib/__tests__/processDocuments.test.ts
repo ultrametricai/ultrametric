@@ -43,7 +43,7 @@ describe('step documents cross-reference', () => {
   it('the spike landed: form_001 cites the Cooley DE package (+ the Orrick toolkit on bylaws/consents) and IRS Form 15620 on BOTH 83(b) steps', () => {
     const byNode = new Map(tagged.filter((t) => t.task === 'form_001').map((t) => [t.node, t.documents]))
     expect(byNode.get('n6')).toEqual(['cooley-incorporation-package-de', 'orrick-incorporation-toolkit'])
-    expect(byNode.get('n7')).toEqual(['cooley-incorporation-package-de'])
+    expect(byNode.get('n7')).toEqual(['cooley-incorporation-package-de', 'orrick-incorporation-toolkit'])
     expect(byNode.get('n8a')).toEqual(['irs-form-15620'])
     expect(byNode.get('n8')).toEqual(['irs-form-15620'])
     expect(byNode.get('n4')).toEqual(['de-formation-instructions'])
@@ -54,6 +54,7 @@ describe('step documents cross-reference', () => {
     expect(byKey.get('fund_001/n2')).toEqual([
       'yc-postmoney-safe-cap', 'yc-postmoney-safe-discount', 'yc-postmoney-safe-mfn', 'yc-safe-user-guide',
     ])
+    expect(byKey.get('fund_004/n4')).toEqual(['orrick-stock-plan-toolkit', 'crowell-growthstudio-forms'])
     expect(byKey.get('fund_002/n1')).toEqual(['yc-series-a-term-sheet'])
     expect(byKey.get('fund_002/n4')).toContain('nvca-stock-purchase-agreement')
     expect(byKey.get('hr_001/n1')).toEqual(['cooley-offer-letter'])
