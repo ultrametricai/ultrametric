@@ -1544,7 +1544,11 @@ risk-free rate, dividend yield, expected term, forfeiture estimates, performance
 probabilities and modification-date fair values are the preparer's inputs, and every report
 is `needsReview`. The tax rate, each option's ISO or NSO treatment and restricted-stock
 vesting deductions are inputs; the deferred tax asset is gross, and valuation allowances and
-deduction limits such as 26 U.S.C. §162(m) are the preparer's (ASC 718-740-30-2). The module
+deduction limits such as 26 U.S.C. §162(m) are the preparer's (ASC 718-740-30-2).
+Restricted stock and deductible early-exercised options require `deductionTiming: 'vesting'`.
+Unknown timing, `upfront-election` timing (including section 83(b) elections), and positive
+deductions without a modeled taxable event return `needs_review`. Deferred tax liabilities
+are not modeled. The module
 values with Black-Scholes only; lattice values enter as a
 stated fair value. Not modeled: EPS dilution, tax effects outside US federal rules,
 liability awards other than cash-settled SARs, intrinsic-value measurement of liabilities,
