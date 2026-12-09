@@ -2251,6 +2251,8 @@ function computeEps(
       const distributedToCommon = ep.dividendsToCommon ?? dps * W
       if (changedParticipating && ep.dividendsToAwards === undefined && dps > 0)
         missing.push(`eps period ${label}: the participating awards changed during the period; give dividendsToAwards for the dividends each award was entitled to`)
+      if (ep.dividendsToAwards === undefined && ep.dividendsPerShare === undefined && distributedToCommon > 0)
+        missing.push(`eps period ${label}: common dividends do not establish the awards' dividends; give dividendsToAwards or dividendsPerShare`)
       const distributedToAwards = ep.dividendsToAwards ?? dps * Math.max(0, P - notExpected)
       const undistributed = ep.netIncome - distributedToCommon - distributedToAwards
       const allocate = (commonShares: number) => (undistributed > 0 ? (undistributed * commonShares) / (commonShares + P) : undistributed)

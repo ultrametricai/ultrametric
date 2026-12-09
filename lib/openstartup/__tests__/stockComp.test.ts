@@ -2425,6 +2425,28 @@ describe('Earnings per share (ASC 260-10-45-22 to 45-29A; 45-60B to 45-68B)', ()
     expect(r.twoClass!.distributedToCommon).toBe(1_000)
     expect(r.basic).toBe(Math.round(((1_000 + (8_900 * 1_500) / 1_600) / 1_500) * 100) / 100)
   })
+  it('a common dividend total does not establish the participating awards dividend', () => {
+    const run = (dividends: Partial<EpsPeriodInput>) => stockCompensationReport({
+      policy: { attribution: 'graded', forfeitures: 'as-occur' },
+      grants: [{ id: 'p', type: 'rsa', grantDate: '2024-01-01', quantity: 100,
+        fairValuePerUnit: 1, tranches: [{ vestDate: '2028-01-01', quantity: 100 }] }],
+      eps: { periods: [{ from: '2025-01-01', to: '2025-12-31', netIncome: 1_000,
+        weightedAverageShares: 100, averageSharePrice: 20, dividendsToCommon: 100, ...dividends }],
+        participatingGrantIds: ['p'] },
+      report: years('2025-01-01', '2025-12-31'),
+    }).eps
+    const missing = run({})
+    expect(missing.status).toBe('needs_review')
+    expect(missing.missing.join(' ')).toMatch(/dividendsToAwards/)
+    // $100 to each class leaves $800 shared equally: common EPS is ($100 + $400) / 100.
+    for (const supplied of [{ dividendsPerShare: 1 }, { dividendsToAwards: 100 }]) {
+      const result = run(supplied)
+      expect(result.status).toBe('computed')
+      expect(result.periods[0].basic).toBe(5)
+    }
+    // An explicitly stated zero is distinct from an omitted amount.
+    expect(run({ dividendsToAwards: 0 }).status).toBe('computed')
+  })
   it('IFRS reporting returns needs_review: IAS 33 is not modeled', () => {
     const r = stockCompensationReport({ ...ex8Input(97_385_602), framework: 'ifrs', grants: [{ ...ex8, forfeitureEstimates: [{ asOf: '2025-01-01', annualRate: 0.03 }] }] })
     expect(r.eps.status).toBe('needs_review')
