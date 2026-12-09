@@ -65,7 +65,7 @@ lines; edit the map, rerun the script.
 | [Vesting mechanics](#vesting-mechanics) | Cliff/periodic/back-loaded schedules, acceleration, departures | Incorporate the company · Sign the founder agreement & split equity · Issue employee equity awards · Hire first employee · Hire an executive · Handle a co-founder departure | Cooley GO; Amazon 5/15/40/40; FAST grid | verified + property-tested |
 | [Decimal vesting schedules and note interest](#decimal-vesting-schedules-and-note-interest) | Decimal-string vesting, leaves, milestones, acceleration and note interest | Issue employee equity awards · Handle a co-founder departure · Raise on a convertible note | Cooley GO; NASPP; New York Fed; FINRA | verified + property-tested |
 | [Multi-currency amounts and UK and EU equity plans](#multi-currency-amounts-and-uk-and-eu-equity-plans) | Stated-rate currency conversion, EMI and CSOP limits, EMI notification deadlines, BSPCE conditions | Issue employee equity awards | HMRC ETASSUM41230 example; FA 2024 s 13; BOFiP BOI-RSA-ES-20-40-10 example | verified; always `needsReview` |
-| [83(b) election math](#83b-election-math) | Tax-at-grant vs tax-at-vesting, forfeiture cost | Incorporate the company · Sign the founder agreement & split equity · Change the company legal form · Recover from a missed 83(b) deadline | Rev. Proc. 2012-29 (all six examples) | verified |
+| [83(b) election math](#83b-election-math) | Tax-at-grant vs tax-at-vesting, forfeiture cost, the election statement and filing status | Incorporate the company · Sign the founder agreement & split equity · Change the company legal form · Recover from a missed 83(b) deadline | Rev. Proc. 2012-29 (all six examples) | verified |
 | [QSBS (§ 1202)](#qsbs--1202) | Eligibility checklist, holding clock, exclusion %, per-issuer cap | Incorporate the company · Change the company legal form | IRC § 1202 (re-derived caps) | verified, checklist-shaped |
 | [Offer / equity-comp scenarios](#offer--equity-comp-scenarios) | Grant %, spread, exit scenarios | Issue employee equity awards · Hire first employee · Hire an executive | Holloway equity guide; Rewarding Talent | verified, pre-tax by design |
 | [ISO / NSO exercise tax](#iso--nso-exercise-tax) | NSO income, ISO/AMT outcomes, § 422(d) $100k, dispositions | Issue employee equity awards · Offboard employee | Pub 525; Treas. Reg. § 1.422-4(d) Ex. 1–3; Rev. Proc. 2024-40/2025-32 | verified; AMT is illustration-only |
@@ -79,11 +79,11 @@ lines; edit the map, rerun the script.
 | --- | --- | --- | --- | --- |
 | [Convertible notes](#convertible-notes) | Interest, cap/discount conversion, maturity paths, pricing with notes | Raise pre-seed funding · Convert fundraising instruments at the priced round | Cooley GO convertible-debt primers | verified |
 | [Priced-round mechanics](#priced-round-mechanics) | Pro rata, pool-from-hiring-plan, down-round model, secondaries | Close a priced equity round · Convert fundraising instruments at the priced round | YC User Guide §E; Rewarding Talent; Springmeyer; Cooley GO | verified |
-| [Decimal pro rata allocation and multiple closings](#decimal-pro-rata-allocation-and-multiple-closings) | Pro rata entitlements and bases, super pro rata, take-up, oversubscription, cutbacks; per-closing pro formas | Close a priced equity round · Convert fundraising instruments at the priced round | YC Appendix II Ex. 1; NVCA IRA §4.1; NVCA SPA §1.2(b) | verified + property-tested |
+| [Decimal pro rata allocation and multiple closings](#decimal-pro-rata-allocation-and-multiple-closings) | Pro rata entitlements and bases, super pro rata, take-up, oversubscription, cutbacks; per-closing pro formas; pay-to-play participation across closings | Close a priced equity round · Convert fundraising instruments at the priced round | YC Appendix II Ex. 1; NVCA IRA §4.1; NVCA SPA §1.2(b) | verified + property-tested |
 | [Priced-round composer](#priced-round-composer) | The round end-to-end: term sheet → wires/issuance → post-close | Close a priced equity round · Convert fundraising instruments at the priced round | YC Appendix II Ex. 1, replayed end-to-end | verified by composition-equality |
 | [Secondary transfers and tender offers](#secondary-transfers-and-tender-offers) | ROFR and co-sale legs of a secondary; tender eligibility, proration, buyer allocation, seller proceeds, ledger events | Update cap table | Cooley GO co-sale example; NVCA ROFR and Co-Sale Agreement; Rule 13e-4(f)(3) | verified + property-tested |
 | [Anti-dilution](#anti-dilution) | NVCA weighted-average / full-ratchet conversion-price adjustments, Exempted Securities, waivers, splits and the pay-to-play conversion | Close a priced equity round · Take a down round or recap | NVCA model COD; Springmeyer worked example | verified + property-tested |
-| [Liquidity-event waterfall](#liquidity-event-waterfall) | Per-holder and per-class proceeds at an exit value, breakpoints, exit-value sweeps | Raise pre-seed funding · Close a priced equity round | YC User Guide Appendix II Ex. 1 Q3/Q4; Equidam; Hustle Fund; CPA Journal (Sept 2020) | verified + property-tested |
+| [Liquidity-event waterfall](#liquidity-event-waterfall) | Per-holder and per-class proceeds at an exit value, breakpoints, exit-value sweeps, earnout and escrow payments | Raise pre-seed funding · Close a priced equity round | YC User Guide Appendix II Ex. 1 Q3/Q4; Equidam; Hustle Fund; CPA Journal (Sept 2020) | verified + property-tested |
 
 ### Tax & compliance
 
@@ -122,7 +122,7 @@ generated from the entry specs beside each module by
 ## Conformance vectors
 
 [`conformance/`](./conformance/) publishes the worked examples as plain-JSON test
-vectors, one file per module: literal inputs for the registered entrypoint above and the
+vectors, one file per covered module: literal inputs for the registered entrypoint above and the
 output values the cited source pins, validated against these implementations on every
 test run. An implementation in any language can replay them;
 [`conformance/README.md`](./conformance/README.md) has the file format, the comparison
@@ -150,7 +150,9 @@ hand-edit the lines.
 `lib/openstartup/capTable.ts` — computes the cap table as a fold over events (founding,
 pools, grants, SAFEs, priced rounds), with post-money SAFE conversion and priced-round
 pricing per the YC Post-Money Safe User Guide; `capTableCodec.ts` carries the same event
-list in a shareable `?ct=` permalink token.
+list in a shareable `?ct=` permalink token. Consumers that require decimal-string
+quantities and cash use the [decimal cap-table interface](#decimal-cap-table-interface)
+(`capTableDecimal.ts`), which follows the same YC sources.
 
 | Function | Inputs | Returns |
 | --- | --- | --- |
@@ -532,8 +534,9 @@ https://www.ycombinator.com/documents.
 ### Liquidity-event waterfall
 
 `lib/openstartup/waterfall.ts` — computes per-holder and per-class proceeds at an exit
-value across stacked preferred series, safes, notes, options and warrants, with the
-breakpoint schedule that the 409A prototype's option-pricing method reuses.
+value across stacked preferred series, safes, notes, options, warrants, phantom units and
+profits interests, with the breakpoint schedule that the 409A prototype's option-pricing
+method reuses.
 
 | Function | Inputs | Returns |
 | --- | --- | --- |
@@ -541,7 +544,7 @@ breakpoint schedule that the 409A prototype's option-pricing method reuses.
 | `safeLiquidityShares` | safes, outstanding shares | each safe's conversion shares and Liquidity Price |
 | `conversionIndifferencePrice` | series, other shares | the sale price where preference and conversion pay the same |
 | `allocateCents` | total dollars, weights | proportional whole-cent split that sums exactly |
-| `waterfallAnalysis` | common, options/warrants with exercise prices, preferred series (multiple, participation, cap, seniority, dividends, conversion ratio), post-money, pre-money, discount-only and unelected MFN safes, notes (day count, simple or annual compounding, maturity stop), debt, expenses, carve-out, escrow, exit value | per-holder rows in cents with decisions and escrow split, per-class totals and per-share values, the reconciliation |
+| `waterfallAnalysis` | common, options/warrants with exercise prices, preferred series (multiple, participation, cap, seniority, dividends, conversion ratio), post-money, pre-money, discount-only and unelected MFN safes (each with its form: a YC standard form or a custom form with a stated sale treatment), notes (day count, simple or annual compounding, maturity stop), phantom units and profits interests, warrants for preferred stock (Warrant Price, cash or net exercise, expiry, exercised or assumed in a sale), debt, expenses, carve-out, escrow, exit value | per-holder rows in cents with decisions and escrow split, per-class totals and per-share values, the reconciliation |
 | `waterfallBreakpoints` | the same inputs | the equity values where each security starts or stops sharing, and each tranche's share fractions by security and class |
 | `waterfallSweep` | the same inputs, a list or range of exit values | per-class proceeds at each exit value |
 | `waterfallScenarios` | the same inputs, a list of exit values | per-holder rows, per-class totals and the reconciliation at each exit value, with the breakpoint schedule |
@@ -605,6 +608,32 @@ Conversion Amount pass its Discount Rate. Discount-only safes stay out of the po
 safes' Liquidity Capitalization because their share count moves with the exit value. In a mixed outcome,
 Conversion Amounts stay fixed from the all-safes-included solve (the guide's Appendix II Q4
 convention); a strict §C.1 recomputation excluding cashed-out safes is not performed.
+
+Each safe records its form. A YC standard form (post-money Valuation Cap Only, Discount Only
+or MFN Only, or the 2016 pre-money Valuation Cap or Discount form) keeps that form's §1(b)
+Liquidity Event terms. The YC forms modeled here do not combine a cap and a discount, so this model treats such a safe as
+custom. A custom safe states its sale treatment: the cash-out multiple of the Purchase Amount
+and the conversion route (cap, discount, the greater of the two, or none). `safeSaleTreatment`
+and `safeTreatmentReview` return `needs_review` for a custom safe with no stated treatment and
+for a cap-and-discount safe with no stated form; the waterfall functions then raise
+`SafeTreatmentNeedsReview` instead of applying YC terms. A safe with no stated form whose terms
+match one YC form takes that form, and the report names it.
+
+A warrant for preferred stock is its own security. Its terms follow a lender Warrant to
+Purchase Stock filed on EDGAR (Alimera Sciences, warrant to MidCap Funding III, 2011): in a
+cash acquisition the holder exercises immediately before closing or the warrant expires
+(§1.6.2(A)), and in other acquisitions the acquirer assumes it (§1.6.2(C)). Each warrant states
+its Warrant Price, its exercise method (cash under §1.1, or net under §1.2, receiving shares x
+(FMV − Warrant Price) / FMV), its expiry and its sale treatment. A warrant is exercised when a
+share it buys is worth more than the Warrant Price in the deal; the exercised shares carry the
+series terms with no accrued dividends, and cash paid in joins the proceeds. The exercise
+decision depends on the exit value, so `waterfallAnalysis`, `waterfallScenarios` and
+`waterfallSweep` accept preferred warrants and the other entry points reject them. The
+examples are hand-derived: 8,000,000 common, 2,000,000 Series A at $1.00 (1x
+non-participating) and a 100,000-share Series A warrant at $1.00. At a $30 million sale the
+warrant is exercised and every share is worth $30.1 million / 10.1 million = $2.980198, so the
+warrant nets $198,019.80 under either exercise method (net exercise receives 66,445.18 shares).
+At $2 million a Series A share is worth exactly the Warrant Price and the warrant expires.
 
 **Sources.** YC Post-Money Safe User Guide §A.3, §A.5–A.6, §C.1, Appendix II Example 1 —
 PDF linked from https://www.ycombinator.com/documents · Cooley GO glossary, "Preferred
