@@ -1309,11 +1309,13 @@ function applyEvent(m: GrantModel, e: StockCompEvent, framework: Framework): voi
       left -= take
     }
   }
-  if (e.kind === 'change-vesting') changeVesting(m, e, d, label, !replace)
+  // Pieces this modification vests today: their early-exercised shares are part of it.
+  const vestedNowHere = new Set<Piece>(targets ?? [])
+  if (e.kind === 'change-vesting') for (const p of changeVesting(m, e, d, label, !replace)) vestedNowHere.add(p)
   let affected = 0
   for (const p of targets ?? live()) {
     // Early-exercised shares vesting today (an acceleration) are modified with the award.
-    const vestedUnits = outstandingVested(m, p, d) + (vestDayAt(p, d) === d ? earlyAtVest(m, p, d) : 0)
+    const vestedUnits = outstandingVested(m, p, d) + (vestedNowHere.has(p) ? earlyAtVest(m, p, d) : 0)
     const unvestedUnits = outstandingUnvested(m, p, d)
     if (vestedUnits + unvestedUnits === 0) continue
     affected += vestedUnits + unvestedUnits
@@ -1362,7 +1364,8 @@ const MOD_TYPE: Record<ModificationProbability, ModRecord['modificationType']> =
  * (Types I and II) each live cost layer spreads its unattributed fraction over the new
  * remaining service period (Resource Group Method 2); Types III and IV end the original layers
  * instead, and the replacement layer starts on the new schedule. */
-function changeVesting(m: GrantModel, e: Extract<StockCompEvent, { type: 'modify' }>, d: number, label: string, rebase: boolean): void {
+function changeVesting(m: GrantModel, e: Extract<StockCompEvent, { type: 'modify' }>, d: number, label: string, rebase: boolean): Piece[] {
+  const today: Piece[] = []
   const schedule = (e.newTranches ?? []).map((t) => ({ vestDay: day(t.vestDate, `${label}.newTranches.vestDate`), quantity: t.quantity }))
   if (schedule.length === 0) throw new RangeError(`${label}: 'change-vesting' needs newTranches`)
   for (const t of schedule) {
@@ -1388,6 +1391,7 @@ function changeVesting(m: GrantModel, e: Extract<StockCompEvent, { type: 'modify
       const target = take === rest ? p : splitPiece(m, p, take, d)
       const vestDay = schedule[si]!.vestDay
       target.vestHistory.push({ from: d, vestDay })
+      if (vestDay === d) today.push(target)
       if (rebase) {
         target.vestingChanged = true
         for (const l of target.layers) {
@@ -1402,6 +1406,7 @@ function changeVesting(m: GrantModel, e: Extract<StockCompEvent, { type: 'modify
     }
   }
   m.awardEnd = newEnd
+  return today
 }
 
 // ---------------------------------------------------------------------------

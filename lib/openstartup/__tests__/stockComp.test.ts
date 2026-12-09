@@ -1272,6 +1272,21 @@ describe('Early exercise of unvested options (ASC 718-10-55-31(a))', () => {
     expect(r.modifications[0]).toMatchObject({ unitsAffected: 100, incrementalCost: 100 })
     expect(r.totalExpense).toBe(200)
   })
+  it('a same-day repricing after an acceleration leaves the already-exercised shares out', () => {
+    const g = small([{ vestDate: '2029-01-01', quantity: 100 }])
+    const r = runSmall(
+      g,
+      [
+        { type: 'early-exercise', grantId: 's', date: '2026-03-01', quantity: 100 },
+        { type: 'modify', grantId: 's', date: '2026-05-01', kind: 'accelerate' },
+        { type: 'modify', grantId: 's', date: '2026-05-01', kind: 'reprice', fairValueBefore: 1, fairValueAfter: 2, newExercisePrice: 1 },
+      ],
+      '2026-01-01',
+      '2026-12-31',
+    )
+    expect(r.modifications[1].unitsAffected).toBe(0)
+    expect(r.totalExpense).toBe(100)
+  })
   it('intrinsic value is computed lot by lot: an underwater lot does not offset another', () => {
     const g = small([{ vestDate: '2027-01-01', quantity: 100 }], 2)
     const r = runSmall(
