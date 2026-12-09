@@ -1525,6 +1525,13 @@ describe('one set of outstanding units', () => {
     expect(r.earlyExercise[0]).toMatchObject({ repurchasedUnits: 20, liabilityEnding: 160 })
     expect(r.optionRollForwards[0].forfeited.units).toBe(160)
   })
+  it('units due to vest the day after expiration are forfeited; early-exercised shares vest', () => {
+    const grant = g({ tranches: [{ vestDate: '2026-07-01', quantity: 200 }] })
+    const r = run(grant, [{ type: 'early-exercise', grantId: 'o', date: '2025-02-01', quantity: 60 }], '2025-01-01', '2026-12-31')
+    expect(r.optionRollForwards[0]).toMatchObject({ forfeited: { units: 140 }, expired: { units: 0 }, exercised: { units: 60 }, outstandingEnding: { units: 0 } })
+    expect(r.totalExpense).toBe(600)
+    expect(run(grant, [], '2025-01-01', '2026-12-31').totalExpense).toBe(0)
+  })
   it('early-exercised shares survive expiration', () => {
     const r = run(g(), [{ type: 'early-exercise', grantId: 'o', date: '2025-02-01', quantity: 200 }], '2026-01-01', '2026-12-31')
     expect(r.earlyExercise[0].unvestedSharesEnding).toBe(100)

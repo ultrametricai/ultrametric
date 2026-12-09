@@ -1193,6 +1193,11 @@ function lapse(m: GrantModel, by: number, framework: Framework): void {
   const last = latestAt(m.expiryHistory, by).day
   if (!Number.isFinite(last) || last >= by) return
   const d = Math.max(last + 1, m.grantDay)
+  // Units due to vest the day after expiration were unvested when the award ended.
+  for (const p of [...m.pieces]) {
+    const options = outstandingUnvested(m, p, last) - earlyUnvested(m, p, last)
+    if (!isVested(p, last) && isVested(p, d) && options > 0) splitPiece(m, p, options, d).vestHistory.push({ from: d, vestDay: d + 1 })
+  }
   const at = { grantId: m.g.id, date: iso(d) }
   const unvested = m.pieces.reduce((s, p) => s + outstandingUnvested(m, p, d) - earlyUnvested(m, p, d), 0)
   const vested = m.pieces.reduce((s, p) => s + outstandingVested(m, p, d), 0)
