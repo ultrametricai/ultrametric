@@ -1216,3 +1216,487 @@ describe('invariants', () => {
     expect(() => stockCompensationReport({ policy: base.policy, grants: [], report: base.report })).toThrow(RangeError)
   })
 })
+
+describe('Early exercise of unvested options (ASC 718-10-55-31(a))', () => {
+  // Fictional: 4,800 options at $1, a 12-month cliff then monthly vesting, $0.6312 grant-date
+  // fair value; the holder exercises every option two weeks after grant.
+  const grant: StockCompGrant = {
+    id: 'early',
+    type: 'option',
+    grantDate: '2026-03-15',
+    quantity: 4_800,
+    exercisePrice: 1,
+    expirationDate: '2036-03-15',
+    fairValuePerUnit: 0.6312,
+    tranches: tranchesFromSchedule({ quantity: 4_800, start: '2026-03-15', months: 48, cliffMonths: 12 }),
+  }
+  const early: StockCompEvent = { type: 'early-exercise', grantId: 'early', date: '2026-04-01', quantity: 4_800, sharePrice: 1 }
+  const run = (events: StockCompEvent[], from: string, to: string) =>
+    stockCompensationReport({
+      policy: { attribution: 'graded', forfeitures: 'as-occur' },
+      grants: [grant],
+      events,
+      report: { from, to, frequency: 'year' },
+    })
+  it('is not substantive: expense follows the original vesting, unchanged', () => {
+    const plain = run([], '2026-01-01', '2030-12-31')
+    const r = run([early], '2026-01-01', '2030-12-31')
+    expect(r.periods).toEqual(plain.periods)
+    expect(r.totalExpense).toBe(3_029.76)
+  })
+  it('records the $4,800 received as a liability; the shares stay unvested options', () => {
+    const r = run([early], '2026-01-01', '2026-12-31')
+    expect(r.earlyExercise).toEqual([
+      {
+        grantId: 'early',
+        exercisedUnits: 4_800,
+        cashReceived: 4_800,
+        liabilityBeginning: 0,
+        liabilityEnding: 4_800,
+        unvestedSharesEnding: 4_800,
+        vestedUnits: 0,
+        reclassifiedToEquity: 0,
+        repurchasedUnits: 0,
+        liabilityReleased: 0,
+      },
+    ])
+    expect(r.optionRollForwards[0].exercised.units).toBe(0)
+    expect(r.optionRollForwards[0].outstandingEnding.units).toBe(4_800)
+  })
+  it('reclassifies the liability to equity as shares vest and counts them exercised then', () => {
+    // 2027: the 1,200-share cliff on March 15, then 100 a month from April 15 to December 15.
+    const r = run([early], '2027-01-01', '2027-12-31')
+    expect(r.earlyExercise[0]).toMatchObject({ liabilityBeginning: 4_800, vestedUnits: 2_100, reclassifiedToEquity: 2_100, liabilityEnding: 2_700, unvestedSharesEnding: 2_700 })
+    const rf = r.optionRollForwards[0]
+    expect(rf.exercised).toEqual({ units: 2_100, weightedAverageExercisePrice: 1 })
+    expect(rf.outstandingEnding.units).toBe(2_700)
+    expect(rf.exercisableEnding.units).toBe(0)
+  })
+  it('a termination repurchases the unvested shares and releases their liability', () => {
+    const r = run([early, { type: 'forfeit', grantId: 'early', date: '2027-09-20' }], '2027-01-01', '2027-12-31')
+    expect(r.earlyExercise[0]).toMatchObject({ vestedUnits: 1_800, reclassifiedToEquity: 1_800, repurchasedUnits: 3_000, liabilityReleased: 3_000, liabilityEnding: 0 })
+    expect(run([early, { type: 'forfeit', grantId: 'early', date: '2027-09-20' }], '2026-01-01', '2030-12-31').totalExpense).toBe(1_136.16)
+  })
+  it('an accelerated early-exercised share vests, and is exercised, at the acceleration', () => {
+    const r = run([early, { type: 'modify', grantId: 'early', date: '2026-06-01', kind: 'accelerate', quantity: 1_000 }], '2026-01-01', '2026-12-31')
+    expect(r.earlyExercise[0]).toMatchObject({ vestedUnits: 1_000, liabilityEnding: 3_800, unvestedSharesEnding: 3_800 })
+    expect(r.optionRollForwards[0].exercised.units).toBe(1_000)
+  })
+  it('a partial early exercise leaves the rest exercisable as options when they vest', () => {
+    const r = run([{ ...early, quantity: 1_000 }], '2027-01-01', '2027-03-31')
+    // The cliff vests 1,200 on March 15: the 1,000 early-exercised shares and 200 options.
+    expect(r.earlyExercise[0]).toMatchObject({ vestedUnits: 1_000, liabilityEnding: 0 })
+    expect(r.optionRollForwards[0].exercisableEnding.units).toBe(200)
+  })
+  const small = (tranches: StockCompGrant['tranches'], exercisePrice = 4): StockCompGrant => ({
+    id: 's',
+    type: 'option',
+    grantDate: '2026-01-01',
+    quantity: tranches.reduce((n, t) => n + t.quantity, 0),
+    exercisePrice,
+    expirationDate: '2036-01-01',
+    fairValuePerUnit: 1,
+    tranches,
+  })
+  const runSmall = (g: StockCompGrant, events: StockCompEvent[], from: string, to: string) =>
+    stockCompensationReport({ policy: { attribution: 'graded', forfeitures: 'as-occur' }, grants: [g], events, report: { from, to, frequency: 'year' } })
+  it('each balance uses the lots held on its date: a later lot at a repriced $6 leaves the first year at $400', () => {
+    const g = small([{ vestDate: '2029-01-01', quantity: 200 }])
+    const events: StockCompEvent[] = [
+      { type: 'early-exercise', grantId: 's', date: '2026-03-01', quantity: 100 },
+      { type: 'modify', grantId: 's', date: '2027-02-01', kind: 'reprice', fairValueBefore: 1, fairValueAfter: 1, newExercisePrice: 6 },
+      { type: 'early-exercise', grantId: 's', date: '2027-03-01', quantity: 100 },
+    ]
+    expect(runSmall(g, events, '2026-01-01', '2026-12-31').earlyExercise[0].liabilityEnding).toBe(400)
+    const y2 = runSmall(g, events, '2027-01-01', '2027-12-31').earlyExercise[0]
+    expect(y2).toMatchObject({ liabilityBeginning: 400, cashReceived: 600, liabilityEnding: 1_000 })
+  })
+  const pricedLots: StockCompEvent[] = [
+    { type: 'early-exercise', grantId: 's', date: '2026-03-01', quantity: 100 },
+    { type: 'modify', grantId: 's', date: '2026-04-01', kind: 'reprice', fairValueBefore: 1, fairValueAfter: 1, newExercisePrice: 6 },
+    { type: 'early-exercise', grantId: 's', date: '2026-05-01', quantity: 100 },
+  ]
+  it('outstanding balances retain paid lot prices and calculate intrinsic value per lot', () => {
+    const g = small([{ vestDate: '2029-01-01', quantity: 200 }])
+    const report = (sharePriceAtEnd: number) => stockCompensationReport({
+      policy: { attribution: 'graded', forfeitures: 'as-occur' }, grants: [g], events: pricedLots,
+      report: { ...years('2027-01-01', '2027-12-31'), sharePriceAtEnd },
+    }).optionRollForwards[0]
+    const ten = report(10)
+    expect(ten.outstandingBeginning).toEqual({ units: 200, weightedAverageExercisePrice: 5 })
+    expect(ten.outstandingEnding).toMatchObject({ units: 200, weightedAverageExercisePrice: 5, aggregateIntrinsicValue: 1_000 })
+    // At $5 only the 100 options already paid at $4 are in the money.
+    expect(report(5).outstandingEnding.aggregateIntrinsicValue).toBe(100)
+  })
+  it.each(['forfeit', 'cancel'] as const)('%s rows retain the prices paid for early lots', (type) => {
+    const g = small([{ vestDate: '2029-01-01', quantity: 200 }])
+    const r = runSmall(g, [...pricedLots, { type, grantId: 's', date: '2027-03-01', quantity: 200 }], '2027-01-01', '2027-12-31')
+    const row = type === 'forfeit' ? r.optionRollForwards[0].forfeited : r.optionRollForwards[0].cancelled
+    expect(row).toEqual({ units: 200, weightedAverageExercisePrice: 5 })
+    expect(r.optionRollForwards[0].outstandingEnding.units).toBe(0)
+  })
+  it('a partial repurchase reports the removed oldest lot at its paid price', () => {
+    const g = small([{ vestDate: '2029-01-01', quantity: 200 }])
+    const r = runSmall(g, [...pricedLots, { type: 'forfeit', grantId: 's', date: '2027-03-01', quantity: 50 }], '2027-01-01', '2027-12-31')
+    expect(r.optionRollForwards[0].forfeited).toEqual({ units: 50, weightedAverageExercisePrice: 4 })
+    expect(r.optionRollForwards[0].outstandingEnding).toMatchObject({ units: 150, weightedAverageExercisePrice: 5.3333 })
+  })
+  it('a performance shortfall removes early lots at their paid prices', () => {
+    const g = { ...small([{ vestDate: '2027-01-01', quantity: 200 }]),
+      performance: [{ asOf: '2026-01-01', probable: true, quantity: 50 }],
+    }
+    const r = runSmall(g, pricedLots, '2027-01-01', '2027-12-31').optionRollForwards[0]
+    expect(r.forfeited).toEqual({ units: 150, weightedAverageExercisePrice: 5 })
+    expect(r.exercised).toEqual({ units: 50, weightedAverageExercisePrice: 5 })
+  })
+  it('a Method 2 forfeiture retains the paid prices after the original vest date', () => {
+    const g = small([{ vestDate: '2027-01-01', quantity: 200 }])
+    const r = runSmall(g, [...pricedLots,
+      { type: 'modify', grantId: 's', date: '2026-06-01', kind: 'change-vesting', newTranches: [{ vestDate: '2030-01-01', quantity: 200 }] },
+      { type: 'forfeit', grantId: 's', date: '2028-03-01', quantity: 200 },
+    ], '2028-01-01', '2028-12-31')
+    expect(r.optionRollForwards[0].forfeited).toEqual({ units: 200, weightedAverageExercisePrice: 5 })
+  })
+  it('a forfeiture takes options not early-exercised from every tranche before repurchasing shares', () => {
+    const g = small([
+      { vestDate: '2027-01-01', quantity: 100 },
+      { vestDate: '2028-01-01', quantity: 100 },
+    ])
+    const r = runSmall(
+      g,
+      [
+        { type: 'early-exercise', grantId: 's', date: '2026-03-01', quantity: 100 },
+        { type: 'forfeit', grantId: 's', date: '2026-06-01', quantity: 100 },
+      ],
+      '2026-01-01',
+      '2026-12-31',
+    )
+    expect(r.earlyExercise[0]).toMatchObject({ repurchasedUnits: 0, liabilityEnding: 400, unvestedSharesEnding: 100 })
+  })
+  it('a repurchase of early-exercised shares takes only those shares', () => {
+    const g = small([{ vestDate: '2029-01-01', quantity: 100 }])
+    const r = runSmall(
+      g,
+      [
+        { type: 'early-exercise', grantId: 's', date: '2026-03-01', quantity: 60 },
+        { type: 'forfeit', grantId: 's', date: '2026-04-01', quantity: 20, earlyExercised: true },
+      ],
+      '2026-01-01',
+      '2026-12-31',
+    )
+    expect(r.earlyExercise[0]).toMatchObject({ repurchasedUnits: 20, liabilityReleased: 80, unvestedSharesEnding: 40 })
+    expect(r.optionRollForwards[0].outstandingEnding.units).toBe(80)
+  })
+  it('shares a performance shortfall leaves unvested are repurchased at vesting', () => {
+    const g: StockCompGrant = { ...small([{ vestDate: '2027-01-01', quantity: 100 }]), performance: [{ asOf: '2026-01-01', probable: true, quantity: 50 }] }
+    const r = runSmall(g, [{ type: 'early-exercise', grantId: 's', date: '2026-03-01', quantity: 100 }], '2027-01-01', '2027-12-31')
+    expect(r.earlyExercise[0]).toMatchObject({ vestedUnits: 50, reclassifiedToEquity: 200, repurchasedUnits: 50, liabilityReleased: 200, liabilityEnding: 0 })
+  })
+  it('a repurchase after a vesting extension, past the original vest date, takes the early-exercised shares', () => {
+    const g = small([{ vestDate: '2027-01-01', quantity: 100 }])
+    const r = runSmall(
+      g,
+      [
+        { type: 'early-exercise', grantId: 's', date: '2026-03-01', quantity: 60 },
+        { type: 'modify', grantId: 's', date: '2026-06-01', kind: 'change-vesting', newTranches: [{ vestDate: '2028-01-01', quantity: 100 }] },
+        { type: 'forfeit', grantId: 's', date: '2027-03-01', quantity: 20, earlyExercised: true },
+      ],
+      '2027-01-01',
+      '2027-12-31',
+    )
+    expect(r.earlyExercise[0]).toMatchObject({ repurchasedUnits: 20, liabilityEnding: 160 })
+  })
+  it('an acceleration after a forfeiture vests the surviving early-exercised shares', () => {
+    const g = small([{ vestDate: '2029-01-01', quantity: 100 }])
+    const r = runSmall(
+      g,
+      [
+        { type: 'early-exercise', grantId: 's', date: '2026-03-01', quantity: 60 },
+        { type: 'forfeit', grantId: 's', date: '2026-04-01', quantity: 50 },
+        { type: 'modify', grantId: 's', date: '2026-05-01', kind: 'accelerate', quantity: 25 },
+      ],
+      '2026-01-01',
+      '2026-12-31',
+    )
+    // 40 unexercised options and 10 shares go first; the 25 accelerated units are early-exercised shares.
+    expect(r.earlyExercise[0]).toMatchObject({ repurchasedUnits: 10, liabilityReleased: 40, vestedUnits: 25, unvestedSharesEnding: 25 })
+    expect(r.optionRollForwards[0].exercised.units).toBe(25)
+  })
+  it('an acceleration with incremental value includes the early-exercised shares it vests', () => {
+    const g = small([{ vestDate: '2029-01-01', quantity: 100 }])
+    const r = runSmall(
+      g,
+      [
+        { type: 'early-exercise', grantId: 's', date: '2026-03-01', quantity: 100 },
+        { type: 'modify', grantId: 's', date: '2026-05-01', kind: 'accelerate', fairValueBefore: 1, fairValueAfter: 2 },
+      ],
+      '2026-01-01',
+      '2026-12-31',
+    )
+    expect(r.modifications[0]).toMatchObject({ unitsAffected: 100, incrementalCost: 100 })
+    expect(r.totalExpense).toBe(200)
+  })
+  it('a same-day repricing after an acceleration leaves the already-exercised shares out', () => {
+    const g = small([{ vestDate: '2029-01-01', quantity: 100 }])
+    const r = runSmall(
+      g,
+      [
+        { type: 'early-exercise', grantId: 's', date: '2026-03-01', quantity: 100 },
+        { type: 'modify', grantId: 's', date: '2026-05-01', kind: 'accelerate' },
+        { type: 'modify', grantId: 's', date: '2026-05-01', kind: 'reprice', fairValueBefore: 1, fairValueAfter: 2, newExercisePrice: 1 },
+      ],
+      '2026-01-01',
+      '2026-12-31',
+    )
+    expect(r.modifications[1].unitsAffected).toBe(0)
+    expect(r.totalExpense).toBe(100)
+  })
+  it('intrinsic value is computed lot by lot: an underwater lot does not offset another', () => {
+    const g = small([{ vestDate: '2027-01-01', quantity: 100 }], 2)
+    const r = runSmall(
+      g,
+      [
+        { type: 'early-exercise', grantId: 's', date: '2026-03-01', quantity: 50, sharePrice: 4 },
+        { type: 'early-exercise', grantId: 's', date: '2026-04-01', quantity: 50, sharePrice: 1 },
+      ],
+      '2027-01-01',
+      '2027-12-31',
+    )
+    expect(r.disclosures.find((x) => x.item === 'Total intrinsic value of awards exercised or settled')!.value).toBe(100)
+  })
+  it('refuses an early exercise beyond the unvested units or of a non-option', () => {
+    expect(() => run([early, { ...early, date: '2026-05-01', quantity: 1 }], '2026-01-01', '2026-12-31')).toThrow(/up to the 0 unvested units/)
+    expect(() =>
+      stockCompensationReport({
+        policy: { attribution: 'graded', forfeitures: 'as-occur' },
+        grants: [{ ...grant, type: 'rsu', exercisePrice: undefined, expirationDate: undefined }],
+        events: [early],
+        report: { from: '2026-01-01', to: '2026-12-31', frequency: 'year' },
+      }),
+    ).toThrow(/early exercise applies to options/)
+  })
+})
+
+describe('one set of outstanding units', () => {
+  const g = (over: Partial<StockCompGrant> = {}): StockCompGrant => ({
+    id: 'o', type: 'option', grantDate: '2025-01-01', quantity: 200, exercisePrice: 4, expirationDate: '2026-06-30', fairValuePerUnit: 10,
+    tranches: [{ vestDate: '2026-01-01', quantity: 100 }, { vestDate: '2027-01-01', quantity: 100 }], ...over,
+  })
+  const run = (grant: StockCompGrant, events: StockCompEvent[], from: string, to: string, framework?: 'ifrs') =>
+    stockCompensationReport({
+      framework, policy: { attribution: 'graded', forfeitures: framework ? 'estimate' : 'as-occur' }, grants: [grant], events,
+      report: { from, to, frequency: 'year', sharePriceAtEnd: 10 },
+    })
+  it('an option lapses the day after it expires, recorded or not', () => {
+    const silent = run(g(), [], '2026-01-01', '2026-12-31')
+    const rf = silent.optionRollForwards[0]
+    expect(rf.expired.units).toBe(100)
+    expect(rf.forfeited.units).toBe(100)
+    expect(rf.outstandingEnding.units).toBe(0)
+    expect(silent.unrecognizedCost).toBe(0)
+    expect(run(g(), [{ type: 'forfeit', grantId: 'o', date: '2026-07-01', quantity: 100 }, { type: 'expire', grantId: 'o', date: '2026-07-01' }], '2026-01-01', '2026-12-31')).toEqual(silent)
+    expect(run(g(), [], '2026-01-01', '2026-06-30').optionRollForwards[0].outstandingEnding.units).toBe(200)
+  })
+  it('a termination deadline lapses vested options; an extension must precede the lapse', () => {
+    const left: StockCompEvent = { type: 'forfeit', grantId: 'o', date: '2026-02-01', exerciseDeadline: '2026-03-01' }
+    const extend = (date: string): StockCompEvent => ({ type: 'modify', grantId: 'o', date, kind: 'extend-term', fairValueBefore: 0, fairValueAfter: 0, newExpirationDate: '2028-01-01' })
+    expect(run(g(), [left], '2026-01-01', '2026-12-31').optionRollForwards[0].expired.units).toBe(100)
+    expect(run(g(), [left, extend('2026-03-01')], '2026-01-01', '2026-12-31').optionRollForwards[0].outstandingEnding.units).toBe(100)
+    // An extension after the lapse, in or past the report, cannot rewrite it.
+    for (const date of ['2026-04-01', '2027-01-01']) expect(() => run(g(), [left, extend(date)], '2026-01-01', '2026-12-31')).toThrow(/after expiration requires review/)
+    expect(() => run(g(), [extend('2027-01-01')], '2026-01-01', '2026-12-31')).toThrow(/expired on 2026-06-30/)
+  })
+  it('a later event never rewrites an earlier period', () => {
+    const events: StockCompEvent[] = [
+      { type: 'exercise', grantId: 'o', date: '2026-02-01', quantity: 10 },
+      { type: 'modify', grantId: 'o', date: '2026-06-30', kind: 'extend-term', fairValueBefore: 1, fairValueAfter: 2, newExpirationDate: '2026-12-31' },
+      { type: 'forfeit', grantId: 'o', date: '2026-09-01' },
+    ]
+    for (let n = 0; n < events.length; n++)
+      expect(run(g(), events.slice(0, n + 1), '2026-01-01', '2026-01-31').optionRollForwards).toEqual(run(g(), [], '2026-01-01', '2026-01-31').optionRollForwards)
+    expect(run(g(), events, '2026-01-01', '2026-08-31').optionRollForwards).toEqual(run(g(), events.slice(0, 2), '2026-01-01', '2026-08-31').optionRollForwards)
+  })
+  it('a repurchase after expiration takes the surviving early-exercised shares', () => {
+    const r = run(g({ tranches: [{ vestDate: '2028-01-01', quantity: 200 }] }), [
+      { type: 'early-exercise', grantId: 'o', date: '2025-02-01', quantity: 60 },
+      { type: 'forfeit', grantId: 'o', date: '2026-07-01', quantity: 140 },
+      { type: 'forfeit', grantId: 'o', date: '2026-09-01', quantity: 20 },
+    ], '2026-01-01', '2026-12-31')
+    expect(r.earlyExercise[0]).toMatchObject({ repurchasedUnits: 20, liabilityEnding: 160 })
+    expect(r.optionRollForwards[0].forfeited.units).toBe(160)
+  })
+  it('units due to vest the day after expiration are forfeited; early-exercised shares vest', () => {
+    const grant = g({ tranches: [{ vestDate: '2026-07-01', quantity: 200 }] })
+    const r = run(grant, [{ type: 'early-exercise', grantId: 'o', date: '2025-02-01', quantity: 60 }], '2025-01-01', '2026-12-31')
+    expect(r.optionRollForwards[0]).toMatchObject({ forfeited: { units: 140 }, expired: { units: 0 }, exercised: { units: 60 }, outstandingEnding: { units: 0 } })
+    expect(r.totalExpense).toBe(600)
+    expect(run(grant, [], '2025-01-01', '2026-12-31').totalExpense).toBe(0)
+  })
+  it.each([
+    ['2026-06-30', 0, 100, 0, 1_000],
+    ['2026-07-01', 0, 0, 100, 0],
+    ['2026-07-02', 0, 0, 100, 0],
+    ['2026-07-01', 50, 0, 50, 500],
+  ] as const)('expiry classifies vesting on %s with %s early-exercised shares', (vestDate, early, expired, forfeited, expense) => {
+    const grant = g({ quantity: 100, tranches: [{ vestDate, quantity: 100 }] })
+    const events: StockCompEvent[] = early ? [{ type: 'early-exercise', grantId: 'o', date: '2025-02-01', quantity: early }] : []
+    const atExpiry = run(grant, events, '2025-01-01', '2026-06-30')
+    expect(atExpiry.optionRollForwards[0].outstandingEnding.units).toBe(100)
+    const after = run(grant, events, '2025-01-01', '2026-12-31')
+    expect(after.optionRollForwards[0].expired.units).toBe(expired)
+    expect(after.optionRollForwards[0].forfeited.units).toBe(forfeited)
+    expect(after.totalExpense).toBe(expense)
+    if (early) expect(after.earlyExercise[0].vestedUnits).toBe(early)
+  })
+  it.each(['2026-06-15', '2026-07-01'])('expiry checks Method 2 original vesting at the last valid day: %s', (originalVest) => {
+    const grant = g({ quantity: 100, tranches: [{ vestDate: originalVest, quantity: 100 }] })
+    const r = run(grant, [{ type: 'modify', grantId: 'o', date: '2025-06-01', kind: 'change-vesting',
+      newTranches: [{ vestDate: '2027-01-01', quantity: 100 }],
+    }], '2025-01-01', '2026-12-31')
+    expect(r.optionRollForwards[0].forfeited.units).toBe(100)
+    expect(r.totalExpense).toBe(originalVest === '2026-06-15' ? 1_000 : 0)
+  })
+  it('early-exercised shares survive expiration', () => {
+    const r = run(g(), [{ type: 'early-exercise', grantId: 'o', date: '2025-02-01', quantity: 200 }], '2026-01-01', '2026-12-31')
+    expect(r.earlyExercise[0].unvestedSharesEnding).toBe(100)
+    expect(r.optionRollForwards[0].outstandingEnding.units).toBe(100)
+  })
+  it('roll-forward rows price early-exercised shares at what was paid, and a repricing costs only options', () => {
+    const r = run(g({ expirationDate: '2035-01-01', tranches: [{ vestDate: '2028-01-01', quantity: 200 }] }), [
+      { type: 'early-exercise', grantId: 'o', date: '2025-02-01', quantity: 100 },
+      { type: 'modify', grantId: 'o', date: '2025-03-01', kind: 'reprice', fairValueBefore: 1, fairValueAfter: 3, newExercisePrice: 6 },
+      { type: 'early-exercise', grantId: 'o', date: '2025-04-01', quantity: 100 },
+    ], '2025-01-01', '2025-12-31')
+    expect(r.optionRollForwards[0].outstandingEnding).toMatchObject({ units: 200, weightedAverageExercisePrice: 5, aggregateIntrinsicValue: 1_000 })
+    expect(r.optionRollForwards[0].repricedUnits).toBe(100)
+    expect(r.modifications[0]).toMatchObject({ unitsAffected: 100, incrementalCost: 200 })
+  })
+  it('early exercise is refused under IFRS', () => {
+    expect(() => run(g(), [{ type: 'early-exercise', grantId: 'o', date: '2025-02-01', quantity: 1 }], '2025-01-01', '2025-12-31', 'ifrs')).toThrow(/IFRS 2 is not modeled/)
+  })
+})
+
+describe('quantities keep one unit base', () => {
+  const policy = { attribution: 'graded', forfeitures: 'as-occur' } as const
+  const two = (a?: string, b?: string): StockCompGrant => ({
+    id: 'q', type: 'option', grantDate: '2025-01-01', quantity: 100, exercisePrice: 1, expirationDate: '2035-01-01', fairValuePerUnit: 8,
+    tranches: [{ vestDate: '2026-01-01', quantity: 50, conditionId: a }, { vestDate: '2027-01-01', quantity: 50, conditionId: b }],
+  })
+  it('a grant-level quantity counts only tranches without their own condition', () => {
+    const r = stockCompensationReport({ policy, grants: [{ ...two(undefined, 'b'), performance: [{ asOf: '2025-01-01', probable: true, quantity: 50 }] }], report: years('2025-01-01', '2027-12-31') })
+    expect(r.totalExpense).toBe(400)
+  })
+  it('an expected-to-vest count goes to the units probable of vesting', () => {
+    const r = stockCompensationReport({
+      policy: { attribution: 'graded', forfeitures: 'estimate' },
+      grants: [{ ...two(undefined, 'b'), performance: [{ asOf: '2025-01-01', conditionId: 'b', probable: false }], forfeitureEstimates: [{ asOf: '2025-01-01', expectedToVest: 40 }] }],
+      report: years('2025-01-01', '2025-06-30'),
+    })
+    within(r.totalExpense, 40 * 8 * (181 / 365), 0.01)
+  })
+  it('a condition cannot count one quantity for its own tranche and for one modified into it', () => {
+    expect(() =>
+      stockCompensationReport({
+        policy,
+        grants: [{ ...two(undefined, 'b'), performance: [{ asOf: '2025-01-01', conditionId: 'b', probable: true, quantity: 50 }] }],
+        events: [{ type: 'modify', grantId: 'q', date: '2025-06-01', kind: 'other', fairValueBefore: 1, fairValueAfter: 1, modifiedConditionId: 'b' }],
+        report: years('2025-01-01', '2027-12-31'),
+      }),
+    ).toThrow(/multiple original condition groups/)
+  })
+  it('unrecognized cost reads a modified quantity against its whole cohort', () => {
+    const r = stockCompensationReport({
+      policy,
+      grants: [{ ...two(), performance: [{ asOf: '2025-01-01', probable: true }, { asOf: '2025-06-01', conditionId: 'n', probable: true, quantity: 60 }] }],
+      events: [{ type: 'modify', grantId: 'q', date: '2025-06-01', kind: 'other', probability: 'improbable-to-probable', fairValueBefore: 8, fairValueAfter: 8, modifiedConditionId: 'n' }],
+      report: years('2025-01-01', '2025-12-31'),
+    })
+    within(r.totalExpense + r.unrecognizedCost, 60 * 8, 0.02)
+  })
+  it('a split between vestings never takes back vested units', () => {
+    const r = stockCompensationReport({
+      policy,
+      grants: [{ ...two(), tranches: [60, 1, 39].map((quantity, i) => ({ vestDate: `${2026 + i}-01-01`, quantity })), performance: [{ asOf: '2025-01-01', probable: true, quantity: 1 }] }],
+      splits: [{ date: '2026-06-01', ratio: 10 }],
+      report: { from: '2025-01-01', to: '2028-12-31', frequency: 'year' },
+    })
+    expect(r.optionRollForwards[0].exercisableEnding.units).toBe(10)
+    expect(r.totalExpense).toBe(8)
+  })
+  it('a Type III modification leaves units that had already vested at their cost', () => {
+    const r = stockCompensationReport({
+      policy, grants: [two()],
+      events: [{ type: 'modify', grantId: 'q', date: '2026-02-01', kind: 'other', probability: 'improbable-to-probable', fairValueBefore: 3, fairValueAfter: 3 }],
+      report: years('2025-01-01', '2027-12-31'),
+    })
+    expect(r.totalExpense).toBe(50 * 8 + 50 * 3)
+    expect(r.modifications[0].incrementalCost).toBe(150)
+  })
+})
+
+describe('properties', () => {
+  // A seeded generator: the same fictional histories on every run.
+  const rng = (seed: number) => () => {
+    seed = (seed * 1_664_525 + 1_013_904_223) % 4_294_967_296
+    return seed / 4_294_967_296
+  }
+  const history = (seed: number, splitDate: string, ratio: number) => {
+    const r = rng(seed)
+    const int = (a: number, b: number) => a + Math.floor(r() * (b - a + 1))
+    const q = [int(101, 399), int(101, 399), int(101, 399)]
+    const at = (date: string) => (date >= splitDate ? ratio : 1)
+    const u = (n: number, date: string) => n * at(date)
+    const px = (n: number, date: string) => n / at(date)
+    const estimate = r() < 0.5
+    const grant: StockCompGrant = {
+      id: 'g', type: 'option', grantDate: '2025-01-01', quantity: q[0] + q[1] + q[2], exercisePrice: 1.23, expirationDate: r() < 0.3 ? '2027-06-30' : '2035-01-01',
+      tranches: q.map((quantity, i) => ({ vestDate: `${2026 + i}-01-01`, quantity, ...(r() < 0.5 ? { fairValuePerUnit: int(1, 99) / 7 } : {}) })),
+      valuation: { sharePrice: 1.2345, volatility: 0.61, riskFreeRate: 0.037, expectedTerm: { years: 5.5 } },
+      ...(estimate ? { forfeitureEstimates: [{ asOf: '2025-01-01', annualRate: 0.0713 }] } : {}),
+      ...(r() < 0.3 ? { performance: [{ asOf: '2025-01-01', probable: true, quantity: int(100, 250) }] } : {}),
+    }
+    const value = (sharePrice: number, exercisePrice: number, date: string) => ({ sharePrice: px(sharePrice, date), exercisePrice: px(exercisePrice, date), volatility: 0.61, riskFreeRate: 0.037, expectedTermYears: 4.5 })
+    const maybe: [number, () => StockCompEvent][] = [
+      [0.4, () => ({ type: 'early-exercise', grantId: 'g', date: '2025-03-01', quantity: u(int(1, 90), '2025-03-01'), sharePrice: px(1.5, '2025-03-01') })],
+      [0.7, () => ({ type: 'forfeit', grantId: 'g', date: '2025-05-01', quantity: u(int(1, 60), '2025-05-01') })],
+      // Before the split the fair values come from the model; stated ones are used after it.
+      [0.5, () => (at('2025-09-01') === 1
+        ? { type: 'modify', grantId: 'g', date: '2025-09-01', kind: 'reprice', valuationBefore: value(0.9, 1.23, '2025-09-01'), valuationAfter: value(0.9, 0.9, '2025-09-01'), newExercisePrice: 0.9 }
+        : { type: 'modify', grantId: 'g', date: '2025-09-01', kind: 'reprice', fairValueBefore: px(0.3, '2025-09-01'), fairValueAfter: px(0.4, '2025-09-01'), newExercisePrice: px(0.9, '2025-09-01') })],
+      [0.5, () => ({ type: 'modify', grantId: 'g', date: '2026-04-01', kind: 'accelerate', quantity: u(int(1, 40), '2026-04-01') })],
+      [0.4, () => ({ type: 'cancel', grantId: 'g', date: '2026-08-01', quantity: u(int(1, 30), '2026-08-01') })],
+      [0.6, () => ({ type: 'forfeit', grantId: 'g', date: '2026-10-01', quantity: u(int(1, 40), '2026-10-01') })],
+    ]
+    const events = maybe.flatMap(([p, f]) => (r() < p ? [f()] : []))
+    const input: StockCompInput = {
+      policy: { attribution: r() < 0.5 ? 'graded' : 'straight-line', forfeitures: estimate ? 'estimate' : 'as-occur' },
+      grants: [grant], events, report: { from: '2025-01-01', to: '2028-12-31', frequency: 'quarter' },
+    }
+    return ratio === 1 ? input : { ...input, splits: [{ date: splitDate, ratio }] }
+  }
+  it('a split changes no period’s cost', () => {
+    // Once every event and vesting is past, to the cent. Before that, a later pro-rata forfeiture
+    // or outcome is in whole post-split units, so it can land within a unit or two.
+    for (let seed = 1; seed <= 150; seed++)
+      for (const [date, ratio, tolerance] of [['2028-06-01', 7, 0.011], ['2029-06-01', 3, 0.011], ['2025-02-01', 2, 45], ['2026-06-01', 10, 45]] as const) {
+        const plain = stockCompensationReport(history(seed, date, 1))
+        const split = stockCompensationReport(history(seed, date, ratio))
+        const worst = Math.max(...plain.periods.map((p, i) => Math.abs(p.cumulative - split.periods[i].cumulative)))
+        expect({ seed, date, worst: worst <= tolerance ? 0 : worst }).toEqual({ seed, date, worst: 0 })
+        expect(split.optionRollForwards[0].granted.units).toBe(plain.optionRollForwards[0].granted.units * ratio)
+        if (tolerance < 1) expect(split.optionRollForwards[0].forfeited.units).toBe(plain.optionRollForwards[0].forfeited.units * ratio)
+      }
+  })
+  it('every roll-forward balances', () => {
+    for (let seed = 1; seed <= 300; seed++) {
+      const rf = stockCompensationReport(history(seed, '2026-06-01', 2)).optionRollForwards[0]
+      const net = rf.outstandingBeginning.units + rf.granted.units - rf.exercised.units - rf.forfeited.units - rf.cancelled.units - rf.expired.units
+      expect({ seed, net }).toEqual({ seed, net: rf.outstandingEnding.units })
+    }
+  })
+  it('the early-exercise liability balances', () => {
+    for (let seed = 1; seed <= 300; seed++)
+      for (const x of stockCompensationReport(history(seed, '2026-06-01', 2)).earlyExercise)
+        within(x.liabilityBeginning + x.cashReceived - x.reclassifiedToEquity - x.liabilityReleased, x.liabilityEnding, 0.02)
+  })
+})

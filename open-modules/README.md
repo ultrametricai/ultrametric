@@ -291,8 +291,9 @@ these calculations do not determine trigger eligibility or authorize external ac
 **Serves:** [Issue employee equity awards](https://ultrametric.ai/processes/issue-employee-equity-awards)
 
 `lib/openstartup/capTableInternational.ts` converts decimal-string amounts between
-currencies and checks UK and French equity plan conditions. Each threshold cites a rule
-in `open-law/UK` or `open-law/FR`. Results are `needsReview: true`.
+currencies, checks UK and French equity plan conditions, and states the German payout
+treatment of virtual share plans. Each threshold or treatment cites a rule in `open-law/UK`,
+`open-law/FR` or `open-law/DE`. Results are `needsReview: true`.
 
 | Function | Required inputs | Returns |
 | --- | --- | --- |
@@ -301,6 +302,7 @@ in `open-law/UK` or `open-law/FR`. Results are `needsReview: true`.
 | `emiNotificationDeadline` | `grantDate` | 6 July after the tax year of grant from 6 April 2024; 92 days after grant before then |
 | `checkEmiIndependence` | `date`, `holdings` (`holderId`, `classId`, `shares`), `classes` (`id`, optional `nominalValue` and `fixedRateDividendOnly`), `holders` (`id`, optional `kind`), optional `rights` and the stated `subsidiaryOfCompany`, `controlledByCompany`, `arrangements` and `employeeOwnershipTrust` | `conditions_met`, `conditions_not_met` or `needs_review`, with a finding per failed or unknown condition and each company holder's direct percentage of ordinary share capital |
 | `checkBspceGrant` | `grantDate` and the known company, beneficiary and price facts | `conditions_met`, `conditions_not_met` or `needs_review`, with a finding per failed or unknown condition |
+| `checkVsopAward` | `grantDate`, optional `settlement`, `recipientEmployee`, `domesticEmployer`, `sociallyInsured` and `payoutDate` | `treatment_stated`, `outside_rules` or `needs_review`, a finding per rule with its outcome, the calendar year of inflow when the payout date is known, and review items |
 
 A rate of `base` to `quote` means one unit of `base` equals `rate` units of `quote`. The
 module fetches no rates and does not invert one: a missing rate, a rate for the other
@@ -340,16 +342,24 @@ market capitalisation (below €150 million), restructuring origin, the benefici
 and an exercise price below an equivalent share issue in the six months before grant. An
 omitted issue history returns `needs_review`; an empty list states that there were none.
 
-German virtual share plans (VSOP) and other plan types have no cited rules here; a
-consumer records them with a jurisdiction and a tax-favoured flag and treats them as
-`needs_review`.
+A German virtual share plan (VSOP) is a contract, and no statute governing the plan itself
+is mapped. `checkVsopAward` states what the cited statutes say about the payout: a payout
+to an employee is employment income (EStG § 19 Abs. 1 Satz 1 Nr. 1), received in the
+calendar year it flows to the employee (EStG § 38a Abs. 1 Satz 3, § 11 Abs. 1 Satz 4), with
+wage tax withheld by a domestic employer (EStG § 38); the EStG § 19a deferral covers
+transfers of the asset interests listed in 5. VermBG § 2 Abs. 1, which a cash-settled award
+does not make; and for social insurance the payout is earnings (SGB IV § 14 Abs. 1),
+allocated as a one-off payment under SGB IV § 23a. Plan terms, the EStG § 34 relief and
+valuation are review items. A stock-settled award or a non-employee recipient returns
+`outside_rules`. Other plan types have no cited rules; a consumer records them with a
+jurisdiction and a tax-favoured flag and treats them as `needs_review`.
 
 **Sources and tests.** ITEPA 2003 Sch 5 paras 5, 7, 9, 26, 28-29, 44 and 58, ss 718-719,
 Sch 4 para 6, ITA 2007 ss 989 and 995, CTA 2010 s 1154,
 Finance Act 2026 s 13, Finance (No. 2) Act 2023 s 16, Finance Act 2024 s 13, HMRC manual
 pages ETASSUM51020, ETASSUM41230, ETASSUM52030, ETASSUM52031, ETASSUM56010 and SVM110050, and the BOFiP commentary
 BOI-RSA-ES-20-40-10 and BOI-RSA-ES-20-40-20 on CGI art. 163 bis G (versions of 28 May
-2026). `capTableInternational.test.ts` replays the ETASSUM41230 example (a £60,000 CSOP
+2026), and EStG §§ 11, 19, 19a, 38 and 38a, 5. VermBG § 2 and SGB IV §§ 14 and 23a. `capTableInternational.test.ts` replays the ETASSUM41230 example (a £60,000 CSOP
 option leaves £190,000 of EMI headroom) and the BOFiP fifteen-year registration example.
 
 ### 83(b) election math
@@ -1481,8 +1491,8 @@ https://docs.stripe.com/revenue-recognition/examples/subscriptions · Stripe Doc
 ### Stock-based compensation expense
 
 `lib/openstartup/stockComp.ts` — computes ASC 718 stock-based compensation from grant
-records and their dated events (forfeitures, exercises, expirations, cancellations,
-modifications, vesting-schedule changes) and share splits recorded after grant: grant-date
+records and their dated events (forfeitures, exercises, early exercises, expirations,
+cancellations, modifications, vesting-schedule changes) and share splits recorded after grant: grant-date
 fair value per unit, expense by month, quarter or fiscal year,
 the option and SAR roll-forward, the nonvested-shares table, and the ASC 718-10-50-2
 disclosure items. Options and stock-settled SARs are valued with the Black-Scholes call
@@ -1491,7 +1501,7 @@ purchase price; a stated fair value (an appraiser's or lattice figure) overrides
 
 | Function | Inputs | Returns |
 | --- | --- | --- |
-| `stockCompensationReport` | framework (`us-gaap` or `ifrs`), policy (attribution `graded` or `straight-line`; forfeitures `as-occur` or `estimate`), grants with tranches and valuation inputs, events, share splits after grant, report period and frequency | per-grant fair values and expected terms, period expense and cumulative, per-grant period expense, modifications with their Type (I to IV) and incremental cost, the splits restated, option and SAR roll-forwards (weighted-average exercise price, remaining term, aggregate intrinsic value), the nonvested table, unrecognized cost with its weighted-average recognition period, the disclosure items with their paragraph, `needsReview` |
+| `stockCompensationReport` | framework (`us-gaap` or `ifrs`), policy (attribution `graded` or `straight-line`; forfeitures `as-occur` or `estimate`), grants with tranches and valuation inputs, events, share splits after grant, report period and frequency | per-grant fair values and expected terms, period expense and cumulative, per-grant period expense, modifications with their Type (I to IV) and incremental cost, the splits restated, early exercises (liability for prices received, reclassification as shares vest, repurchases, unvested shares outside basic EPS), option and SAR roll-forwards (weighted-average exercise price, remaining term, aggregate intrinsic value), the nonvested table, unrecognized cost with its weighted-average recognition period, the disclosure items with their paragraph, `needsReview` |
 | `tranchesFromSchedule` | quantity, start, months, cliff months, frequency months | vesting tranches under the ledger's cliff and cumulative-floor convention |
 | `simplifiedExpectedTerm` | tranche vesting years and quantities, contractual term | the SAB Topic 14 simplified expected term |
 
@@ -1513,7 +1523,10 @@ exercise prices and per-unit fair values retroactively with no modification acco
 antidilution terms keep fair value, vesting and classification unchanged (ASC 718-20-35-2A,
 35-6; Example 13, ASC 718-20-55-104 to 55-106; SAB Topic 4C; ASC 260-10-55-12); cancellation without replacement (ASC 718-20-35-9);
 cash-settled SARs remeasured each reporting date (ASC 718-30-35-4); exercises drawn
-first-vested, first-exercised (ASC 718-20-55-34).
+first-vested, first-exercised (ASC 718-20-55-34); early exercise of unvested options is not
+substantive (ASC 718-10-55-31(a)), so cost follows the original vesting, the price received
+is a liability until the shares vest, and the unvested shares stay out of basic EPS (ASC
+260-10-45-13, as PwC's guide §7.4.3.5 applies it).
 
 **Worked example.** The Codification's Example 1, Case B (ASC 718-20-55-25 to 55-32),
 replayed in `lib/openstartup/__tests__/stockComp.test.ts` with 20X5 mapped to 2025: Entity T
@@ -1544,10 +1557,13 @@ probabilities and modification-date fair values are the preparer's inputs, and e
 is `needsReview`. The module values with Black-Scholes only; lattice values enter as a
 stated fair value. Not modeled: income tax effects and deferred taxes, EPS dilution,
 liability awards other than cash-settled SARs, intrinsic-value measurement of liabilities,
-market conditions, early exercise, modifications of cash-settled SARs, Method 1 of the
+market conditions, repurchase prices below the price paid on early-exercised shares (the
+liability released is the price paid), modifications of cash-settled SARs, Method 1 of the
 Resource Group vesting-change election, and the IFRS 2 treatment of modifications of awards
 not expected to vest (Types III and IV, refused under `ifrs`). A split that leaves fractional
-units is refused; record the rounded post-split award instead. Positive quantified outcomes
+units is refused; record the rounded post-split award instead. Early exercise under `ifrs` is refused.
+An option or SAR lapses the day after its expiration or exercise deadline, recorded or not;
+early-exercised shares stay until they vest. Positive quantified outcomes
 for a modified condition spanning multiple original condition groups are refused because
 their allocation is unspecified; all-or-none outcomes remain supported. Under `ifrs` the
 module requires graded attribution and estimated forfeitures. The Example 9 disclosure
@@ -1564,7 +1580,11 @@ https://www.sec.gov/interps/account/sab110.htm · EY, "US GAAP versus IFRS Accou
 Standards: The basics" (January 2026), Share-based payments —
 https://www.ey.com/content/dam/ey-unified-site/ey-com/en-us/technical/accountinglink/documents/ey-ifrs29540-261us-01-21-2026.pdf
 · Black and Scholes (1973) and Hull's printed example, as cited in the 409A prototype
-allocation section · SEC Staff Accounting Bulletin Topic 4C, change in capital structure —
+allocation section · Equity Methods, "Stock Option Early Exercises: Accounting Considerations" (December 2021) —
+https://equitymethods.com/articles/stock-option-early-exercises-accounting-considerations/
+· PwC, "Financial statement presentation" guide, §7.4.3.5, employee stock options (basic EPS) —
+https://viewpoint.pwc.com/dt/us/en/pwc/accounting_guides/financial_statement_/financial_statement___18_US/chapter_7_earnings_p_US/74_basic_eps_US.html
+· SEC Staff Accounting Bulletin Topic 4C, change in capital structure —
 https://www.sec.gov/interps/account/sabcodet4.htm · PwC, "Financial statement presentation"
 guide, §7.6, change in capital structure (ASC 260-10-55-12) —
 https://viewpoint.pwc.com/dt/us/en/pwc/accounting_guides/financial_statement_/financial_statement___18_US/chapter_7_earnings_p_US/76_change_in_capital_US.html

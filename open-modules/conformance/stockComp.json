@@ -3,7 +3,7 @@
   "entrypoint": "stockCompensationReport",
   "implementation": {
     "file": "lib/openstartup/stockComp.ts",
-    "sha256": "3af21d42510c30a6b0fda7274ce8961c556db3061a98714da8b6b6a9630a7b4d"
+    "sha256": "126a057ac34fec408b1b77a752e603ced58c93c6cd04d843a0a5f7dd06046605"
   },
   "readme": "open-modules/conformance/README.md",
   "cases": [
@@ -698,6 +698,215 @@
             "granted": {
               "units": 1800000,
               "weightedAverageExercisePrice": 15
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "asc718-early-exercise-not-substantive",
+      "description": "4,800 options at $1 (12-month cliff, then monthly over 48 months, $0.6312 fair value) all exercised two weeks after grant. Cost follows the original vesting; in the second year 2,100 shares vest, $2,100 of the $4,800 liability moves to equity and those shares count as exercised; 2,700 shares stay unvested and outside basic EPS.",
+      "source": "ASC 718-10-55-31(a) as reproduced in Grant Thornton (June 2019) §7.6.3, pp. 147-148; Equity Methods, \"Stock Option Early Exercises: Accounting Considerations\" (December 2021, https://equitymethods.com/articles/stock-option-early-exercises-accounting-considerations/); fictional figures, arithmetic in lib/openstartup/__tests__/stockComp.test.ts",
+      "inputs": [
+        {
+          "policy": {
+            "attribution": "graded",
+            "forfeitures": "as-occur"
+          },
+          "grants": [
+            {
+              "id": "early",
+              "type": "option",
+              "grantDate": "2026-03-15",
+              "quantity": 4800,
+              "exercisePrice": 1,
+              "expirationDate": "2036-03-15",
+              "fairValuePerUnit": 0.6312,
+              "tranches": [
+                {
+                  "vestDate": "2027-03-15",
+                  "quantity": 1200
+                },
+                {
+                  "vestDate": "2027-04-15",
+                  "quantity": 100
+                },
+                {
+                  "vestDate": "2027-05-15",
+                  "quantity": 100
+                },
+                {
+                  "vestDate": "2027-06-15",
+                  "quantity": 100
+                },
+                {
+                  "vestDate": "2027-07-15",
+                  "quantity": 100
+                },
+                {
+                  "vestDate": "2027-08-15",
+                  "quantity": 100
+                },
+                {
+                  "vestDate": "2027-09-15",
+                  "quantity": 100
+                },
+                {
+                  "vestDate": "2027-10-15",
+                  "quantity": 100
+                },
+                {
+                  "vestDate": "2027-11-15",
+                  "quantity": 100
+                },
+                {
+                  "vestDate": "2027-12-15",
+                  "quantity": 100
+                },
+                {
+                  "vestDate": "2028-01-15",
+                  "quantity": 100
+                },
+                {
+                  "vestDate": "2028-02-15",
+                  "quantity": 100
+                },
+                {
+                  "vestDate": "2028-03-15",
+                  "quantity": 100
+                },
+                {
+                  "vestDate": "2028-04-15",
+                  "quantity": 100
+                },
+                {
+                  "vestDate": "2028-05-15",
+                  "quantity": 100
+                },
+                {
+                  "vestDate": "2028-06-15",
+                  "quantity": 100
+                },
+                {
+                  "vestDate": "2028-07-15",
+                  "quantity": 100
+                },
+                {
+                  "vestDate": "2028-08-15",
+                  "quantity": 100
+                },
+                {
+                  "vestDate": "2028-09-15",
+                  "quantity": 100
+                },
+                {
+                  "vestDate": "2028-10-15",
+                  "quantity": 100
+                },
+                {
+                  "vestDate": "2028-11-15",
+                  "quantity": 100
+                },
+                {
+                  "vestDate": "2028-12-15",
+                  "quantity": 100
+                },
+                {
+                  "vestDate": "2029-01-15",
+                  "quantity": 100
+                },
+                {
+                  "vestDate": "2029-02-15",
+                  "quantity": 100
+                },
+                {
+                  "vestDate": "2029-03-15",
+                  "quantity": 100
+                },
+                {
+                  "vestDate": "2029-04-15",
+                  "quantity": 100
+                },
+                {
+                  "vestDate": "2029-05-15",
+                  "quantity": 100
+                },
+                {
+                  "vestDate": "2029-06-15",
+                  "quantity": 100
+                },
+                {
+                  "vestDate": "2029-07-15",
+                  "quantity": 100
+                },
+                {
+                  "vestDate": "2029-08-15",
+                  "quantity": 100
+                },
+                {
+                  "vestDate": "2029-09-15",
+                  "quantity": 100
+                },
+                {
+                  "vestDate": "2029-10-15",
+                  "quantity": 100
+                },
+                {
+                  "vestDate": "2029-11-15",
+                  "quantity": 100
+                },
+                {
+                  "vestDate": "2029-12-15",
+                  "quantity": 100
+                },
+                {
+                  "vestDate": "2030-01-15",
+                  "quantity": 100
+                },
+                {
+                  "vestDate": "2030-02-15",
+                  "quantity": 100
+                },
+                {
+                  "vestDate": "2030-03-15",
+                  "quantity": 100
+                }
+              ]
+            }
+          ],
+          "events": [
+            {
+              "type": "early-exercise",
+              "grantId": "early",
+              "date": "2026-04-01",
+              "quantity": 4800,
+              "sharePrice": 1
+            }
+          ],
+          "report": {
+            "from": "2027-01-01",
+            "to": "2027-12-31",
+            "frequency": "year"
+          }
+        }
+      ],
+      "expected": {
+        "earlyExercise": [
+          {
+            "liabilityBeginning": 4800,
+            "vestedUnits": 2100,
+            "reclassifiedToEquity": 2100,
+            "liabilityEnding": 2700,
+            "unvestedSharesEnding": 2700
+          }
+        ],
+        "optionRollForwards": [
+          {
+            "exercised": {
+              "units": 2100
+            },
+            "exercisableEnding": {
+              "units": 0
             }
           }
         ]

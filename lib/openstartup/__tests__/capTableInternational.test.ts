@@ -2,8 +2,9 @@
 // exact to 18 places and refuses missing, reversed or later rates; the EMI and CSOP limits
 // replay HMRC's ETASSUM41230 example (a £60,000 CSOP option leaves £190,000 of EMI
 // headroom); the EMI notification deadline follows FA 2024 s 13; BSPCE conditions follow
-// BOI-RSA-ES-20-40-10 and -20 (28 May 2026); the EMI independence test follows ITEPA 2003
-// Sch 5 para 9 with CTA 2010 s 1154 and ITA 2007 s 989. All fixtures are fictional.
+// BOI-RSA-ES-20-40-10 and -20 (28 May 2026); VSOP payout treatment follows EStG §§ 19, 19a,
+// 38 and 38a and SGB IV §§ 14 and 23a; the EMI independence test follows ITEPA 2003 Sch 5
+// para 9 with CTA 2010 s 1154 and ITA 2007 s 989. All fixtures are fictional.
 import fs from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -13,6 +14,7 @@ import {
   checkBspceGrant,
   checkEmiIndependence,
   checkUkPlanLimits,
+  checkVsopAward,
   convertAmount,
   csopIndividualLimitGbp,
   emiCompanyLimitGbp,
@@ -39,7 +41,7 @@ describe('cited rules', () => {
   it('every rule id resolves to a card in its jurisdiction', () => {
     const ids = new Set([
       ...Object.values(INTERNATIONAL_RULE_IDS).map((r) => `${r.jurisdiction}:${r.ruleId}`),
-      ...Object.values(PLAN_TYPES).flatMap((p) => p.ruleIds.map((id) => `${id.startsWith('fr.') ? 'FR' : 'UK'}:${id}`)),
+      ...Object.values(PLAN_TYPES).flatMap((p) => p.ruleIds.map((id) => `${id.startsWith('fr.') ? 'FR' : id.startsWith('de.') ? 'DE' : 'UK'}:${id}`)),
     ])
     for (const entry of ids) {
       const [jurisdiction, ruleId] = entry.split(':') as [string, string]
@@ -317,5 +319,70 @@ describe('checkBspceGrant', () => {
     expect(() => checkBspceGrant({ ...eligible, registeredOn: '2026-07-01' })).toThrow(RangeError)
     expect(checkBspceGrant({ ...eligible, companyForm: 'sarl' }).status).toBe('conditions_not_met')
     expect(checkBspceGrant({ ...eligible, beneficiary: 'other' }).status).toBe('conditions_not_met')
+  })
+})
+
+describe('checkVsopAward', () => {
+  const full = {
+    grantDate: '2024-03-01',
+    settlement: 'cash' as const,
+    recipientEmployee: true,
+    domesticEmployer: true,
+    sociallyInsured: true,
+    payoutDate: '2027-02-15',
+  }
+  it('states the payout treatment for a cash award to an insured employee', () => {
+    const r = checkVsopAward(full)
+    expect(r.status).toBe('treatment_stated')
+    expect(r.taxYear).toBe('2027')
+    expect(r.needsReview).toBe(true)
+    const by = Object.fromEntries(r.findings.map((f) => [f.code, f]))
+    expect(by.NO_19A_DEFERRAL?.outcome).toBe('does_not_apply')
+    expect(by.EMPLOYMENT_INCOME).toMatchObject({ outcome: 'applies', ruleId: 'de.employment-income-benefits' })
+    expect(by.INFLOW_YEAR?.message).toContain('calendar year 2027')
+    expect(by.WAGE_TAX_WITHHOLDING?.ruleId).toBe('de.wage-tax-withholding')
+    expect(by.SOCIAL_INSURANCE_EARNINGS?.ruleId).toBe('de.social-security-earnings')
+    expect(by.ONE_OFF_PAYMENT?.outcome).toBe('needs_review')
+    expect(r.reviewItems.length).toBeGreaterThan(0)
+  })
+  it('needs review for each unknown fact', () => {
+    const r = checkVsopAward({ grantDate: '2024-03-01' })
+    expect(r.status).toBe('needs_review')
+    expect(r.taxYear).toBeNull()
+    expect(r.findings.map((f) => f.code)).toEqual(['SETTLEMENT_UNKNOWN', 'RECIPIENT_UNKNOWN'])
+    const partial = checkVsopAward({ grantDate: '2024-03-01', settlement: 'cash', recipientEmployee: true })
+    expect(partial.findings.map((f) => f.code)).toEqual([
+      'NO_19A_DEFERRAL', 'EMPLOYMENT_INCOME', 'INFLOW_YEAR', 'EMPLOYER_UNKNOWN', 'SOCIAL_INSURANCE_UNKNOWN',
+    ])
+    expect(partial.status).toBe('needs_review')
+  })
+  it('needs review until the payout date is known', () => {
+    const { payoutDate: _payoutDate, ...unpaid } = full
+    const r = checkVsopAward(unpaid)
+    expect(r.status).toBe('needs_review')
+    expect(r.findings.find((f) => f.code === 'INFLOW_YEAR')?.outcome).toBe('needs_review')
+  })
+  it('places stock settlement and non-employees outside the stated rules', () => {
+    expect(checkVsopAward({ ...full, settlement: 'stock' }).status).toBe('outside_rules')
+    const r = checkVsopAward({ ...full, recipientEmployee: false })
+    expect(r.status).toBe('outside_rules')
+    expect(r.findings.some((f) => f.code === 'EMPLOYMENT_INCOME')).toBe(false)
+  })
+  it('rejects a payout before the grant and malformed facts', () => {
+    expect(() => checkVsopAward({ ...full, payoutDate: '2024-02-28' })).toThrow(RangeError)
+    const loose = (facts: Record<string, unknown>) => checkVsopAward({ ...full, ...facts } as Parameters<typeof checkVsopAward>[0])
+    expect(() => loose({ settlement: null })).toThrow(RangeError)
+    expect(() => loose({ settlement: 'shares' })).toThrow(RangeError)
+    expect(() => loose({ recipientEmployee: 'false' })).toThrow(RangeError)
+    expect(() => loose({ sociallyInsured: 1 })).toThrow(RangeError)
+  })
+  it('returns arrays a caller can change without affecting later results', () => {
+    const first = checkVsopAward(full)
+    first.reviewItems.length = 0
+    first.ruleIds.push('x')
+    const second = checkVsopAward(full)
+    expect(second.reviewItems.length).toBeGreaterThan(0)
+    expect(second.ruleIds).not.toContain('x')
+    expect(PLAN_TYPES.vsop.ruleIds).not.toContain('x')
   })
 })

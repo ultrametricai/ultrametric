@@ -37,7 +37,10 @@
 // French tax administration's BOFiP commentary BOI-RSA-ES-20-40-10 and BOI-RSA-ES-20-40-20
 // (versions in force from 28 May 2026). Missing facts return needs_review.
 //
-// Germany VSOP and other plan types: no rule is cited, so every result is needs_review.
+// Germany VSOP (rules de.*): a virtual share plan is contractual and no statute governs the
+// plan itself. The module states the payout treatment that EStG §§ 11, 19, 19a, 38 and 38a and
+// SGB IV §§ 14 and 23a support and returns the plan terms, EStG § 34 relief and valuation as
+// review items. Other plan types cite no rule, so every result is needs_review.
 // Educational model, not legal or tax advice. Results never authorize a grant or filing.
 import { Decimal } from "decimal.js";
 import { z } from "zod";
@@ -70,6 +73,12 @@ export const INTERNATIONAL_RULE_IDS = {
   bspceCompany: { ruleId: "fr.bspce-issuing-company", jurisdiction: "FR" },
   bspceBeneficiaries: { ruleId: "fr.bspce-beneficiaries", jurisdiction: "FR" },
   bspceExercisePrice: { ruleId: "fr.bspce-exercise-price", jurisdiction: "FR" },
+  vsopEmploymentIncome: { ruleId: "de.employment-income-benefits", jurisdiction: "DE" },
+  vsopInflowYear: { ruleId: "de.wage-inflow-year", jurisdiction: "DE" },
+  vsopWageTax: { ruleId: "de.wage-tax-withholding", jurisdiction: "DE" },
+  vsop19aScope: { ruleId: "de.19a-deferral-scope", jurisdiction: "DE" },
+  vsopSocialEarnings: { ruleId: "de.social-security-earnings", jurisdiction: "DE" },
+  vsopOneOffPayment: { ruleId: "de.social-security-one-off-payments", jurisdiction: "DE" },
 } as const;
 
 const currency = z.string().regex(/^[A-Z]{3}$/);
@@ -174,7 +183,18 @@ export const PLAN_TYPES: Record<
     taxFavoured: true,
     ruleIds: ["fr.bspce-issuing-company", "fr.bspce-beneficiaries", "fr.bspce-exercise-price"],
   },
-  vsop: { jurisdiction: "DE", taxFavoured: false, ruleIds: [] },
+  vsop: {
+    jurisdiction: "DE",
+    taxFavoured: false,
+    ruleIds: [
+      "de.employment-income-benefits",
+      "de.wage-inflow-year",
+      "de.wage-tax-withholding",
+      "de.19a-deferral-scope",
+      "de.social-security-earnings",
+      "de.social-security-one-off-payments",
+    ],
+  },
   other: { jurisdiction: null, taxFavoured: null, ruleIds: [] },
 };
 
@@ -790,4 +810,114 @@ export function checkBspceGrant(facts: BspceFacts): {
       ? "needs_review"
       : "conditions_met";
   return { status, findings, ruleIds: PLAN_TYPES.bspce.ruleIds, needsReview: true };
+}
+
+// ---------------------------------------------------------------------------
+// Germany VSOP
+// ---------------------------------------------------------------------------
+
+export type VsopFacts = {
+  grantDate: string;
+  /** Cash settlement pays an amount measured by share value; stock settlement transfers shares. */
+  settlement?: "cash" | "stock";
+  /** The recipient is an employee of the paying employer. */
+  recipientEmployee?: boolean;
+  /** The payer is a domestic employer (inländischer Arbeitgeber) under EStG § 38 Abs. 1 Nr. 1. */
+  domesticEmployer?: boolean;
+  /** The recipient is in an employment subject to German social insurance. */
+  sociallyInsured?: boolean;
+  /** The date the payout flowed to the recipient; omitted before payout. */
+  payoutDate?: string;
+};
+export type VsopFinding = {
+  code: string;
+  ruleId: string | null;
+  outcome: "applies" | "does_not_apply" | "needs_review";
+  message: string;
+};
+
+const VSOP_REVIEW = [
+  "The plan terms (vesting, leaver, exit and payout conditions) are contractual; no statute governing them is mapped.",
+  "The relief for multi-year remuneration under EStG § 34 is not mapped.",
+  "No statutory valuation rule for virtual shares is mapped; the payout amount is the contract's.",
+  "The cited rules tie taxation to the inflow of the payout; whether an earlier event is an inflow is not stated.",
+  "Whether the payout is made for the employment, rather than to the recipient as an investor, is a fact to confirm; the employment income finding assumes it is.",
+  "The inflow year assumes the payout is not current wages (a sonstiger Bezug); current wages follow the pay period under EStG § 38a Abs. 1 Satz 2.",
+];
+
+/**
+ * States the German income tax and social insurance treatment of a VSOP award from the
+ * cited EStG and SGB IV rules. Each unknown fact is a needs_review finding. A stock-settled
+ * award or a non-employee recipient falls outside the stated rules.
+ */
+export function checkVsopAward(facts: VsopFacts): {
+  status: "treatment_stated" | "outside_rules" | "needs_review";
+  findings: VsopFinding[];
+  /** Calendar year of inflow for income tax, when the payout date is stated. */
+  taxYear: string | null;
+  reviewItems: string[];
+  ruleIds: string[];
+  needsReview: true;
+} {
+  parseIso(facts.grantDate, "grantDate");
+  if (facts.settlement !== undefined && facts.settlement !== "cash" && facts.settlement !== "stock")
+    fail("settlement must be cash or stock");
+  for (const key of ["recipientEmployee", "domesticEmployer", "sociallyInsured"] as const)
+    if (facts[key] !== undefined && typeof facts[key] !== "boolean") fail(`${key} must be a boolean`);
+  if (facts.payoutDate !== undefined) {
+    parseIso(facts.payoutDate, "payoutDate");
+    if (facts.payoutDate < facts.grantDate) fail("payoutDate cannot precede grantDate");
+  }
+  const ids = INTERNATIONAL_RULE_IDS;
+  const findings: VsopFinding[] = [];
+  const add = (code: string, ruleId: string | null, outcome: VsopFinding["outcome"], message: string) =>
+    findings.push({ code, ruleId, outcome, message });
+  let outside = false;
+
+  if (facts.settlement === undefined)
+    add("SETTLEMENT_UNKNOWN", ids.vsop19aScope.ruleId, "needs_review", "Record whether the award settles in cash or in shares.");
+  else if (facts.settlement === "stock") {
+    outside = true;
+    add("STOCK_SETTLEMENT", ids.vsop19aScope.ruleId, "needs_review", "A stock-settled award transfers shares. Whether EStG § 19a applies depends on the interest transferred and the company's size and age, which this module does not test.");
+  } else
+    add("NO_19A_DEFERRAL", ids.vsop19aScope.ruleId, "does_not_apply", "A cash-settled virtual award transfers none of the asset interests listed in EStG § 19a Abs. 1, so the § 19a deferral has no application.");
+
+  const taxYear = facts.payoutDate === undefined ? null : facts.payoutDate.slice(0, 4);
+  if (facts.recipientEmployee === undefined)
+    add("RECIPIENT_UNKNOWN", ids.vsopEmploymentIncome.ruleId, "needs_review", "Record whether the recipient is an employee of the paying employer.");
+  else if (!facts.recipientEmployee) {
+    outside = true;
+    add("NOT_EMPLOYEE", null, "needs_review", "The recipient is not an employee; the employment income and social insurance rules stated here do not cover the payout.");
+  } else if (facts.settlement !== "stock") {
+    add("EMPLOYMENT_INCOME", ids.vsopEmploymentIncome.ruleId, "applies", "A payout to the employee for the employment is employment income under EStG § 19 Abs. 1 Satz 1 Nr. 1.");
+    add(
+      "INFLOW_YEAR",
+      ids.vsopInflowYear.ruleId,
+      taxYear === null ? "needs_review" : "applies",
+      taxYear === null
+        ? "A one-off payout is received in the calendar year it flows to the employee (EStG § 38a Abs. 1 Satz 3); record the payout date."
+        : `The payout flowed on ${facts.payoutDate}, so it is received in calendar year ${taxYear} (EStG § 38a Abs. 1 Satz 3).`,
+    );
+    if (facts.domesticEmployer === undefined)
+      add("EMPLOYER_UNKNOWN", ids.vsopWageTax.ruleId, "needs_review", "Record whether the payer is a domestic employer under EStG § 38 Abs. 1.");
+    else if (facts.domesticEmployer)
+      add("WAGE_TAX_WITHHOLDING", ids.vsopWageTax.ruleId, "applies", "The employer withholds wage tax from the payout for the employee's account (EStG § 38 Abs. 3).");
+    else
+      add("NO_DOMESTIC_EMPLOYER", ids.vsopWageTax.ruleId, "needs_review", "The payer is not stated to be a domestic employer, so withholding under EStG § 38 Abs. 1 is not established; confirm how the tax is collected.");
+    if (facts.sociallyInsured === undefined)
+      add("SOCIAL_INSURANCE_UNKNOWN", ids.vsopSocialEarnings.ruleId, "needs_review", "Record whether the employee is in an employment subject to German social insurance.");
+    else if (facts.sociallyInsured) {
+      add("SOCIAL_INSURANCE_EARNINGS", ids.vsopSocialEarnings.ruleId, "applies", "The payout is earnings from the employment for social insurance (SGB IV § 14 Abs. 1).");
+      add("ONE_OFF_PAYMENT", ids.vsopOneOffPayment.ruleId, "needs_review", "If the payout is a one-off payment, it is allocated to the pay period in which it is paid, subject to SGB IV § 23a Abs. 2 and 4, and counts up to the pro-rata contribution ceiling; confirm the allocation.");
+    } else
+      add("NOT_SOCIALLY_INSURED", ids.vsopSocialEarnings.ruleId, "needs_review", "The employee is not stated to be socially insured in Germany; confirm whether contributions arise.");
+  }
+  // The one-off allocation depends on how the contract pays; it stays a finding to confirm
+  // without holding back the stated treatment.
+  const status = outside
+    ? "outside_rules"
+    : findings.some((f) => f.outcome === "needs_review" && f.code !== "ONE_OFF_PAYMENT")
+      ? "needs_review"
+      : "treatment_stated";
+  return { status, findings, taxYear, reviewItems: [...VSOP_REVIEW], ruleIds: [...PLAN_TYPES.vsop.ruleIds], needsReview: true };
 }
