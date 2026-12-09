@@ -892,7 +892,7 @@ export function checkBspceGrant(facts: BspceFacts): {
     // the ratio could meet the floor.
     if (facts.holdingContinuous === false)
       failed("HOLDING_NOT_CONTINUOUS", company, "The individual holding must be held directly and continuously.");
-    else if (facts.holdingContinuous === undefined && computed.high !== null && !dec(computed.high).lt(holdingFloor))
+    else if (facts.holdingContinuous !== true && computed.high !== null && !dec(computed.high).lt(holdingFloor))
       review("HOLDING_CONTINUITY_UNKNOWN", company, "The holding is measured at grant. Record whether it has been held directly and continuously.");
   } else if (facts.naturalPersonHoldingPct === undefined)
     review("HOLDING_UNKNOWN", company, `Record the share of capital held directly and continuously by individuals (at least ${holdingFloor}%).`);

@@ -330,6 +330,12 @@ describe('checkBspceGrant', () => {
     expect(checkBspceGrant({ ...rest, holdings: facts, holdingContinuous: true })).toMatchObject({ status: 'conditions_met', findings: [] })
     expect(checkBspceGrant({ ...rest, holdings: facts }).findings.map((f) => f.code)).toEqual(['HOLDING_CONTINUITY_UNKNOWN'])
     expect(checkBspceGrant({ ...rest, holdings: facts, holdingContinuous: false }).status).toBe('conditions_not_met')
+    // JavaScript callers can supply values outside the TypeScript type.
+    for (const value of [null, 'false', 'true', 0, 1, {}, []]) {
+      const result = checkBspceGrant({ ...rest, holdings: facts, holdingContinuous: value as unknown as boolean })
+      expect(result.status).toBe('needs_review')
+      expect(result.findings.map((f) => f.code)).toEqual(['HOLDING_CONTINUITY_UNKNOWN'])
+    }
     // Before 2026 the floor was 25%.
     expect(checkBspceGrant({ ...rest, grantDate: '2025-12-31', holdings: facts }).findings.map((f) => f.code)).toEqual(['NATURAL_PERSON_HOLDING'])
   })
