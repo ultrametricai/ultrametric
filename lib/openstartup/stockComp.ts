@@ -581,6 +581,8 @@ interface ModRecord {
 }
 
 interface GrantModel {
+  /** The full grant group, retained when pieces is narrowed to price one tranche's cost. */
+  cohort: Piece[]
   g: StockCompGrant
   liability: boolean
   serviceStart: number
@@ -672,7 +674,7 @@ function conditionFactor(m: GrantModel, p: Piece, k: number, cond: string | unde
     // The input does not allocate a quantified modified outcome across different original
     // condition groups. Reusing each group's denominator would count that outcome repeatedly.
     // Ignore pieces not yet created so later splits do not change earlier reporting periods.
-    const assigned = m.pieces.filter((x) => grantedAt(x, k) > 0 && vestConditionAt(x, k) === cond)
+    const assigned = m.cohort.filter((x) => grantedAt(x, k) > 0 && vestConditionAt(x, k) === cond)
     const originalGroups = new Set(assigned.map((x) => x.conditionId))
     if (originalGroups.size > 1)
       throw new RangeError(`grant ${m.g.id}: modified condition ${cond} has a quantity spanning multiple original condition groups; its allocation requires review`)
@@ -903,6 +905,7 @@ function buildGrant(
     ],
   }))
   const model: GrantModel = {
+    cohort: pieces,
     g,
     liability,
     serviceStart,
@@ -983,7 +986,7 @@ function vestedUnits(m: GrantModel, p: Piece, k: number): number {
 function wholeOutcome(m: GrantModel, p: Piece, k: number, done: (x: Piece, k: number) => boolean, mode: Mode = 'cost'): number {
   if (!done(p, k)) return 0
   if (p.closed && p.closed.day <= k) return 0
-  const group = m.pieces
+  const group = m.cohort
     .map((x, i) => ({ x, i }))
     .filter(({ x }) => x.conditionId === p.conditionId && done(x, k) && !(x.closed && x.closed.day <= k))
     .sort((a, b) => vestDayAt(a.x, k) - vestDayAt(b.x, k) || a.i - b.i)
