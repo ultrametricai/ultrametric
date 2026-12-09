@@ -1768,6 +1768,25 @@ describe('Earnings per share (ASC 260-10-45-22 to 45-29A; 45-60B to 45-68B)', ()
     expect(after - before).toBeGreaterThan(0)
     expect(after - before).toBeLessThan((900_000 * 31) / 365)
   })
+  it('vested options of a participating grant dilute the two-class result', () => {
+    // 1,000 common shares, 100 unvested participating shares kept out of the treasury stock
+    // method by their remaining cost, and 1,000 vested zero-strike options of another
+    // participating grant: $10,000 ÷ (1,000 + 1,000 + 100) = $4.76.
+    const r = stockCompensationReport({
+      policy: { attribution: 'graded', forfeitures: 'as-occur' },
+      grants: [
+        { id: 'pa', type: 'rsa', grantDate: '2024-01-01', quantity: 100, fairValuePerUnit: 1_000, tranches: [{ vestDate: '2034-01-01', quantity: 100 }] },
+        { id: 'po', type: 'option', grantDate: '2024-01-01', quantity: 1_000, exercisePrice: 0, expirationDate: '2034-01-01', fairValuePerUnit: 1, tranches: [{ vestDate: '2024-06-01', quantity: 1_000 }] },
+      ],
+      eps: {
+        periods: [{ from: '2025-01-01', to: '2025-12-31', netIncome: 10_000, weightedAverageShares: 1_000, averageSharePrice: 20 }],
+        participatingGrantIds: ['pa', 'po'],
+      },
+      report: years('2025-01-01', '2025-12-31'),
+    }).eps.periods[0]
+    expect(r.dilutedMethod).toBe('two-class')
+    expect(r.diluted).toBe(4.76)
+  })
   it('a stated common dividend total replaces dividends per share × weighted shares', () => {
     const r = stockCompensationReport({
       policy: { attribution: 'graded', forfeitures: 'as-occur' },

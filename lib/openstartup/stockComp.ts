@@ -1945,7 +1945,7 @@ function computeEps(
     if (!(W > 0)) throw new RangeError(`eps period ${label}: weightedAverageShares must be > 0`)
     if (!(price > 0)) throw new RangeError(`eps period ${label}: averageSharePrice must be > 0`)
     const N = b - a + 1
-    const rows: (EpsGrantRow & { participating: boolean })[] = []
+    const rows: (EpsGrantRow & { participating: boolean; vestedIncremental: number })[] = []
     let participatingUnits = 0
     let notExpected = 0
     let changedParticipating = false
@@ -1963,6 +1963,8 @@ function computeEps(
         m.pieces.reduce((s, p) => s + (m.g.type === 'rsa' ? outstandingUnvested(m, p, pt) : outstandingAll(m, p, pt)), 0)
       let first = -1
       let last = -1
+      let vestedDays = 0
+      let vestedProceedDays = 0
       points.forEach((pt, i) => {
         const len = (points[i + 1] ?? b + 1) - pt
         const n = m.pieces.reduce((s, p) => s + outstandingUnvested(m, p, pt), 0)
@@ -1972,6 +1974,11 @@ function computeEps(
         unitDays += u * len
         proceedDays += u * strikeOf(pt) * len
         unvestedDays += n * len
+        if (m.g.type === 'option') {
+          const v = m.pieces.reduce((s, p) => s + outstandingVested(m, p, pt), 0)
+          vestedDays += v * len
+          vestedProceedDays += v * strikeOf(pt) * len
+        }
       })
       const averageUnits = unitDays / N
       if (averageUnits === 0) continue
@@ -1979,9 +1986,10 @@ function computeEps(
       // Unrecognized cost at the end of day t, from the facts known by day k.
       const unrec = (t: number, k: number) => Math.max(0, grantCost(m, far, k, actual) - grantCost(m, t, k, actual))
       // Beginning: the day before the period, or for a grant made in it, the grant's full value.
-      // Between the opening, each vesting in the period and the close the remaining cost is
-      // averaged linearly (Example 8 averages the opening and closing balances, with
-      // forfeitures taken as ratable), so an award that finishes vesting mid-period drops out.
+      // Between the opening, each vesting or modification in the period and the close the
+      // remaining cost is averaged linearly. Forfeitures do not split the average: Example 8
+      // (ASC 260-10-55-69 to 55-70) averages the opening and closing balances with forfeitures
+      // taken as ratable, and its $10,944,050 is replayed exactly that way.
       const marks = [start - 1, b]
       for (const p of m.pieces) {
         const v = vestDayAt(p, b)
@@ -2007,8 +2015,12 @@ function computeEps(
         if (policy.forfeitures === 'estimate')
           notExpected += m.pieces.reduce((s, p) => (isVested(p, b) ? s : s + Math.max(0, baseUnits(p, b) - costUnits(m, p, b, true))), 0)
       }
+      // A participating grant's vested, unexercised options do not participate, but they dilute:
+      // their treasury stock shares (exercise price only; their cost is recognized).
+      const vestedIncremental = isParticipating ? Math.max(0, vestedDays / N - vestedProceedDays / N / price) : 0
       rows.push({
         grantId: m.g.id,
+        vestedIncremental,
         averageUnits: Math.round(averageUnits * 100) / 100,
         assumedProceeds: round2(assumedProceeds),
         averageUnrecognizedCost: round2(averageUnrecognized),
@@ -2045,7 +2057,9 @@ function computeEps(
         undistributedPerShare: round2(perShare),
         awardsEps: round2((distributedToAwards + perShare * P) / P),
       }
-      const otherInc = loss ? 0 : Math.round(sumInc(rows.filter((r) => !r.participating)))
+      const otherInc = loss
+        ? 0
+        : Math.round(sumInc(rows.filter((r) => !r.participating)) + rows.reduce((s, r) => s + (r.participating ? r.vestedIncremental : 0), 0))
       dilutedTwoClass = (distributedToCommon + allocate(W + otherInc)) / (W + otherInc)
     }
     const dilutedTsm = ep.netIncome / (W + tsmIncremental)
@@ -2056,7 +2070,8 @@ function computeEps(
       diluted = basic
       method = 'basic'
     }
-    const incrementalShares = method === 'two-class' ? Math.round(sumInc(rows.filter((r) => !r.participating))) : method === 'basic' ? 0 : tsmIncremental
+    const twoClassInc = Math.round(sumInc(rows.filter((r) => !r.participating)) + rows.reduce((s, r) => s + (r.participating ? r.vestedIncremental : 0), 0))
+    const incrementalShares = method === 'two-class' ? twoClassInc : method === 'basic' ? 0 : tsmIncremental
     return {
       label,
       from: iso(a),
@@ -2067,7 +2082,7 @@ function computeEps(
       incrementalShares,
       dilutedShares: W + incrementalShares,
       dilutedMethod: method,
-      grants: rows.map(({ participating: _p, ...r }) => ({ ...r, incrementalShares: Math.round(r.incrementalShares * 100) / 100 })),
+      grants: rows.map(({ participating: _p, vestedIncremental: _v, ...r }) => ({ ...r, incrementalShares: Math.round(r.incrementalShares * 100) / 100 })),
       twoClass,
     }
   })
