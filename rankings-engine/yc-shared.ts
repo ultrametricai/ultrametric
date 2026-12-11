@@ -45,7 +45,7 @@ export interface YcRawCompany {
   url: string
 }
 
-// Bind classification reuse and local resume checkpoints to the company inputs. Tag order
+// Bind classification reuse to the company inputs. Tag order
 // and duplicates do not change meaning; identity, description and tag changes do.
 export function ycClassificationInputKey(company: YcCompany): string {
   return JSON.stringify([

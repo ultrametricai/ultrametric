@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { YcCompanySchema, type YcCompany } from '../../lib/schemas'
-import { batchCode, canonicalYcDomain, MODERN_BATCHES, normalizeDomain, withYcBatch, refreshYcCompany, ycClassificationInputKey, type YcRawCompany } from '../yc-shared'
+import { batchCode, canonicalYcDomain, MODERN_BATCHES, normalizeDomain, withYcBatch, refreshYcCompany, type YcRawCompany } from '../yc-shared'
 
 describe('batchCode', () => {
   it('converts full YC batch names to short codes', () => {
@@ -141,13 +141,5 @@ describe('YC classification input changes', () => {
     expect(result).toMatchObject({ website: raw.url, mappedArena: null, proposedArena: null, pending: true })
   })
 
-  it('distinguishes changed inputs from both matching and legacy slug-only resume records', () => {
-    const done = new Set([judged.slug, ycClassificationInputKey(judged)])
-    expect(done.has(ycClassificationInputKey(refreshYcCompany(raw, judged)))).toBe(true)
-    const changed = refreshYcCompany({ ...raw, one_liner: 'Evaluate and serve AI models' }, judged)
-    expect(done.has(ycClassificationInputKey(changed))).toBe(false)
-    // Classification outputs are excluded from the key so saving a judgment preserves its checkpoint.
-    expect(ycClassificationInputKey({ ...changed, pending: undefined, mappedArena: 'inference-providers' }))
-      .toBe(ycClassificationInputKey(changed))
-  })
+
 })

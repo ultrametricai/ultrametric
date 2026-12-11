@@ -6,19 +6,16 @@
 // SEQUENTIALLY (not in parallel) so each call can see the running list of already-proposed arena
 // names and reuse one instead of coining a near-duplicate — the #1 risk with LLM-clustered
 // category names is fragmentation ("ai-legal" vs "legal-ai" vs "legaltech-ai" for the same
-// cluster). Checkpoints after every batch (both open-rankings/yc-map.json and a progress marker in
-// rankings-engine/cache/yc/, gitignored) so a killed/resumed run picks up where it left off instead of
-// re-spending LLM calls. Run with: tsx rankings-engine/scripts/yc-classify.ts
+// cluster). Saves judgments in open-rankings/yc-map.json after every batch so a resumed run
+// skips completed entries and retries entries still marked pending. Run with: tsx rankings-engine/scripts/yc-classify.ts
 import fs from 'node:fs'
 import path from 'node:path'
 import { z } from 'zod'
 import { type YcCompany, YcMapSchema } from '../../lib/schemas'
 import { llmJson } from '../llm'
 import { ROOT, writeJson } from '../paths'
-import { ycClassificationInputKey } from '../yc-shared'
 
 const YC_MAP_PATH = path.join(ROOT, 'open-rankings', 'yc-map.json')
-const PROGRESS_PATH = path.join(ROOT, 'rankings-engine', 'cache', 'yc', 'classify-progress.json')
 const CATEGORIES_PATH = path.join(ROOT, 'open-rankings', 'categories.json')
 const BATCH_SIZE = 40
 
@@ -26,15 +23,6 @@ const KEBAB = /^[a-z0-9]+(-[a-z0-9]+)*$/
 
 function loadCategories(): { id: string; name: string; description: string }[] {
   return JSON.parse(fs.readFileSync(CATEGORIES_PATH, 'utf8'))
-}
-
-function loadProgress(): Set<string> {
-  if (!fs.existsSync(PROGRESS_PATH)) return new Set()
-  return new Set(JSON.parse(fs.readFileSync(PROGRESS_PATH, 'utf8')) as string[])
-}
-
-function saveProgress(done: Set<string>) {
-  writeJson(PROGRESS_PATH, Array.from(done))
 }
 
 function systemPrompt(arenas: { id: string; name: string; description: string }[]): string {
@@ -70,22 +58,19 @@ const ResultSchema = z.object({
   proposedArena: z.string().nullable(),
 })
 
-async function main() {
+export async function main() {
   const categories = loadCategories()
   const arenaIds = new Set(categories.map((c) => c.id))
   const system = systemPrompt(categories)
 
   const map: YcCompany[] = YcMapSchema.parse(JSON.parse(fs.readFileSync(YC_MAP_PATH, 'utf8')))
   const bySlug = new Map(map.map((c) => [c.slug, c]))
-  const done = loadProgress()
   const alreadyProposed = new Set<string>()
   for (const c of map) if (c.proposedArena) alreadyProposed.add(c.proposedArena)
 
-  // Work = entries the committed map marks pending (yc-fetch stamps new or changed inputs; a judged
-  // entry is never pending — lib/schemas.ts) minus matching-input checkpoints. The committed flag,
-  // not the gitignored progress cache, is the source of truth: a fresh CI runner re-judges
-  // nothing already judged. Legacy slug-only checkpoints cannot suppress changed inputs.
-  const pending = map.filter((c) => c.pending === true && !done.has(ycClassificationInputKey(c)))
+  // The saved map is the resume checkpoint. A pending entry has no reusable judgment,
+  // even when its input matches an earlier attempt in an obsolete local progress file.
+  const pending = map.filter((c) => c.pending === true)
   console.log(`${map.length} total, ${map.filter((c) => !c.pending).length} already classified, ${pending.length} pending.`)
 
   const batches: YcCompany[][] = []
@@ -114,22 +99,19 @@ async function main() {
       company.proposedArena = proposedArena
       delete company.pending // judged — null/null from here on means "not rankable", not "awaiting"
       if (proposedArena) alreadyProposed.add(proposedArena)
-      done.add(ycClassificationInputKey(company))
     }
-    // Anything the LLM silently dropped from its own response still counts as "attempted" within
-    // this run so the loop doesn't retry it forever on a model that consistently mis-sizes its
-    // output for one slug. Its pending flag stays set, so a later run gets another attempt.
-    for (const c of batch) done.add(ycClassificationInputKey(c))
-
+    // Batches are built once, so omitted results are attempted only once in this run.
+    // Their pending flags remain set for a later invocation.
     writeJson(YC_MAP_PATH, YcMapSchema.parse(map))
-    saveProgress(done)
     console.log('done.')
   }
 
   console.log(`\nClassification complete: ${map.length} companies processed.`)
 }
 
-main().catch((err) => {
-  console.error(err)
-  process.exit(1)
-})
+if (require.main === module) {
+  main().catch((err) => {
+    console.error(err)
+    process.exit(1)
+  })
+}
