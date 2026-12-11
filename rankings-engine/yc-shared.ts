@@ -1,4 +1,4 @@
-import type { Product } from '../lib/schemas'
+import type { Product, YcCompany } from '../lib/schemas'
 
 // Shared helpers for the YC ingestion + arena-mapping lane (rankings-engine/scripts/yc-*.ts). Source of
 // fresh directory input is the yc-oss/api mirror (https://yc-oss.github.io/api/companies/all.json) of YC's public
@@ -43,6 +43,35 @@ export interface YcRawCompany {
   batch: string
   status: string
   url: string
+}
+
+// Bind classification reuse and local resume checkpoints to the company inputs. Tag order
+// and duplicates do not change meaning; identity, description and tag changes do.
+export function ycClassificationInputKey(company: YcCompany): string {
+  return JSON.stringify([
+    company.slug, company.name, company.batch, company.website, company.oneLiner,
+    [...new Set(company.tags)].sort(),
+  ])
+}
+
+export function refreshYcCompany(raw: YcRawCompany, previous?: YcCompany): YcCompany {
+  const current: YcCompany = {
+    name: raw.name,
+    slug: raw.slug,
+    batch: raw.batch,
+    website: raw.website || raw.url,
+    oneLiner: raw.one_liner ?? '',
+    tags: [...new Set([...(raw.tags ?? []), ...(raw.industries ?? [])])],
+    mappedArena: null,
+    proposedArena: null,
+    pending: true,
+  }
+  if (previous && ycClassificationInputKey(previous) === ycClassificationInputKey(current)) {
+    current.mappedArena = previous.mappedArena
+    current.proposedArena = previous.proposedArena
+    if (!previous.pending) delete current.pending
+  }
+  return current
 }
 
 // Verified company domain aliases, including product sites and brand renames. When a
