@@ -413,6 +413,15 @@ organization.
 Follow the [MCP connection guide](https://docs.ultrametric.ai/mcp/connect) for setup
 and the [MCP tool reference](https://docs.ultrametric.ai/mcp/tools) for available operations.
 
+### Hosted cap table
+
+Ultrametric Cap Table is the hosted product for a company's cap table. The
+[open modules](#open-modules) compute ownership, SAFE conversion, rounds, exit
+waterfalls and the 409A prototype allocation. The hosted product stores the dated
+ledger, its change history and generated equity documents for your organization.
+Agents use it through the hosted MCP tools or the `ultrametric cap-table` CLI
+commands. See the [cap table documentation](https://docs.ultrametric.ai/cap-table).
+
 ## License
 
 Code is Apache-2.0 ([LICENSE](./LICENSE)); the data is viewable and quotable with
