@@ -9319,6 +9319,1242 @@
     }
   },
   {
+    "productId": "ultrametric-cap-table",
+    "storyId": "agent-drafts-grants",
+    "verdict": "none",
+    "quality": 0,
+    "confidence": "medium",
+    "rationale": "Ultrametric has an official MCP server and CLI that agents can use, but the evidence never documents an agent drafting a new security such as an option grant and leaving it in a pending state for board approval. Import proposals with confirm-before-save, draft PDFs filled from ledger data, and corrections that can reference a board consent are adjacent features, not a board-approval queue for drafted securities.",
+    "evidenceIds": [],
+    "support": {
+      "relation": "adjacent",
+      "coverage": "none",
+      "subject": "As an AI-native user, an agent can draft securities (e.g. option grants) via the platform's programmatic surface and leave them queued for human board approval",
+      "citations": []
+    }
+  },
+  {
+    "productId": "ultrametric-cap-table",
+    "storyId": "agent-reconciles-ownership",
+    "verdict": "partial",
+    "quality": 6,
+    "confidence": "medium",
+    "rationale": "An agent can programmatically reach hosted cap table records through the official remote MCP server or the CLI with versioned JSON output, and ownership can be computed as of a date. A first-party `mode: \"reconcile\"` compares the stock in an Excel/CSV export against the saved ledger. However, reconciliation is documented only against spreadsheet exports, not against data-room documents. Missing for 10: documented reconciliation of the ledger against data-room documents, an explicit financing-readiness check workflow, and independent or hands-on corroboration.",
+    "evidenceIds": [
+      "ultrametric-cap-table-docs-2",
+      "ultrametric-cap-table-docs-14",
+      "ultrametric-cap-table-docs-15",
+      "ultrametric-cap-table-docs-19",
+      "ultrametric-cap-table-docs-20",
+      "ultrametric-cap-table-docs-18",
+      "ultrametric-cap-table-probe-4"
+    ],
+    "support": {
+      "relation": "direct",
+      "coverage": "partial",
+      "subject": "As an AI-native user, I can have an agent pull my current cap table programmatically and reconcile it against my data room before a financing",
+      "citations": [
+        {
+          "evidenceId": "ultrametric-cap-table-docs-2",
+          "quote": "compare the stock in an export with the saved ledger (`mode: \"reconcile\"`)"
+        },
+        {
+          "evidenceId": "ultrametric-cap-table-docs-14",
+          "quote": "Add Ultrametric tools to an agent that supports remote MCP and OAuth."
+        },
+        {
+          "evidenceId": "ultrametric-cap-table-docs-19",
+          "quote": "CLI and MCP can access the same hosted records when signed in to the same organization."
+        },
+        {
+          "evidenceId": "ultrametric-cap-table-docs-15",
+          "quote": "Use `--json` when an agent runs the CLI."
+        },
+        {
+          "evidenceId": "ultrametric-cap-table-docs-20",
+          "quote": "Print a versioned JSON result; errors are JSON on stderr."
+        },
+        {
+          "evidenceId": "ultrametric-cap-table-docs-18",
+          "quote": "`asOf` selects the effective date. Ownership is computed from the events effective on or before that date."
+        }
+      ]
+    }
+  },
+  {
+    "productId": "ultrametric-cap-table",
+    "storyId": "agentic-agent-docs",
+    "verdict": "full",
+    "quality": 9,
+    "confidence": "high",
+    "rationale": "A live probe confirms a working llms.txt at docs.ultrametric.ai that links to an agent-oriented index ('Use Ultrametric with your agent'). A second probe confirms the docs are served as raw Markdown pages with agent instructions in their frontmatter, so an agent can be pointed straight at them. Missing for 10: the probe output is truncated, so the full llms.txt coverage is unverified, and there is no independent user report of agents consuming these docs.",
+    "evidenceIds": [
+      "ultrametric-cap-table-probe-1",
+      "ultrametric-cap-table-probe-2"
+    ],
+    "support": {
+      "relation": "direct",
+      "coverage": "complete",
+      "subject": "As an AI-native user, I can point an agent at llms.txt or agent-oriented docs",
+      "citations": [
+        {
+          "evidenceId": "ultrametric-cap-table-probe-1",
+          "quote": "PROBE llms.txt: HTTP 200 at https://docs.ultrametric.ai/llms.txt"
+        },
+        {
+          "evidenceId": "ultrametric-cap-table-probe-1",
+          "quote": "[Use Ultrametric with your agent](https://docs.ultrametric.ai/index.md)"
+        },
+        {
+          "evidenceId": "ultrametric-cap-table-probe-2",
+          "quote": "PROBE docs-md: HTTP 200 at https://docs.ultrametric.ai/cap-table/overview.md"
+        }
+      ]
+    }
+  },
+  {
+    "productId": "ultrametric-cap-table",
+    "storyId": "agentic-ai-insights",
+    "verdict": "none",
+    "quality": 0,
+    "confidence": "medium",
+    "rationale": "The evidence shows no AI-generated insights or suggestions produced inside Ultrametric itself. The product exposes deterministic tools (import proposals, reconciliation, round and exit modelling) over MCP and the CLI, and those are used by the user's own external agent. That makes them building blocks and adjacent features, not this capability. Nothing indicates the import proposals or 'what is missing' review are AI-generated insights.",
+    "evidenceIds": [],
+    "support": {
+      "relation": "absent",
+      "coverage": "none",
+      "subject": "As an AI-native user, I can get AI-generated insights and suggestions from my data inside the product",
+      "citations": []
+    }
+  },
+  {
+    "productId": "ultrametric-cap-table",
+    "storyId": "agentic-autonomous-automation",
+    "verdict": "none",
+    "quality": 0,
+    "confidence": "medium",
+    "rationale": "Background automation is a fair question for an agent-oriented cap table SaaS, so the axis applies. The evidence documents no scheduled jobs, triggers, recurring runs or autonomous background tasks. The MCP server, the CLI's `--json` mode and agent skills are building blocks that an external agent could drive, which does not count as the product running automations itself.",
+    "evidenceIds": [],
+    "support": {
+      "relation": "absent",
+      "coverage": "none",
+      "subject": "As an AI-native user, I can set up automations that run autonomously in the background",
+      "citations": []
+    }
+  },
+  {
+    "productId": "ultrametric-cap-table",
+    "storyId": "agentic-builtin-assistant",
+    "verdict": "none",
+    "quality": 0,
+    "confidence": "medium",
+    "rationale": "A built-in AI assistant is a fair capability for a cap-table SaaS, so the axis applies. However, the evidence only shows Ultrametric exposing tools to the user's own external agent through MCP, the CLI and skills (\"ask your agent\", \"Add Ultrametric tools to an agent\"). That is adjacent support, not an assistant embedded in the product, so the verdict is none.",
+    "evidenceIds": [],
+    "support": {
+      "relation": "adjacent",
+      "coverage": "none",
+      "subject": "As an AI-native user, I can delegate tasks to a built-in AI assistant inside the product",
+      "citations": []
+    }
+  },
+  {
+    "productId": "ultrametric-cap-table",
+    "storyId": "agentic-headless",
+    "verdict": "partial",
+    "quality": 6,
+    "confidence": "medium",
+    "rationale": "Ultrametric ships an official CLI meant to be driven by agents. It offers a `--json` mode that prints versioned JSON results with JSON errors on stderr, plus an `--environment` option, which supports scripted, headless automation. Nothing in the pack covers running it in CI pipelines, and non-interactive authentication is undocumented (MCP uses OAuth). missing for 10: CI-specific setup/docs, non-interactive auth (API token/service account), exit-code behaviour, independent or hands-on corroboration.",
+    "evidenceIds": [
+      "ultrametric-cap-table-docs-15",
+      "ultrametric-cap-table-docs-20",
+      "ultrametric-cap-table-docs-13",
+      "ultrametric-cap-table-docs-17",
+      "ultrametric-cap-table-probe-5"
+    ],
+    "support": {
+      "relation": "direct",
+      "coverage": "partial",
+      "subject": "As an AI-native user, I can run the product headlessly / in CI for automation",
+      "citations": [
+        {
+          "evidenceId": "ultrametric-cap-table-docs-15",
+          "quote": "Use `--json` when an agent runs the CLI."
+        },
+        {
+          "evidenceId": "ultrametric-cap-table-docs-20",
+          "quote": "Print a versioned JSON result; errors are JSON on stderr."
+        },
+        {
+          "evidenceId": "ultrametric-cap-table-docs-17",
+          "quote": "The `--environment` option accepts `production` or `staging`."
+        },
+        {
+          "evidenceId": "ultrametric-cap-table-probe-5",
+          "quote": "official CLI documented at https://docs.ultrametric.ai/cli/install"
+        }
+      ]
+    }
+  },
+  {
+    "productId": "ultrametric-cap-table",
+    "storyId": "agentic-mcp-client",
+    "verdict": "none",
+    "quality": 0,
+    "confidence": "medium",
+    "rationale": "The evidence shows Ultrametric acting as an MCP server: its tools are added to an external agent that supports remote MCP and OAuth. That is the server role, so it earns no credit for this client-side story. Nothing in the pack shows the product connecting to third-party MCP servers or consuming their tools, and a product of this type could plausibly ship that, so the axis applies and the verdict is none.",
+    "evidenceIds": [],
+    "support": {
+      "relation": "absent",
+      "coverage": "none",
+      "subject": "As an AI-native user, I can plug MCP servers into this product so it can use their tools",
+      "citations": []
+    }
+  },
+  {
+    "productId": "ultrametric-cap-table",
+    "storyId": "agentic-mcp-server",
+    "verdict": "full",
+    "quality": 8,
+    "confidence": "high",
+    "rationale": "Ultrametric documents an official hosted MCP server that remote-MCP agents can add with OAuth, and a probe confirmed the connect page exists. The MCP server shares hosted records with the CLI, so it is a first-party integration rather than a workaround. Missing for 10: independent or hands-on corroboration of an agent session, and an explicit MCP tool catalog or scope documentation tied to the server.",
+    "evidenceIds": [
+      "ultrametric-cap-table-docs-14",
+      "ultrametric-cap-table-docs-19",
+      "ultrametric-cap-table-probe-4"
+    ],
+    "support": {
+      "relation": "direct",
+      "coverage": "complete",
+      "subject": "As an AI-native user, I can connect an agent via an official MCP server",
+      "citations": [
+        {
+          "evidenceId": "ultrametric-cap-table-docs-14",
+          "quote": "Add Ultrametric tools to an agent that supports remote MCP and OAuth."
+        },
+        {
+          "evidenceId": "ultrametric-cap-table-docs-19",
+          "quote": "CLI and MCP can access the same hosted records when signed in to the same organization."
+        },
+        {
+          "evidenceId": "ultrametric-cap-table-probe-4",
+          "quote": "official MCP server documented at https://docs.ultrametric.ai/mcp/connect"
+        }
+      ]
+    }
+  },
+  {
+    "productId": "ultrametric-cap-table",
+    "storyId": "agentic-nl-commands",
+    "verdict": "full",
+    "quality": 7,
+    "confidence": "medium",
+    "rationale": "Ultrametric documents natural-language operation through a connected agent: users can \"ask your agent to list your equity.\" It ships first-party pieces to support this: remote MCP tools, installable skills, and agent-oriented CLI JSON output. These all reach the same hosted ledger records. Missing for 10: broader documented examples of natural-language commands across workflows (corrections, modelling, documents), a built-in conversational interface rather than reliance on an external agent, and independent or hands-on corroboration.",
+    "evidenceIds": [
+      "ultrametric-cap-table-docs-13",
+      "ultrametric-cap-table-docs-14",
+      "ultrametric-cap-table-docs-16",
+      "ultrametric-cap-table-docs-19",
+      "ultrametric-cap-table-docs-15"
+    ],
+    "support": {
+      "relation": "direct",
+      "coverage": "complete",
+      "subject": "As an AI-native user, I can operate the product with natural-language commands",
+      "citations": [
+        {
+          "evidenceId": "ultrametric-cap-table-docs-13",
+          "quote": "ask your agent to list your equity"
+        },
+        {
+          "evidenceId": "ultrametric-cap-table-docs-14",
+          "quote": "Add Ultrametric tools to an agent that supports remote MCP and OAuth."
+        },
+        {
+          "evidenceId": "ultrametric-cap-table-docs-16",
+          "quote": "Install Ultrametric skills globally for the current user."
+        },
+        {
+          "evidenceId": "ultrametric-cap-table-docs-19",
+          "quote": "CLI and MCP can access the same hosted records when signed in to the same organization."
+        }
+      ]
+    }
+  },
+  {
+    "productId": "ultrametric-cap-table",
+    "storyId": "agentic-official-cli",
+    "verdict": "full",
+    "quality": 9,
+    "confidence": "high",
+    "rationale": "Ultrametric ships an official CLI with an install page and concrete commands such as `ultrametric equity list`. It is built for agent use: a `--json` mode, versioned JSON results with JSON errors on stderr, globally installable skills, and environment selection. It also shares hosted records with the MCP server. missing for 10: independent or hands-on corroboration of the CLI in agent workflows.",
+    "evidenceIds": [
+      "ultrametric-cap-table-probe-5",
+      "ultrametric-cap-table-docs-13",
+      "ultrametric-cap-table-docs-15",
+      "ultrametric-cap-table-docs-16",
+      "ultrametric-cap-table-docs-17",
+      "ultrametric-cap-table-docs-19",
+      "ultrametric-cap-table-docs-20"
+    ],
+    "support": {
+      "relation": "direct",
+      "coverage": "complete",
+      "subject": "As an AI-native user, I can use an official CLI",
+      "citations": [
+        {
+          "evidenceId": "ultrametric-cap-table-probe-5",
+          "quote": "official CLI documented at https://docs.ultrametric.ai/cli/install"
+        },
+        {
+          "evidenceId": "ultrametric-cap-table-docs-15",
+          "quote": "Use `--json` when an agent runs the CLI."
+        },
+        {
+          "evidenceId": "ultrametric-cap-table-docs-20",
+          "quote": "Print a versioned JSON result; errors are JSON on stderr."
+        },
+        {
+          "evidenceId": "ultrametric-cap-table-docs-13",
+          "quote": "To see only your own equity, run `ultrametric equity list` or ask your agent to list your equity."
+        },
+        {
+          "evidenceId": "ultrametric-cap-table-docs-16",
+          "quote": "Install Ultrametric skills globally for the current user. No project is required."
+        }
+      ]
+    }
+  },
+  {
+    "productId": "ultrametric-cap-table",
+    "storyId": "agentic-public-api",
+    "verdict": "none",
+    "quality": 0,
+    "confidence": "medium",
+    "rationale": "The evidence documents an official remote MCP server and a CLI with versioned JSON output. Those are separate agent-interface capabilities, not a documented public API such as REST or HTTP endpoints. The probe for OpenAPI or Swagger specs returned 404 on every candidate path, and no API reference or endpoint documentation appears anywhere in the pack.",
+    "evidenceIds": [],
+    "support": {
+      "relation": "absent",
+      "coverage": "none",
+      "subject": "As an AI-native user, I can drive the product through a documented public API",
+      "citations": []
+    }
+  },
+  {
+    "productId": "ultrametric-cap-table",
+    "storyId": "agentic-scoped-keys",
+    "verdict": "none",
+    "quality": 0,
+    "confidence": "medium",
+    "rationale": "The evidence shows agents connecting through remote MCP with OAuth and through a signed-in CLI. Nothing documents issuing scoped or least-privilege API credentials or tokens for an agent. The Adviser role is a human organization role for accountants, lawyers and auditors, which is an adjacent control rather than scoped agent credentials, so it earns no credit.",
+    "evidenceIds": [],
+    "support": {
+      "relation": "absent",
+      "coverage": "none",
+      "subject": "As an AI-native user, I can issue scoped/least-privilege API credentials for an agent",
+      "citations": []
+    }
+  },
+  {
+    "productId": "ultrametric-cap-table",
+    "storyId": "agentic-sdks",
+    "verdict": "none",
+    "quality": 0,
+    "confidence": "medium",
+    "rationale": "The evidence documents an official CLI with JSON output, a remote MCP server and installable agent skills, but nothing describes an official SDK or client library. The OpenAPI probe found no spec, so there is no generated-client path either. The CLI and MCP are different integration surfaces and earn no credit toward an SDK story.",
+    "evidenceIds": [],
+    "support": {
+      "relation": "absent",
+      "coverage": "none",
+      "subject": "As an AI-native user, I can build against official SDKs",
+      "citations": []
+    }
+  },
+  {
+    "productId": "ultrametric-cap-table",
+    "storyId": "agentic-webhooks",
+    "verdict": "none",
+    "quality": 0,
+    "confidence": "medium",
+    "rationale": "Webhooks are a fair question for a hosted cap-table SaaS, so the axis applies. The evidence pack documents no registrable outbound HTTP callbacks or event subscriptions. The MCP server, CLI JSON output and ledger revision history are different integration features and earn no credit here.",
+    "evidenceIds": [],
+    "support": {
+      "relation": "absent",
+      "coverage": "none",
+      "subject": "As an AI-native user, I can subscribe to events via webhooks",
+      "citations": []
+    }
+  },
+  {
+    "productId": "ultrametric-cap-table",
+    "storyId": "api-interactive-docs",
+    "verdict": "none",
+    "quality": 0,
+    "confidence": "medium",
+    "rationale": "An interactive API reference is a fair question for a hosted cap-table SaaS, so the axis applies, but nothing in the evidence shows an interactive reference with runnable examples. The OpenAPI probe returned 404 on all candidate paths. The markdown docs, llms.txt, CLI and MCP server are adjacent agent surfaces, not an explorable API reference.",
+    "evidenceIds": [],
+    "support": {
+      "relation": "absent",
+      "coverage": "none",
+      "subject": "As an AI-native user, I can explore an interactive API reference with runnable examples",
+      "citations": []
+    }
+  },
+  {
+    "productId": "ultrametric-cap-table",
+    "storyId": "api-machine-spec",
+    "verdict": "none",
+    "quality": 0,
+    "confidence": "medium",
+    "rationale": "Ultrametric Cap Table is a hosted SaaS, so publishing a machine-readable API spec is a fair question. A probe of the standard OpenAPI/Swagger paths returned 404 on all candidates. The CLI's versioned JSON output, the MCP server and llms.txt are adjacent agent-facing features, not a downloadable API spec, so they earn no credit here.",
+    "evidenceIds": [],
+    "support": {
+      "relation": "absent",
+      "coverage": "none",
+      "subject": "As an AI-native user, I can download a machine-readable API spec (OpenAPI or equivalent)",
+      "citations": []
+    }
+  },
+  {
+    "productId": "ultrametric-cap-table",
+    "storyId": "api-sandbox",
+    "verdict": "partial",
+    "quality": 3,
+    "confidence": "low",
+    "rationale": "The CLI documents an `--environment` option that accepts `staging` as well as `production`. That is the product's own mechanism for targeting a non-production environment, but it is a single thin mention with no detail on isolation or data separation. The import 'confirm before saving' review is a dry-run, not sandbox isolation, so it is not credited. Missing for 10: documentation that staging is a user-facing sandbox with isolated or test data, how to obtain staging credentials or orgs, sandbox access via MCP, and hands-on or independent corroboration.",
+    "evidenceIds": [
+      "ultrametric-cap-table-docs-17"
+    ],
+    "support": {
+      "relation": "direct",
+      "coverage": "partial",
+      "subject": "As an AI-native user, I can test against a sandbox environment without touching production data",
+      "citations": [
+        {
+          "evidenceId": "ultrametric-cap-table-docs-17",
+          "quote": "The `--environment` option accepts `production` or `staging`."
+        }
+      ]
+    }
+  },
+  {
+    "productId": "ultrametric-cap-table",
+    "storyId": "api-versioning-policy",
+    "verdict": "partial",
+    "quality": 3,
+    "confidence": "low",
+    "rationale": "The only on-topic evidence is that the CLI prints a versioned JSON result, which gives one interface a versioned output contract. No deprecation policy, API version lifecycle or sunset guarantees are documented, and probes found no OpenAPI spec. missing for 10: documented deprecation policy, explicit API/MCP versioning scheme, compatibility or sunset timelines, independent corroboration.",
+    "evidenceIds": [
+      "ultrametric-cap-table-docs-20"
+    ],
+    "support": {
+      "relation": "direct",
+      "coverage": "partial",
+      "subject": "As an AI-native user, I can rely on versioned APIs with a documented deprecation policy",
+      "citations": [
+        {
+          "evidenceId": "ultrametric-cap-table-docs-20",
+          "quote": "Print a versioned JSON result; errors are JSON on stderr."
+        }
+      ]
+    }
+  },
+  {
+    "productId": "ultrametric-cap-table",
+    "storyId": "asc-718-expense-report",
+    "verdict": "none",
+    "quality": 0,
+    "confidence": "medium",
+    "rationale": "Stock-based compensation expense reporting is a fair question for a cap table product, but the evidence pack never mentions ASC 718, expense recognition, or option expense reports. The nearby features are adjacent at best and earn no credit: a 409A-style allocation prototype that is explicitly 'Not a valuation or strike price', ledger-filled document templates, an Adviser role for auditors, and point-in-time history views.",
+    "evidenceIds": [],
+    "support": {
+      "relation": "absent",
+      "coverage": "none",
+      "subject": "As an ops user, I can produce ASC 718 stock-based compensation expense reports my accountants can hand to auditors",
+      "citations": []
+    }
+  },
+  {
+    "productId": "ultrametric-cap-table",
+    "storyId": "automation-bulk-operations",
+    "verdict": "partial",
+    "quality": 4,
+    "confidence": "medium",
+    "rationale": "Ultrametric's import tool turns a whole Pulley, Carta, Excel or CSV export into ledger records at once, with a review-and-confirm step. A reconcile mode compares an entire export against the saved ledger. This is a real but narrow bulk operation limited to import and reconciliation. Missing for 10: documented bulk edit, update or delete across many existing records, bulk actions over other item types such as documents or holders, limits or scale of batch operations, and independent or hands-on corroboration.",
+    "evidenceIds": [
+      "ultrametric-cap-table-docs-1",
+      "ultrametric-cap-table-docs-2"
+    ],
+    "support": {
+      "relation": "direct",
+      "coverage": "partial",
+      "subject": "As an AI-native user, I can perform bulk operations across many items at once",
+      "citations": [
+        {
+          "evidenceId": "ultrametric-cap-table-docs-1",
+          "quote": "Turn a Pulley, Carta or spreadsheet export into ledger records, review what is missing, and confirm before saving."
+        },
+        {
+          "evidenceId": "ultrametric-cap-table-docs-2",
+          "quote": "Propose ledger records from an Excel or CSV export (`mode: \"import\"`), or compare the stock in an export with the saved ledger (`mode: \"reconcile\"`)."
+        }
+      ]
+    }
+  },
+  {
+    "productId": "ultrametric-cap-table",
+    "storyId": "automation-rules-engine",
+    "verdict": "none",
+    "quality": 0,
+    "confidence": "medium",
+    "rationale": "The evidence shows no user-definable rules, triggers, or event-driven automations. The 'events' it mentions are ledger events used to compute ownership as of a date, not triggers for actions. The CLI with --json output and the MCP server are building blocks an agent could drive, not a rule engine the product itself provides, so they earn no credit here.",
+    "evidenceIds": [],
+    "support": {
+      "relation": "absent",
+      "coverage": "none",
+      "subject": "As an AI-native user, I can define rules that trigger actions automatically on events",
+      "citations": []
+    }
+  },
+  {
+    "productId": "ultrametric-cap-table",
+    "storyId": "automation-scheduled-jobs",
+    "verdict": "none",
+    "quality": 0,
+    "confidence": "medium",
+    "rationale": "Scheduling recurring jobs is a fair question for an agent-facing SaaS with a CLI and an MCP server, so the axis applies. The evidence covers one-off import, reconcile, modelling and document actions, but nothing about a recurring schedule, cron-like triggers or saved workflows. Running the `--json` CLI from an external scheduler would be a user-side workaround and earns no credit.",
+    "evidenceIds": [],
+    "support": {
+      "relation": "absent",
+      "coverage": "none",
+      "subject": "As an AI-native user, I can schedule recurring jobs or workflows",
+      "citations": []
+    }
+  },
+  {
+    "productId": "ultrametric-cap-table",
+    "storyId": "automation-versioned-workflows",
+    "verdict": "none",
+    "quality": 0,
+    "confidence": "medium",
+    "rationale": "The evidence describes revision history for cap table ledger records: every correction is kept with a reason, and past views can be read via knownAt/asOf. That is versioning of data, not of user-defined automations. Nothing in the pack documents automations, or versioning, review or rollback of them. The CLI/MCP agent access and the 'review before saving' import step are adjacent features that earn no credit for this story.",
+    "evidenceIds": [],
+    "support": {
+      "relation": "absent",
+      "coverage": "none",
+      "subject": "As an AI-native user, I can version, review, and roll back my automations",
+      "citations": []
+    }
+  },
+  {
+    "productId": "ultrametric-cap-table",
+    "storyId": "board-consents-esign",
+    "verdict": "partial",
+    "quality": 4,
+    "confidence": "medium",
+    "rationale": "Ultrametric can fill a document template with ledger data and save it as a protected draft PDF, which covers drafting. Ledger corrections can reference a company document such as a board consent, which gives a limited link between approvals and the records they authorize. Nothing in the evidence shows routing for e-signature or a general archive tying approvals to transactions. Missing for 10: e-signature routing, stockholder-approval workflow, documented archiving of signed consents against the original transactions (not just corrections), independent corroboration.",
+    "evidenceIds": [
+      "ultrametric-cap-table-docs-11",
+      "ultrametric-cap-table-docs-7"
+    ],
+    "support": {
+      "relation": "direct",
+      "coverage": "partial",
+      "subject": "As a founder, board consents and stockholder approvals are drafted, routed for e-signature, and archived against the transactions they authorize",
+      "citations": [
+        {
+          "evidenceId": "ultrametric-cap-table-docs-11",
+          "quote": "Ultrametric can fill an open document template with data from the ledger and save the result as a protected draft PDF in the company."
+        },
+        {
+          "evidenceId": "ultrametric-cap-table-docs-7",
+          "quote": "can reference a document in the same company, such as the board consent"
+        }
+      ]
+    }
+  },
+  {
+    "productId": "ultrametric-cap-table",
+    "storyId": "bulk-security-issuance",
+    "verdict": "full",
+    "quality": 7,
+    "confidence": "medium",
+    "rationale": "Ultrametric documents a bulk import path: an import mode turns a Pulley, Carta, spreadsheet, Excel or CSV export into proposed ledger records. The user reviews what is missing and confirms before saving, which covers uploading a batch of historical transactions rather than entering them one by one. missing for 10: documentation of bulk issuance of new grants (as opposed to importing existing records), detail on which security and transaction types the import supports and any batch-size limits, independent or hands-on corroboration.",
+    "evidenceIds": [
+      "ultrametric-cap-table-docs-1",
+      "ultrametric-cap-table-docs-2"
+    ],
+    "support": {
+      "relation": "direct",
+      "coverage": "complete",
+      "subject": "As an ops user, I can upload or issue securities in bulk — a batch of grants or historical transactions — instead of entering them one at a time",
+      "citations": [
+        {
+          "evidenceId": "ultrametric-cap-table-docs-1",
+          "quote": "Turn a Pulley, Carta or spreadsheet export into ledger records, review what is missing, and confirm before saving."
+        },
+        {
+          "evidenceId": "ultrametric-cap-table-docs-2",
+          "quote": "Propose ledger records from an Excel or CSV export (`mode: \"import\"`)"
+        }
+      ]
+    }
+  },
+  {
+    "productId": "ultrametric-cap-table",
+    "storyId": "cap-table-full-export",
+    "verdict": "none",
+    "quality": 0,
+    "confidence": "medium",
+    "rationale": "The evidence documents importing from Excel/CSV exports of other tools, reconciling against them, filling PDF templates, and printing CLI results as JSON. None of it documents exporting the user's own complete cap table or full transaction history to Excel/CSV. Inbound import and generic JSON CLI output are adjacent capabilities and do not establish an export feature.",
+    "evidenceIds": [],
+    "support": {
+      "relation": "absent",
+      "coverage": "none",
+      "subject": "As an ops user, I can export my complete cap table and full transaction history to open formats (Excel/CSV) at any time — my ownership data is never held hostage",
+      "citations": []
+    }
+  },
+  {
+    "productId": "ultrametric-cap-table",
+    "storyId": "cap-table-migration",
+    "verdict": "partial",
+    "quality": 6,
+    "confidence": "medium",
+    "rationale": "Ultrametric documents guided import of Pulley, Carta, Excel and CSV exports into proposed ledger records. The user reviews what is missing and confirms before saving, and a 'reconcile' mode compares stock in an export against the saved ledger. Reconciliation is only against the export file, not against source legal documents, and validation depth is thin. missing for 10: reconciliation against source documents (certificates, board consents), documented validation rules/error handling, independent or hands-on corroboration of the import flow",
+    "evidenceIds": [
+      "ultrametric-cap-table-docs-1",
+      "ultrametric-cap-table-docs-2"
+    ],
+    "support": {
+      "relation": "direct",
+      "coverage": "partial",
+      "subject": "As an ops user, I can migrate an existing cap table — from a spreadsheet or another platform — with guided import, validation, and reconciliation against source documents",
+      "citations": [
+        {
+          "evidenceId": "ultrametric-cap-table-docs-1",
+          "quote": "Turn a Pulley, Carta or spreadsheet export into ledger records, review what is missing, and confirm before saving."
+        },
+        {
+          "evidenceId": "ultrametric-cap-table-docs-2",
+          "quote": "Propose ledger records from an Excel or CSV export (`mode: \"import\"`), or compare the stock in an export with the saved ledger (`mode: \"reconcile\"`)."
+        }
+      ]
+    }
+  },
+  {
+    "productId": "ultrametric-cap-table",
+    "storyId": "cap-table-single-source",
+    "verdict": "partial",
+    "quality": 5,
+    "confidence": "medium",
+    "rationale": "Ultrametric documents a hosted equity ledger that keeps every revision, requires a reason for each correction, and computes ownership as of a date. Auditors can be given an Adviser role, and SAFEs and share classes appear in modelling outputs. The docs never explicitly describe maintaining certificates or option grants as ledger records. Missing for 10: documented certificate management, explicit option-grant and share-class maintenance in the ledger, investor-facing access beyond individual equity listing, and independent or hands-on corroboration.",
+    "evidenceIds": [
+      "ultrametric-cap-table-docs-1",
+      "ultrametric-cap-table-docs-6",
+      "ultrametric-cap-table-docs-5",
+      "ultrametric-cap-table-docs-4",
+      "ultrametric-cap-table-docs-12",
+      "ultrametric-cap-table-docs-8",
+      "ultrametric-cap-table-docs-9",
+      "ultrametric-cap-table-docs-13"
+    ],
+    "support": {
+      "relation": "direct",
+      "coverage": "partial",
+      "subject": "As a founder, I can maintain my full cap table — share classes, certificates, SAFEs, and option grants — as a live single source of truth that investors and auditors rely on",
+      "citations": [
+        {
+          "evidenceId": "ultrametric-cap-table-docs-6",
+          "quote": "The ledger keeps every revision. Corrections add new revisions with a reason; earlier revisions stay readable."
+        },
+        {
+          "evidenceId": "ultrametric-cap-table-docs-1",
+          "quote": "Turn a Pulley, Carta or spreadsheet export into ledger records, review what is missing, and confirm before saving."
+        },
+        {
+          "evidenceId": "ultrametric-cap-table-docs-12",
+          "quote": "Give accountants, lawyers and auditors the Adviser role in your organization."
+        },
+        {
+          "evidenceId": "ultrametric-cap-table-docs-5",
+          "quote": "`knownAt` selects the records as they were recorded at a past time, so a later correction does not change an earlier reported view."
+        },
+        {
+          "evidenceId": "ultrametric-cap-table-docs-8",
+          "quote": "SAFEs converting in the round"
+        },
+        {
+          "evidenceId": "ultrametric-cap-table-docs-9",
+          "quote": "Model exit proceeds by holder and class"
+        }
+      ]
+    }
+  },
+  {
+    "productId": "ultrametric-cap-table",
+    "storyId": "custom-vesting-schedules",
+    "verdict": "none",
+    "quality": 0,
+    "confidence": "medium",
+    "rationale": "Vesting schedules are a fair question for a cap table product, so the axis applies. However, nothing in the evidence pack mentions vesting, cliffs, milestones, acceleration, or tracking vested versus unvested shares. Exit modelling (proceeds by holder and class) and as-of ownership history are adjacent features and do not deliver vesting schedules.",
+    "evidenceIds": [],
+    "support": {
+      "relation": "absent",
+      "coverage": "none",
+      "subject": "As an ops user, I can define custom vesting schedules — cliffs, milestones, acceleration on exit — and the platform tracks vested vs unvested automatically",
+      "citations": []
+    }
+  },
+  {
+    "productId": "ultrametric-cap-table",
+    "storyId": "digital-share-certificates",
+    "verdict": "none",
+    "quality": 0,
+    "confidence": "medium",
+    "rationale": "Electronic share certificates are a core capability for a cap-table product, so the axis applies. The pack never mentions certificates or in-platform legal signing. The closest feature fills a document template with ledger data and saves it as a draft PDF, which is document generation, not signed certificate issuance tied to a ledger entry.",
+    "evidenceIds": [],
+    "support": {
+      "relation": "absent",
+      "coverage": "none",
+      "subject": "As a founder, I can issue electronic share certificates that are legally signed in-platform and permanently linked to the cap table entry they represent",
+      "citations": []
+    }
+  },
+  {
+    "productId": "ultrametric-cap-table",
+    "storyId": "diligence-data-room",
+    "verdict": "partial",
+    "quality": 3,
+    "confidence": "low",
+    "rationale": "The product documents an Adviser role that gives lawyers and other advisers access to the organization, and it stores company documents alongside ledger records. That covers sharing cap table data and documents with counsel in a thin way. Nothing describes a packaged, diligence-ready data room, a curated set of cap table views, or document-level permissions for investors. missing for 10: dedicated data-room packaging, investor-facing permissioned sharing, granular per-document/per-view access controls, diligence export or index, independent corroboration.",
+    "evidenceIds": [
+      "ultrametric-cap-table-docs-12",
+      "ultrametric-cap-table-docs-11",
+      "ultrametric-cap-table-docs-7"
+    ],
+    "support": {
+      "relation": "direct",
+      "coverage": "partial",
+      "subject": "As an ops user, I can share a permissioned, diligence-ready data room — cap table views plus underlying documents — with counsel and investors",
+      "citations": [
+        {
+          "evidenceId": "ultrametric-cap-table-docs-12",
+          "quote": "Give accountants, lawyers and auditors the Adviser role in your organization."
+        },
+        {
+          "evidenceId": "ultrametric-cap-table-docs-11",
+          "quote": "save the result as a protected draft PDF in the company"
+        },
+        {
+          "evidenceId": "ultrametric-cap-table-docs-7",
+          "quote": "can reference a document in the same company, such as the board consent"
+        }
+      ]
+    }
+  },
+  {
+    "productId": "ultrametric-cap-table",
+    "storyId": "employee-equity-portal",
+    "verdict": "partial",
+    "quality": 3,
+    "confidence": "low",
+    "rationale": "Ultrametric documents a self-scoped equity view: an employee can run `ultrametric equity list` or ask their agent to list their own equity. That is a basic own-holdings view, delivered through the CLI or an agent rather than a dedicated portal. Exit modelling exists, but nothing shows employees can use it on their own grants. Missing for 10: a dedicated employee portal, evidence of vesting progress display, strike price shown per grant, employee-facing outcome/exit-value modelling of personal equity, and independent or hands-on corroboration.",
+    "evidenceIds": [
+      "ultrametric-cap-table-docs-13"
+    ],
+    "support": {
+      "relation": "direct",
+      "coverage": "partial",
+      "subject": "As an employee, I get my own portal showing my grants, vesting progress, strike price, and what my equity could be worth under different outcomes",
+      "citations": [
+        {
+          "evidenceId": "ultrametric-cap-table-docs-13",
+          "quote": "To see only your own equity, run `ultrametric equity list` or ask your agent to list your equity."
+        }
+      ]
+    }
+  },
+  {
+    "productId": "ultrametric-cap-table",
+    "storyId": "equity-api-read",
+    "verdict": "partial",
+    "quality": 4,
+    "confidence": "medium",
+    "rationale": "Ultrametric ships its own programmatic interfaces: a CLI that prints versioned JSON and an official remote MCP server, both reading the same hosted ledger records. Ownership can be queried as of an effective date (`asOf`) or as originally recorded (`knownAt`). However, no documented endpoint or command is shown returning the full cap table with stakeholders, share classes, securities and vesting states, and no REST/OpenAPI spec exists (all probed OpenAPI paths return 404). missing for 10: documented full cap-table read covering stakeholders, share classes, securities and vesting states, a published API reference or schema, independent hands-on corroboration.",
+    "evidenceIds": [
+      "ultrametric-cap-table-docs-19",
+      "ultrametric-cap-table-docs-20",
+      "ultrametric-cap-table-docs-15",
+      "ultrametric-cap-table-docs-14",
+      "ultrametric-cap-table-docs-18",
+      "ultrametric-cap-table-probe-3"
+    ],
+    "support": {
+      "relation": "direct",
+      "coverage": "partial",
+      "subject": "As a developer, I can pull the full capitalization table — stakeholders, share classes, securities, and vesting states — through a documented programmatic API",
+      "citations": [
+        {
+          "evidenceId": "ultrametric-cap-table-docs-19",
+          "quote": "CLI and MCP can access the same hosted records when signed in to the same organization."
+        },
+        {
+          "evidenceId": "ultrametric-cap-table-docs-20",
+          "quote": "Print a versioned JSON result; errors are JSON on stderr."
+        },
+        {
+          "evidenceId": "ultrametric-cap-table-docs-14",
+          "quote": "Add Ultrametric tools to an agent that supports remote MCP and OAuth."
+        },
+        {
+          "evidenceId": "ultrametric-cap-table-docs-18",
+          "quote": "`asOf` selects the effective date. Ownership is computed from the events effective on or before that date."
+        }
+      ]
+    }
+  },
+  {
+    "productId": "ultrametric-cap-table",
+    "storyId": "equity-audit-log",
+    "verdict": "partial",
+    "quality": 6,
+    "confidence": "medium",
+    "rationale": "The ledger keeps every revision. Corrections add new revisions that need a reason and can reference an authorizing document such as a board consent. The `knownAt` parameter shows records as they were recorded at a past time, which implies recording timestamps. Together these cover what changed, roughly when, and under what authorization, but nothing documents capturing who made each change or a dedicated audit-log view. Missing for 10: attribution of each change to a user/actor, explicit per-change timestamps in an audit view, coverage of non-correction changes (initial entries/imports) in the log, independent corroboration.",
+    "evidenceIds": [
+      "ultrametric-cap-table-docs-6",
+      "ultrametric-cap-table-docs-7",
+      "ultrametric-cap-table-docs-5"
+    ],
+    "support": {
+      "relation": "direct",
+      "coverage": "partial",
+      "subject": "As an ops user, every change to the cap table is captured in an audit log — who changed what, when, and under what authorization",
+      "citations": [
+        {
+          "evidenceId": "ultrametric-cap-table-docs-6",
+          "quote": "The ledger keeps every revision. Corrections add new revisions with a reason; earlier revisions stay readable."
+        },
+        {
+          "evidenceId": "ultrametric-cap-table-docs-7",
+          "quote": "Every correction needs a reason of up to 1,000 characters and can reference a document in the same company, such as the board consent."
+        },
+        {
+          "evidenceId": "ultrametric-cap-table-docs-5",
+          "quote": "`knownAt` selects the records as they were recorded at a past time, so a later correction does not change an earlier reported view."
+        }
+      ]
+    }
+  },
+  {
+    "productId": "ultrametric-cap-table",
+    "storyId": "equity-education-content",
+    "verdict": "none",
+    "quality": 0,
+    "confidence": "medium",
+    "rationale": "Employees can list their own equity, and round modelling outputs per-holder dilution figures. Nothing in the evidence shows the platform explaining equity in plain language, and tax treatment and exercise windows are never mentioned. The dilution output is numeric round modelling, which is an adjacent feature, so it earns no credit for the explanatory capability this story asks for.",
+    "evidenceIds": [],
+    "support": {
+      "relation": "absent",
+      "coverage": "none",
+      "subject": "As an employee, the platform explains my equity in plain language — tax treatment, exercise windows, dilution — not just numbers",
+      "citations": []
+    }
+  },
+  {
+    "productId": "ultrametric-cap-table",
+    "storyId": "exit-waterfall-analysis",
+    "verdict": "partial",
+    "quality": 6,
+    "confidence": "medium",
+    "rationale": "Ultrametric's tools docs describe a first-party exit model that shows proceeds by holder and class, with breakpoints, at one or several exit values. That covers the per-class, per-stakeholder and multiple-exit-value parts of the story. Breakpoints suggest preference-aware waterfall logic, but the evidence never says how liquidation preferences or participation are handled. missing for 10: explicit documentation of liquidation preference and participation handling (including caps and seniority), detail on the output format, independent or hands-on corroboration.",
+    "evidenceIds": [
+      "ultrametric-cap-table-docs-9"
+    ],
+    "support": {
+      "relation": "direct",
+      "coverage": "partial",
+      "subject": "As an ops user, I can run exit waterfall analyses showing proceeds per share class and stakeholder under different exit values, honoring preferences and participation",
+      "citations": [
+        {
+          "evidenceId": "ultrametric-cap-table-docs-9",
+          "quote": "Model exit proceeds by holder and class, with breakpoints, at one or several exit values."
+        }
+      ]
+    }
+  },
+  {
+    "productId": "ultrametric-cap-table",
+    "storyId": "hris-payroll-sync",
+    "verdict": "none",
+    "quality": 0,
+    "confidence": "medium",
+    "rationale": "An HRIS/payroll sync is a fair question for a cap table product, so the axis applies. The evidence only documents one-off imports from Pulley, Carta or spreadsheet exports with manual review. Nothing shows an integration with Gusto, Rippling or any HRIS, or automatic flow of new hires and terminations into equity records. A manual export import is an adjacent feature and earns no credit here.",
+    "evidenceIds": [],
+    "support": {
+      "relation": "absent",
+      "coverage": "none",
+      "subject": "As an ops user, stakeholders sync from my HRIS/payroll system (e.g. Gusto, Rippling) so new hires and terminations flow into equity records automatically",
+      "citations": []
+    }
+  },
+  {
+    "productId": "ultrametric-cap-table",
+    "storyId": "intl-scheme-valuations",
+    "verdict": "none",
+    "quality": 0,
+    "confidence": "medium",
+    "rationale": "Non-US valuation and option-scheme support is a fair question for a cap table product, so the axis applies. The evidence mentions only US 409A-style allocation prototyping, which is explicitly 'Not a valuation or strike price'. Nothing in the pack covers UK HMRC/EMI valuations or country-specific option plans for international entities.",
+    "evidenceIds": [],
+    "support": {
+      "relation": "absent",
+      "coverage": "none",
+      "subject": "As an ops user, non-US valuations and schemes — UK HMRC/EMI valuations, country-specific option plans — are supported for my international entities",
+      "citations": []
+    }
+  },
+  {
+    "productId": "ultrametric-cap-table",
+    "storyId": "investor-updates-portal",
+    "verdict": "partial",
+    "quality": 3,
+    "confidence": "low",
+    "rationale": "The product documents that a signed-in user can see only their own equity, via `ultrametric equity list` or their agent. That gives a holder a self-service view of holdings, but it is a CLI/agent view rather than a documented investor portal. Nothing documents investor-facing structured updates or notifications. Missing for 10: a documented investor portal or role for investors, structured investor updates or reporting delivery, confirmation that external investors can be invited to self-serve, and independent or hands-on corroboration.",
+    "evidenceIds": [
+      "ultrametric-cap-table-docs-13"
+    ],
+    "support": {
+      "relation": "direct",
+      "coverage": "partial",
+      "subject": "As a founder, my investors get their own portal view of their holdings and can receive structured updates without emailing me for the cap table",
+      "citations": [
+        {
+          "evidenceId": "ultrametric-cap-table-docs-13",
+          "quote": "To see only your own equity, run `ultrametric equity list` or ask your agent to list your equity."
+        }
+      ]
+    }
+  },
+  {
+    "productId": "ultrametric-cap-table",
+    "storyId": "law-firm-collaboration",
+    "verdict": "partial",
+    "quality": 5,
+    "confidence": "medium",
+    "rationale": "Ultrametric documents an Adviser role that organizations can give to lawyers, so outside counsel can be invited into the platform. Separately, the platform can fill document templates with ledger data and save protected draft PDFs. The evidence does not say what the Adviser role is allowed to do, such as preparing documents or correcting ledger records, and there is no dedicated law-firm role. Missing for 10: documented Adviser permissions for document preparation and record updates, law-firm-specific or firm-level roles covering multiple clients, independent corroboration.",
+    "evidenceIds": [
+      "ultrametric-cap-table-docs-12",
+      "ultrametric-cap-table-docs-11"
+    ],
+    "support": {
+      "relation": "direct",
+      "coverage": "partial",
+      "subject": "As an ops user, my outside counsel can work directly in the platform with law-firm roles — preparing documents and updating records without emailing spreadsheets",
+      "citations": [
+        {
+          "evidenceId": "ultrametric-cap-table-docs-12",
+          "quote": "Give accountants, lawyers and auditors the Adviser role in your organization."
+        },
+        {
+          "evidenceId": "ultrametric-cap-table-docs-11",
+          "quote": "Ultrametric can fill an open document template with data from the ledger and save the result as a protected draft PDF in the company."
+        }
+      ]
+    }
+  },
+  {
+    "productId": "ultrametric-cap-table",
+    "storyId": "online-option-exercise",
+    "verdict": "none",
+    "quality": 0,
+    "confidence": "medium",
+    "rationale": "Option exercise is a fair question for a cap table product, so the axis applies. However, the evidence shows no online exercise flow, no payment collection and no share issuance triggered by an employee. The closest items are an employee listing their own equity and filling document templates into draft PDFs, which are adjacent features rather than exercise.",
+    "evidenceIds": [],
+    "support": {
+      "relation": "absent",
+      "coverage": "none",
+      "subject": "As an employee, I can exercise my vested options online — including payment and the resulting share issuance — without paper forms",
+      "citations": []
+    }
+  },
+  {
+    "productId": "ultrametric-cap-table",
+    "storyId": "openness-api-parity",
+    "verdict": "partial",
+    "quality": 5,
+    "confidence": "medium",
+    "rationale": "Ultrametric exposes its core cap-table functions programmatically through its own MCP tools and a CLI. These cover import/reconcile, exit waterfalls, 409A-style allocation and listing equity, and the CLI has versioned JSON output. CLI and MCP reach the same hosted records. However, no source states that every UI action is available programmatically, and no REST/OpenAPI spec was found (all OpenAPI paths returned 404). missing for 10: an explicit UI–API parity statement, a documented REST API or OpenAPI spec, a full mapping of UI features to API/tools, independent or hands-on corroboration.",
+    "evidenceIds": [
+      "ultrametric-cap-table-docs-2",
+      "ultrametric-cap-table-docs-9",
+      "ultrametric-cap-table-docs-10",
+      "ultrametric-cap-table-docs-13",
+      "ultrametric-cap-table-docs-14",
+      "ultrametric-cap-table-docs-19",
+      "ultrametric-cap-table-docs-20",
+      "ultrametric-cap-table-probe-3"
+    ],
+    "support": {
+      "relation": "direct",
+      "coverage": "partial",
+      "subject": "As an AI-native user, I can do everything through the API that I can do in the UI",
+      "citations": [
+        {
+          "evidenceId": "ultrametric-cap-table-docs-14",
+          "quote": "Add Ultrametric tools to an agent that supports remote MCP and OAuth."
+        },
+        {
+          "evidenceId": "ultrametric-cap-table-docs-19",
+          "quote": "CLI and MCP can access the same hosted records when signed in to the same organization."
+        },
+        {
+          "evidenceId": "ultrametric-cap-table-docs-2",
+          "quote": "Propose ledger records from an Excel or CSV export (`mode: \"import\"`), or compare the stock in an export with the saved ledger (`mode: \"reconcile\"`)."
+        },
+        {
+          "evidenceId": "ultrametric-cap-table-docs-20",
+          "quote": "Print a versioned JSON result; errors are JSON on stderr."
+        },
+        {
+          "evidenceId": "ultrametric-cap-table-docs-13",
+          "quote": "To see only your own equity, run `ultrametric equity list` or ask your agent to list your equity."
+        }
+      ]
+    }
+  },
+  {
+    "productId": "ultrametric-cap-table",
+    "storyId": "openness-full-export",
+    "verdict": "none",
+    "quality": 0,
+    "confidence": "medium",
+    "rationale": "The pack documents importing from Pulley, Carta or spreadsheet exports and generating draft PDFs from templates, but no documented bulk export of all company data in open formats. CLI `--json` output for individual commands is a developer building block, and the 'come with you' claim is about switching AI models, not leaving Ultrametric, so neither counts toward this story.",
+    "evidenceIds": [],
+    "support": {
+      "relation": "adjacent",
+      "coverage": "none",
+      "subject": "As an AI-native user, I can export all of my data in open formats and leave",
+      "citations": []
+    }
+  },
+  {
+    "productId": "ultrametric-cap-table",
+    "storyId": "openness-open-license",
+    "verdict": "none",
+    "quality": 0,
+    "confidence": "medium",
+    "rationale": "Open-source availability is a fair question for any software product, including a hosted cap-table service, so the axis applies. Nothing in the evidence mentions a public repository, published source code or an open license. The \"open document template\" mention is about document generation, not source licensing.",
+    "evidenceIds": [],
+    "support": {
+      "relation": "absent",
+      "coverage": "none",
+      "subject": "As an AI-native user, I can read the product's source under an open license",
+      "citations": []
+    }
+  },
+  {
+    "productId": "ultrametric-cap-table",
+    "storyId": "openness-self-host",
+    "verdict": "none",
+    "quality": 0,
+    "confidence": "medium",
+    "rationale": "Self-hosting is a fair question for a SaaS cap-table product, so the axis applies. The evidence describes only vendor-hosted records accessed through the CLI and remote MCP, and the CLI's environment option accepts only production or staging. Nothing documents a self-hostable deployment of the core product.",
+    "evidenceIds": [],
+    "support": {
+      "relation": "absent",
+      "coverage": "none",
+      "subject": "As an AI-native user, I can self-host the core product",
+      "citations": []
+    }
+  },
+  {
+    "productId": "ultrametric-cap-table",
+    "storyId": "option-grant-board-approval",
+    "verdict": "none",
+    "quality": 0,
+    "confidence": "medium",
+    "rationale": "The evidence pack documents no option-grant workflow, no board approval flow, and no 409A-compliant strike price; the 409A tool is explicitly described as a prototype that is \"Not a valuation or strike price.\" Adjacent features, such as attaching a board consent document to a correction and filling document templates into draft PDFs, are not an end-to-end issuance-with-approval workflow and earn no credit.",
+    "evidenceIds": [],
+    "support": {
+      "relation": "absent",
+      "coverage": "none",
+      "subject": "As a founder, I can issue options to a new hire with a board approval flow and a 409A-compliant strike price in one end-to-end workflow",
+      "citations": []
+    }
+  },
+  {
+    "productId": "ultrametric-cap-table",
+    "storyId": "partner-scoped-equity-access",
+    "verdict": "partial",
+    "quality": 3,
+    "confidence": "low",
+    "rationale": "Ultrametric documents its own Adviser role for granting outside accountants, lawyers and auditors access within an organization, which covers part of the story: authorized third parties without admin credentials. The evidence says nothing about what that role can see, so 'scoped slices' is unproven, and nothing addresses programmatic delegated access for HRIS vendors or wealth managers. missing for 10: documented permission scope of the Adviser role, data-level slicing (per-holder, per-class or per-field), delegated or scoped API/OAuth tokens for third-party integrations such as HRIS vendors and wealth managers, independent corroboration.",
+    "evidenceIds": [
+      "ultrametric-cap-table-docs-12"
+    ],
+    "support": {
+      "relation": "direct",
+      "coverage": "partial",
+      "subject": "As a developer, third parties my company authorizes — law firms, HRIS vendors, wealth managers — can access scoped slices of equity data on our behalf without full admin credentials",
+      "citations": [
+        {
+          "evidenceId": "ultrametric-cap-table-docs-12",
+          "quote": "Give accountants, lawyers and auditors the Adviser role in your organization."
+        }
+      ]
+    }
+  },
+  {
+    "productId": "ultrametric-cap-table",
+    "storyId": "privacy-data-residency",
+    "verdict": "none",
+    "quality": 0,
+    "confidence": "medium",
+    "rationale": "Ultrametric Cap Table is a hosted SaaS ledger, so data residency is a fair question to ask of it. The evidence never mentions choosing a storage region or residency. The only related setting, the CLI `--environment` option (production or staging), selects a deployment environment rather than a data region, so it earns no credit.",
+    "evidenceIds": [],
+    "support": {
+      "relation": "absent",
+      "coverage": "none",
+      "subject": "As an AI-native user, I can choose where my data is stored (region/residency)",
+      "citations": []
+    }
+  },
+  {
+    "productId": "ultrametric-cap-table",
+    "storyId": "privacy-no-training",
+    "verdict": "none",
+    "quality": 0,
+    "confidence": "medium",
+    "rationale": "Ultrametric Cap Table is a hosted SaaS that stores sensitive equity data and works with AI agents, so a training opt-out or no-training guarantee is a fair question to ask of it. None of the evidence mentions training-data use, opt-out controls, or a data-use policy. The docs cover import, ledger history, modelling, MCP and the CLI. The 'move to a new model' line is about portability between AI models, not training.",
+    "evidenceIds": [],
+    "support": {
+      "relation": "absent",
+      "coverage": "none",
+      "subject": "As an AI-native user, I can prevent my data from being used to train AI models",
+      "citations": []
+    }
+  },
+  {
+    "productId": "ultrametric-cap-table",
+    "storyId": "privacy-retention-controls",
+    "verdict": "none",
+    "quality": 0,
+    "confidence": "medium",
+    "rationale": "Retention and deletion controls are a fair privacy question for a hosted cap-table SaaS, so the axis applies. The evidence pack documents no user-facing retention settings, deletion, or data-erasure capability. The only related material (the ledger keeps every revision and earlier revisions stay readable) describes immutable audit history, not user control over retention or deletion.",
+    "evidenceIds": [],
+    "support": {
+      "relation": "absent",
+      "coverage": "none",
+      "subject": "As an AI-native user, I can control data retention and deletion",
+      "citations": []
+    }
+  },
+  {
+    "productId": "ultrametric-cap-table",
+    "storyId": "privacy-telemetry-optout",
+    "verdict": "none",
+    "quality": 0,
+    "confidence": "medium",
+    "rationale": "Ultrametric Cap Table ships a hosted service, a CLI and an MCP server, so a telemetry or usage-tracking opt-out is a fair question to ask. Nothing in the evidence pack mentions telemetry, analytics or any opt-out setting. The CLI options that are documented, such as --json and --environment, are unrelated to tracking.",
+    "evidenceIds": [],
+    "support": {
+      "relation": "absent",
+      "coverage": "none",
+      "subject": "As an AI-native user, I can opt out of telemetry and usage tracking",
+      "citations": []
+    }
+  },
+  {
+    "productId": "ultrametric-cap-table",
+    "storyId": "round-scenario-modeling",
+    "verdict": "partial",
+    "quality": 6,
+    "confidence": "medium",
+    "rationale": "The modelling docs directly cover the priced-round math: price per share, new shares, pool top-up, dilution for every holder, and SAFE conversion. Sharing is only adjacently supported: counsel can be given an Adviser role in the organization, but nothing shows a saved scenario being shared, or any investor-facing scenario access. Missing for 10: documented sharing of a modelled scenario with counsel and investors, explicit pro-forma ownership table output, saved/persistent scenarios, independent or hands-on corroboration.",
+    "evidenceIds": [
+      "ultrametric-cap-table-docs-8",
+      "ultrametric-cap-table-docs-12"
+    ],
+    "support": {
+      "relation": "direct",
+      "coverage": "partial",
+      "subject": "As a founder, I can model a priced round — dilution, option pool top-up, SAFE conversion, pro-forma ownership — and share the scenario with counsel and investors",
+      "citations": [
+        {
+          "evidenceId": "ultrametric-cap-table-docs-8",
+          "quote": "The result shows the price per share, new shares, the pool top-up, dilution for every holder, SAFEs converting in the round and residual cash."
+        },
+        {
+          "evidenceId": "ultrametric-cap-table-docs-12",
+          "quote": "Give accountants, lawyers and auditors the Adviser role in your organization."
+        }
+      ]
+    }
+  },
+  {
+    "productId": "ultrametric-cap-table",
+    "storyId": "rule-701-form-3921",
+    "verdict": "none",
+    "quality": 0,
+    "confidence": "medium",
+    "rationale": "Compliance filings are a fair question for a cap table product, so the axis applies. However, nothing in the evidence mentions Rule 701 disclosure thresholds, Form 3921 filings or 83(b) elections. Generic template filling from the ledger into draft PDFs is an adjacent feature, not automated compliance tracking or filing generation.",
+    "evidenceIds": [],
+    "support": {
+      "relation": "absent",
+      "coverage": "none",
+      "subject": "As an ops user, US equity compliance — Rule 701 disclosure thresholds, Form 3921 filings, 83(b) elections — is tracked and generated from the cap table automatically",
+      "citations": []
+    }
+  },
+  {
+    "productId": "ultrametric-cap-table",
+    "storyId": "safe-convertible-issuance",
+    "verdict": "partial",
+    "quality": 3,
+    "confidence": "medium",
+    "rationale": "Ultrametric documents modelling SAFEs converting in a priced round and can fill a document template with ledger data to produce a protected draft PDF. That covers the drafting and conversion-modelling parts of the story. Nothing shows sending documents to investors, e-signing them, or SAFEs or notes being issued in-platform and landing on the ledger automatically, and the template feature is generic rather than SAFE-specific. Missing for 10: in-platform sending, e-signature, convertible note support, automatic recording of signed instruments on the cap table, SAFE-specific templates, and independent corroboration.",
+    "evidenceIds": [
+      "ultrametric-cap-table-docs-8",
+      "ultrametric-cap-table-docs-11"
+    ],
+    "support": {
+      "relation": "direct",
+      "coverage": "partial",
+      "subject": "As a founder, I can create, send, and e-sign SAFEs or convertible notes in-platform, and they land on the cap table with their conversion terms modeled",
+      "citations": [
+        {
+          "evidenceId": "ultrametric-cap-table-docs-8",
+          "quote": "SAFEs converting in the round and residual cash"
+        },
+        {
+          "evidenceId": "ultrametric-cap-table-docs-11",
+          "quote": "Ultrametric can fill an open document template with data from the ledger and save the result as a protected draft PDF in the company."
+        }
+      ]
+    }
+  },
+  {
+    "productId": "ultrametric-cap-table",
+    "storyId": "valuation-409a-inplatform",
+    "verdict": "none",
+    "quality": 0,
+    "confidence": "high",
+    "rationale": "The only valuation-related evidence is a prototype 409A-style allocation modelling tool (OPM, PWERM, or hybrid with a marketability discount), and the docs say outright that it is 'Not a valuation or strike price.' It is an adjacent modelling feature, not an in-platform, audit-ready 409A valuation order. There is no evidence of scheduled refreshed valuations.",
+    "evidenceIds": [
+      "ultrametric-cap-table-docs-10"
+    ],
+    "support": {
+      "relation": "adjacent",
+      "coverage": "none",
+      "subject": "As a founder, I can order an audit-ready 409A valuation in-platform, generated from my live cap table data, and get refreshed valuations on schedule",
+      "citations": [
+        {
+          "evidenceId": "ultrametric-cap-table-docs-10",
+          "quote": "Prototype 409A-style allocation with OPM, PWERM or hybrid and a marketability discount. Not a valuation or strike price."
+        }
+      ]
+    }
+  },
+  {
     "productId": "vestd",
     "storyId": "agent-drafts-grants",
     "verdict": "none",
