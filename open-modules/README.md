@@ -301,7 +301,8 @@ treatment of virtual share plans. Each threshold or treatment cites a rule in `o
 | `checkUkPlanLimits` | `grants` (`id`, `holderId`, `plan` of `emi` or `csop`, `grantDate`, `shares`, optional `marketValueGbp` and `reductions`), optional `specifiedNorthernIrelandCompany` | per grant: `within_limits`, `over_limit` or `needs_review`, whole qualifying shares, limit findings with the value and excess in GBP, and the EMI notification deadline |
 | `emiNotificationDeadline` | `grantDate` | 6 July after the tax year of grant from 6 April 2024; 92 days after grant before then |
 | `checkEmiIndependence` | `date`, `holdings` (`holderId`, `classId`, `shares`), `classes` (`id`, optional `nominalValue` and `fixedRateDividendOnly`), `holders` (`id`, optional `kind`), optional `rights` and the stated `subsidiaryOfCompany`, `controlledByCompany`, `arrangements` and `employeeOwnershipTrust` | `conditions_met`, `conditions_not_met` or `needs_review`, with a finding per failed or unknown condition and each company holder's direct percentage of ordinary share capital |
-| `checkBspceGrant` | `grantDate` and the known company, beneficiary and price facts | `conditions_met`, `conditions_not_met` or `needs_review`, with a finding per failed or unknown condition |
+| `bspceNaturalPersonHolding` | `holdings` (`holderId`, `classId`, `shares`), `classes` (`id`, optional `nominalValue`), `holders` (`id`, optional `kind`) | the share of capital held by individuals and qualifying legal persons, excluding venture investors from the denominator, as a `low`/`high` range over the two measures and any unclassified holders |
+| `checkBspceGrant` | `grantDate` and the known company, beneficiary and price facts, with `holdings` in place of `naturalPersonHoldingPct` | `conditions_met`, `conditions_not_met` or `needs_review`, with a finding per failed or unknown condition |
 | `checkVsopAward` | `grantDate`, optional `settlement`, `recipientEmployee`, `domesticEmployer`, `sociallyInsured` and `payoutDate` | `treatment_stated`, `outside_rules` or `needs_review`, a finding per rule with its outcome, the calendar year of inflow when the payout date is known, and review items |
 
 A rate of `base` to `quote` means one unit of `base` equals `rate` units of `quote`. The
@@ -341,6 +342,15 @@ corporate-tax liability, individual holding (15% from 1 January 2026, 25% before
 market capitalisation (below €150 million), restructuring origin, the beneficiary's role,
 and an exercise price below an equivalent share issue in the six months before grant. An
 omitted issue history returns `needs_review`; an empty list states that there were none.
+`bspceNaturalPersonHolding` computes the holding ratio from the holdings at grant, by share
+count and by nominal value, because BOFiP does not say which applies. The condition is
+decided only when both give the same answer; otherwise, or when several classes lack a
+nominal value above zero, it returns `needs_review`. The ratio is individuals and legal persons held
+at least 75% by individuals over the capital less the holdings of venture structures with
+no dependence link (BOI-RSA-ES-20-40-10 § 140-160). Unclassified holders widen the result
+to a range; the condition fails only when the top of the range is below the floor. The
+holdings are a snapshot at grant, so `checkBspceGrant` also needs the stated
+`holdingContinuous` fact before it treats the condition as met.
 
 A German virtual share plan (VSOP) is a contract, and no statute governing the plan itself
 is mapped. `checkVsopAward` states what the cited statutes say about the payout: a payout
@@ -359,8 +369,11 @@ Sch 4 para 6, ITA 2007 ss 989 and 995, CTA 2010 s 1154,
 Finance Act 2026 s 13, Finance (No. 2) Act 2023 s 16, Finance Act 2024 s 13, HMRC manual
 pages ETASSUM51020, ETASSUM41230, ETASSUM52030, ETASSUM52031, ETASSUM56010 and SVM110050, and the BOFiP commentary
 BOI-RSA-ES-20-40-10 and BOI-RSA-ES-20-40-20 on CGI art. 163 bis G (versions of 28 May
-2026), and EStG §§ 11, 19, 19a, 38 and 38a, 5. VermBG § 2 and SGB IV §§ 14 and 23a. `capTableInternational.test.ts` replays the ETASSUM41230 example (a £60,000 CSOP
-option leaves £190,000 of EMI headroom) and the BOFiP fifteen-year registration example.
+2026; the statute was not read, and the French rules await legal review), and EStG §§ 11,
+19, 19a, 38 and 38a, 5. VermBG § 2 and SGB IV §§ 14 and 23a.
+`capTableInternational.test.ts` replays the ETASSUM41230 example (a £60,000 CSOP option
+leaves £190,000 of EMI headroom), the BOFiP fifteen-year registration example and the
+BOFiP § 170 holding-ratio example.
 
 ### 83(b) election math
 
