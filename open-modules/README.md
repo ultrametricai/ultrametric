@@ -211,9 +211,9 @@ the [liquidity-event waterfall](#liquidity-event-waterfall),
 [stock-based compensation expense](#stock-based-compensation-expense) (ASC 718) and
 [multi-currency amounts and UK and EU plans](#multi-currency-amounts-and-uk-and-eu-equity-plans).
 
-**Hosted cap table.** [Ultrametric Cap Table](https://ultrametric.ai/cap-table) stores a
+**Hosted cap table.** [Ultrametric Cap Table](https://docs.ultrametric.ai/cap-table) stores a
 company's equity ledger and runs these calculations from agents. These modules compute;
-storing the ledger, imports, access roles and signing are part of the hosted product and
+storing the ledger, imports and access roles are part of the hosted product and
 not of this repo.
 
 **Sources.** YC Post-Money Safe User Guide, Feb 2023 (PDF linked from
