@@ -169,6 +169,8 @@ describe('Ashurst Perkins Coie Company A SAFE tables', () => {
     })
     expect(result.conversions[0]).toMatchObject({ shares: '2500000', method: 'cap' })
     expect(result.pricePerShare).toBe('1.600000000000000000')
+    // A 0% pool target adds no pool shares.
+    expect(result.poolIncrease).toBe('0')
   })
 })
 
