@@ -26,7 +26,7 @@ surfaces (the same conventions as the engine's probe stage, `rankings-engine/sta
 | check | passes when |
 | --- | --- |
 | `llms-txt` | `GET {origin}/llms.txt` → HTTP 200, non-HTML, **>100 bytes** |
-| `docs-md` | sampled docs pages (up to 3 `.md` links from llms.txt, else `{path}.md` on the target URL) serve markdown, not an HTML app shell — ≥1 sample must pass; `skip` when there is nothing to sample |
+| `docs-md` | At least one sampled documentation page must serve Markdown. The weekly sweep excludes blog tag indexes under `/blog/tag/` and `/blog/tags/` before selecting up to 3 `.md` links from llms.txt. If none qualify, it tries `{path}.md` for an eligible target path or skips the check. |
 | `openapi` | a valid OpenAPI document (string `openapi` version + `paths` object) at `/openapi.json`, `/swagger.json`, `/api/openapi.json`, or `/.well-known/openapi.json` |
 | `mcp` | a JSON-RPC `initialize` POST gets **any protocol-shaped reply**: a JSON-RPC body (result *or* error, plain or SSE-framed), or a 401 carrying OAuth protected-resource metadata — a live server's auth challenge is itself proof the endpoint speaks MCP. Candidates: `{origin}/mcp`, `mcp.{apex}`, `mcp.{apex}/mcp`, or an explicit `--mcp <url>` |
 | `robots` | `robots.txt` does **not** disallow everything for `User-agent: *` (a missing robots.txt passes — nothing is blocked) |

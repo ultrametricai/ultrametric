@@ -281,21 +281,27 @@ async function checkLlmsTxt(ctx: CheckCtx): Promise<{ check: CertCheckResult; ll
 
 export const DOCS_MD_SAMPLE_SIZE = 3
 
+// A blog tag archive can serve valid Markdown without mirroring any product documentation.
+function isBlogTagIndex(url: URL): boolean {
+  return /^\/blog\/tags?(?:\/|\.md$|$)/i.test(url.pathname)
+}
+
 async function checkDocsMd(ctx: CheckCtx, llmsBody: string | null): Promise<CertCheckResult> {
   const r = makeRecorder(ctx.fetcher, ctx.now)
-  const candidates = llmsBody ? extractMdLinks(llmsBody, `${ctx.origin}/llms.txt`).slice(0, DOCS_MD_SAMPLE_SIZE) : []
-  // No llms.txt links to sample: fall back to the `.md`-suffix convention on the target's own
-  // path (docs.example.com/guide -> /guide.md), which only exists for non-root targets.
+  const candidates = llmsBody
+    ? extractMdLinks(llmsBody, `${ctx.origin}/llms.txt`)
+        .filter((link) => !isBlogTagIndex(new URL(link)))
+        .slice(0, DOCS_MD_SAMPLE_SIZE)
+    : []
+  // Use the target's own .md mirror when the index has no eligible links.
   if (candidates.length === 0) {
-    try {
-      const u = new URL(ctx.target)
-      if (u.pathname !== '/' && u.pathname !== '') candidates.push(`${u.origin}${u.pathname.replace(/\/$/, '')}.md`)
-    } catch {
-      /* invalid target already rejected upstream */
+    const target = new URL(ctx.target)
+    if (target.pathname !== '/' && !isBlogTagIndex(target)) {
+      candidates.push(`${target.origin}${target.pathname.replace(/\/$/, '')}.md`)
     }
   }
   if (candidates.length === 0) {
-    return result('docs-md', 'skip', 'no .md candidates to sample (llms.txt lists none and the target URL has no doc path)', r.requests)
+    return result('docs-md', 'skip', 'no eligible .md documentation pages to sample', r.requests)
   }
   let passed = 0
   for (const url of candidates) {
