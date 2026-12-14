@@ -134,6 +134,36 @@ describe('runCertify', () => {
     expect(report.checks[1].detail).toMatch(/1\/2 sampled/)
   })
 
+  it('keeps a product at Agent-Ready when only blog tag indexes serve markdown', async () => {
+    const routes = {
+      ...FULL_PASS_ROUTES,
+      'GET https://acme.dev/llms.txt': {
+        body: '# Acme\n[Learning](/blog/tag/learning.md)\n[News](/blog/tag/news.md)\n[Engineering](/blog/tag/engineering.md)',
+      },
+      'GET https://acme.dev/blog/tag/learning.md': { contentType: 'text/markdown', body: '# Learning' },
+    }
+    const report = await certify(routes, 'https://acme.dev/docs')
+    expect(report.level).toBe('agent-ready')
+    const docs = report.checks.find((c) => c.id === 'docs-md')!
+    expect(docs.status).toBe('fail')
+    expect(docs.requests.map((r) => r.url)).toEqual(['https://acme.dev/docs.md'])
+    expect(statusOf(await certify(routes, 'https://acme.dev/blog/tag/learning'), 'docs-md')).toBe('skip')
+  })
+
+  it('excludes blog tag indexes before selecting the first three documentation links', async () => {
+    const report = await certify({
+      ...FULL_PASS_ROUTES,
+      'GET https://acme.dev/llms.txt': {
+        body: '[A](/blog/tag/a.md)\n[B](/blog/tag/b.md)\n[C](/blog/tags/c.md)\n' +
+          '[API](/api.md)\n[Guide](/guide.md)\n[Example](/example.md)\n[More](/more.md)',
+      },
+    })
+    expect(report.level).toBe('agent-native')
+    expect(report.checks.find((c) => c.id === 'docs-md')!.requests.map((r) => r.url)).toEqual([
+      'https://acme.dev/api.md', 'https://acme.dev/guide.md', 'https://acme.dev/example.md',
+    ])
+  })
+
   it('fails docs-md when every sampled candidate serves HTML', async () => {
     const routes = {
       ...FULL_PASS_ROUTES,
