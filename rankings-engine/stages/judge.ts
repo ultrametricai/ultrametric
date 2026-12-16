@@ -336,18 +336,6 @@ function currentCachedCell(category: string, product: string, story: Story, evid
   return row
 }
 
-// Cells listed in a reviewed corrections ledger (rankings-engine/reviewed-corrections.ts),
-// read loosely: an unreadable ledger blocks every scoped run in its arena.
-function correctedCells(file: string): Set<string> | null {
-  if (!fs.existsSync(file)) return null
-  try {
-    const parsed = JSON.parse(fs.readFileSync(file, 'utf8')) as { decisions?: { cell?: unknown }[] }
-    return new Set((parsed.decisions ?? []).map(item => item.cell).filter((cell): cell is string => typeof cell === 'string'))
-  } catch {
-    return new Set(['*'])
-  }
-}
-
 export async function runJudge({ category, product, batch }: { category?: string; product?: string; batch?: boolean }): Promise<void> {
 
   let matched = 0
@@ -362,19 +350,18 @@ export async function runJudge({ category, product, batch }: { category?: string
     const targets = products.filter((p) => !product || p.id === product)
     matched += targets.length
     if (!targets.length) return []
+    // Assembly replaces the entire matrix from raw caches, including the target.
+    // No product scope can preserve an arena's reviewed corrections that way.
+    if (product && fs.existsSync(path.join(path.dirname(CACHE_DIR), 'reviewed-corrections', `${cat.id}.json`))) {
+      throw new Error(`judge: ${cat.id} has reviewed corrections. Use judge-preview or a reviewed category run.`)
+    }
     matchedCategories.add(cat.id)
     clearJudgeFailure(cat.id)
 
-    // A retention sidecar or reviewed corrections ledger is only a warning that raw
-    // caches may differ from the published matrix. Neither authorizes trusting a
-    // canonical row or an override.
+    // A retention sidecar is only a warning that raw caches may differ from the
+    // published matrix. It never authorizes trusting a canonical row or an override.
     let published: Map<string, Verdict> | undefined
-    const corrected = correctedCells(path.join(path.dirname(CACHE_DIR), 'reviewed-corrections', `${cat.id}.json`))
-    // Re-judging a corrected product would replace its reviewed rows with raw output.
-    if (product && corrected && [...corrected].some(cell => cell === '*' || cell.split(':')[0] === product)) {
-      throw new Error(`judge: ${cat.id}/${product} has reviewed corrections; remove its decisions from the ledger and review the new judgments before re-judging`)
-    }
-    if (product && (corrected || fs.existsSync(path.join(CACHE_DIR, 'refresh-retention', cat.id, 'decisions.json')))) {
+    if (product && fs.existsSync(path.join(CACHE_DIR, 'refresh-retention', cat.id, 'decisions.json'))) {
       try {
         const rows = readJson(VerdictSchema.array(), path.join(dataDir, 'verdicts.json'))
         published = new Map(rows.map(row => [`${row.productId}:${row.storyId}`, row]))

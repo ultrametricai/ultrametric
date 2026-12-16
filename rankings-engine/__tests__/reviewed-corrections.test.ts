@@ -140,6 +140,9 @@ describe('reviewed corrections for newly introduced products', { timeout: 60000 
     g.git('add', '.'); g.git('commit', '-qm', 'merge newcomer and its decision'); const merged = g.git('rev-parse', 'HEAD')
     expect(checkEligibility({ arena: 'test', base: merged, root: g.root })).toEqual([])
     expect(checkEligibility({ arena: 'test', base: g.main, root: g.root })).toEqual(['newcomer:story'])
+    // Once merged, the product is on main and a rewritten decision is rejected.
+    g.ledger(g.withdraw({ reviewer: 'changed' }))
+    expect(() => checkEligibility({ arena: 'test', base: merged, root: g.root })).toThrow(/already has accepted rows on main/)
   })
 
   it('refuses a decision once the raw proposal or its inputs change', async () => {

@@ -258,6 +258,19 @@ describe('scoped judge execution', () => {
     expect(snapshot()).toEqual(before)
   })
 
+  it.each([true, false])('protects the corrected target before judging or assembling (batch=%s)', async batch => {
+    write('reviewed-corrections/fixture.json', { decisions: [{ cell: 'p:s1' }] })
+    const untouched = { ...response, productId: 'untouched' }
+    for (const row of [response, untouched]) write(`cache/judge/fixture/${row.productId}/s1.json`, {
+      hash: judge.cellHash(story, pack, judge.PROMPT_VERSION), keyVersion: judge.CELL_HASH_VERSION, verdict: row,
+    })
+    write('fixture/verdicts.json', [verdict({ quality: 3 }), untouched])
+    const before = snapshot()
+    await expect(judge.runJudge({ category: 'fixture', product: 'p', batch })).rejects.toThrow(/reviewed correction/)
+    expect(create).not.toHaveBeenCalled()
+    expect(snapshot()).toEqual(before)
+  })
+
   it('allows a scoped target retention when every untouched canonical row equals its current raw cache', async () => {
     write('cache/refresh-retention/fixture/decisions.json', '{deliberately unreadable ledger')
     const untouched = { ...response, productId: 'untouched' }
