@@ -3,12 +3,16 @@
 Ultrametric Cap Table is built by Ultrametric Inc, which operates this site. This record
 audits the refresh that followed the product's launch. It supplements the
 [2026-12-11 audit](2026-12-11-ultrametric-cap-table-bias-audit.md) and, like it, assigns
-no replacement verdict, quality, score or rank. It was revised on 2026-12-15 after review
-of PR #891. The launch tables and companion JSON preserve the pre-withdrawal results.
+no replacement verdict, quality, score or rank. The launch tables and companion JSON
+preserve the pre-withdrawal results.
 
 ## Reviewed withdrawals
 
 Publication remains on hold for independent review of this affiliated product.
+On 2026-12-15 the author of [PR #891](https://github.com/ultrametricai/ultrametric/pull/891)
+reported human approval for publication. That report predates the withdrawals and
+does not identify the approver.
+
 The [correction ledger](../../rankings-engine/reviewed-corrections/equity-management.json)
 records the original proposal digest, citations and reason for each withdrawal under
 the [review policy](../../policies/REVIEW_POLICY.md#evidence-doctrine-vendor-layer--already-enforced-in-the-engine).
@@ -25,11 +29,10 @@ and the [original judgments](https://github.com/ultrametricai/ultrametric/blob/b
 The engine withdrew these credits without changing raw proposals, evidence or prior
 retention decisions. The [derived rankings](../../open-rankings/equity-management/rankings.json)
 and [process steps](../../open-rankings/step-rankings.json) reflect the withdrawals.
-The product remains first in the arena. Peer verdicts and arena scores are unchanged.
-
-After the withdrawals the product leads the arena on the AI-era index (19.9) and on coverage
-score (17.6); Carta is second at 14.1. On "Choose cap table tool" it is fourth of nine. The
-founder approved publication on PR #891 on 2026-12-15. The companion JSON lists each
+Peer verdicts and arena scores are unchanged. Ultrametric Cap Table leads the arena
+on the AI-era index (19.9) and coverage (17.6). Carta is second on the AI-era index
+at 14.1. Ultrametric Cap Table ranks fourth of nine on "Choose cap table tool".
+The [companion JSON](2026-12-12-ultrametric-cap-table-bias-audit.json) lists each
 withdrawal and the ledger digest.
 
 ## What ran
