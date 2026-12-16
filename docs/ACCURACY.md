@@ -215,6 +215,28 @@ its author allowlist to adopt them. Radar additionally accepts its explicitly co
 Content App bot on scan and bring-up branches; see [radar publication identity](VENDOR-RADAR.md#automatic-checks-and-publication-identity).
 Its data-repair scope remains separate from story-runner.
 
+## Reviewed corrections for new products
+
+Reconciliation and the withdrawal planner both start from an accepted row on main, so
+neither can lower a cell of a product introduced in the same pull request. For that case a
+reviewer records decisions in `rankings-engine/reviewed-corrections/<arena>.json`, then runs
+`pnpm exec tsx rankings-engine/scripts/apply-reviewed-corrections.ts --category ARENA`
+followed by `derive` and the generators.
+
+Each decision names the cell, the raw proposal it corrects (its cache file digest and
+verdict fields), the corrected verdict, quality and confidence, the evidence the corrected
+row keeps, the cited items the reviewer found insufficient, the reason, the reviewer, the
+date, and `introducedAfter`: a main commit, ancestor of the checkout, at which the product
+had no verdict rows in the arena. A decision can only lower credit, and the published row
+must pass the judge's verdict rules. Its rationale begins
+`Reviewed correction (<date>, <reviewer>):`. The raw cache stays unchanged.
+
+`pnpm test` checks every committed ledger against the current evidence, judge caches and
+published verdicts. A re-judge that changes the raw proposal invalidates its decision, so
+the cell needs a new review. A ledger blocks product-scoped judging over its cells, as a
+retention sidecar does. A cell cannot carry both a retained reconciliation decision and a
+reviewed correction.
+
 ## Internal refresh merge policy
 
 Story-runner and vendor-radar use the existing native auto-merge path with the repository's

@@ -353,10 +353,12 @@ export async function runJudge({ category, product, batch }: { category?: string
     matchedCategories.add(cat.id)
     clearJudgeFailure(cat.id)
 
-    // A retention sidecar is only a warning that raw caches may differ from the
-    // published matrix. It never authorizes trusting a canonical row or an override.
+    // A retention sidecar or reviewed corrections ledger is only a warning that raw
+    // caches may differ from the published matrix. Neither authorizes trusting a
+    // canonical row or an override.
     let published: Map<string, Verdict> | undefined
-    if (product && fs.existsSync(path.join(CACHE_DIR, 'refresh-retention', cat.id, 'decisions.json'))) {
+    if (product && (fs.existsSync(path.join(CACHE_DIR, 'refresh-retention', cat.id, 'decisions.json'))
+        || fs.existsSync(path.join(path.dirname(CACHE_DIR), 'reviewed-corrections', `${cat.id}.json`)))) {
       try {
         const rows = readJson(VerdictSchema.array(), path.join(dataDir, 'verdicts.json'))
         published = new Map(rows.map(row => [`${row.productId}:${row.storyId}`, row]))

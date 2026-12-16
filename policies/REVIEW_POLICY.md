@@ -33,8 +33,10 @@ because it has several playbooks — coverage is tracked per scenario and locale
   present in the candidate's evidence for the exact product and capability. Remove an
   unsupported addition instead of acquiring evidence to justify it. Preserve recorded
   observations, raw model outputs and exact-head provenance. Scored-cell corrections use
-  the reviewed reconciliation or withdrawal path; if that path cannot represent the
-  correction, keep publication blocked and report the limitation. Sparse sources may yield
+  the reviewed reconciliation or withdrawal path. For a product with no accepted rows on
+  main, a reviewer records the correction in `rankings-engine/reviewed-corrections/<arena>.json`
+  (see `docs/ACCURACY.md`). If no path can represent the correction, keep publication
+  blocked and report the limitation. Sparse sources may yield
   few or no extracted stories; a count quota never supplies evidence.
 - **Owner-product bias audits.** Products affiliated with the maintainers (Foreloop, AFK,
   Ultrametric) carry affiliation disclosure on every surface and receive adversarial bias
