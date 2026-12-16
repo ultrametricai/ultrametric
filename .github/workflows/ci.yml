@@ -157,6 +157,11 @@ jobs:
         if: steps.fastpath.outputs.docs_only != 'true'
         run: pnpm tsx rankings-engine/scripts/recompute-check.ts
 
+      # Check new product eligibility and renewals against the merge base with main.
+      - name: Reviewed corrections eligibility
+        if: github.event_name == 'pull_request' && steps.fastpath.outputs.docs_only != 'true'
+        run: pnpm exec tsx rankings-engine/scripts/check-reviewed-corrections.ts origin/main
+
   # Keep the existing check name as the aggregate gate. always() prevents a failed,
   # cancelled, or skipped dependency from silently skipping this check.
   ci:
