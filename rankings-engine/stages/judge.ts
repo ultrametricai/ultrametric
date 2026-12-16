@@ -350,6 +350,11 @@ export async function runJudge({ category, product, batch }: { category?: string
     const targets = products.filter((p) => !product || p.id === product)
     matched += targets.length
     if (!targets.length) return []
+    // Both scoped and category runs assemble every row from raw caches.
+    // Stop before paid calls or writes until those decisions can be revalidated.
+    if (fs.existsSync(path.join(path.dirname(CACHE_DIR), 'reviewed-corrections', `${cat.id}.json`))) {
+      throw new Error(`judge: ${cat.id} has reviewed corrections. Review the ledger before rejudging this arena.`)
+    }
     matchedCategories.add(cat.id)
     clearJudgeFailure(cat.id)
 

@@ -242,6 +242,23 @@ export function prepareRetainedRepair({ arena, main, candidate, targets, root = 
   }
 }
 
+/**
+ * Read-only: the arena's retention ledger and the identity of the current snapshot with
+ * some published rows substituted. Reviewed corrections use it to prove that the retained
+ * snapshot is unchanged apart from the corrected cells. Returns null without a ledger.
+ */
+export function retentionIdentityWith({ arena, root = process.cwd(), substitute }: {
+  arena: string; root?: string; substitute: (rows: Verdict[]) => Verdict[];
+}): { ledger: z.infer<typeof Ledger>; identity: string } | null {
+  if (!identifier.test(arena)) throw new Error('Invalid arena')
+  const { read, load, ledgerPath } = retentionContext(arena, root)
+  const raw = read(null, ledgerPath, true)
+  if (raw === null) return null
+  const ledger = Ledger.parse(raw)
+  const snapshot = load(null)
+  return { ledger, identity: identity({ ...snapshot, rows: substitute(snapshot.rows) }) }
+}
+
 /** Maintainer integration only: preserve an authenticated snapshot and import reviewed products.
  * This does not reconcile judgments or permit edits to either snapshot's inputs.
  */
