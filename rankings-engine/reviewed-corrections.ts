@@ -50,6 +50,7 @@ const Base = {
   reason: z.string().min(20),
   reviewer: z.string().min(1),
   decidedOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  previousDecisionSha256: z.string().regex(/^[a-f0-9]{64}$/).optional(),
 }
 
 export const ReviewedDecisionSchema = z.discriminatedUnion('kind', [
@@ -133,6 +134,8 @@ function checkProposal(ctx: Context, arena: string, decision: ReviewedDecision):
     fail('recorded proposal does not match the raw judge proposal')
   }
   if (raw.verdict !== 'full' && raw.verdict !== 'partial') fail('only full or partial proposals can be corrected')
+  const violation = validateVerdictRules(raw, pack, story)
+  if (violation) fail(`raw proposal breaks the verdict rules: ${violation}`)
   const supporting = [...new Set((raw.support?.citations ?? []).map(citation => citation.evidenceId))].sort()
   if (!supporting.length) fail('the raw proposal has no structured support to review')
   const named = decision.kind === 'withdraw' ? decision.reviewedEvidenceIds : decision.excludedEvidenceIds
@@ -149,6 +152,7 @@ function checkProposal(ctx: Context, arena: string, decision: ReviewedDecision):
 function checkCorrected(ctx: Context, arena: string, checked: Checked, row: Verdict) {
   const fail = (message: string): never => { throw new ReviewedCorrectionError(`${arena}/${checked.decision.cell}: ${message}`) }
   if (row.productId !== checked.raw.productId || row.storyId !== checked.raw.storyId) fail('corrected row names another cell')
+  if (!row.support) fail('current judgments require structured support')
   if (rank[row.verdict] === undefined || rank[row.verdict] > rank[checked.raw.verdict] || row.quality > checked.raw.quality) {
     fail('a correction may not raise the verdict or quality')
   }
@@ -218,41 +222,78 @@ export function verifyReviewedCorrections({ arena, root = process.cwd() }: { are
   return ledger.decisions.map(item => item.cell)
 }
 
-/** Products that have verdict rows in the arena at a Git ref. */
-export function productsAt(arena: string, ref: string, root = process.cwd()): Set<string> {
-  let text: string
-  try {
-    text = execFileSync('git', ['show', `${ref}:open-rankings/${arena}/verdicts.json`], { cwd: root, encoding: 'utf8', stdio: 'pipe', maxBuffer: 128 * 1024 * 1024 })
-  } catch {
-    return new Set() // The arena does not exist at that ref.
-  }
-  return new Set(VerdictSchema.array().parse(JSON.parse(text)).map(row => row.productId))
+// A missing tree entry means the file was absent. An unreadable tree or blob
+// must stop validation, since it cannot establish a product's eligibility.
+function atBase(root: string, base: string, file: string): unknown {
+  if (!/^[0-9a-f]{40}$/.test(base)) throw new ReviewedCorrectionError('Expected a pinned merge base')
+  const git = (...args: string[]) => execFileSync('git', args, {
+    cwd: root, encoding: 'utf8', stdio: 'pipe', maxBuffer: 128 * 1024 * 1024,
+  })
+  const entry = git('ls-tree', base, '--', file)
+  if (!entry) return undefined
+  if (!entry.startsWith('100644 blob ')) throw new ReviewedCorrectionError(`Expected a regular file at ${base}:${file}`)
+  return JSON.parse(git('show', `${base}:${file}`))
 }
 
-/**
- * Rejects decisions for products that already have verdict rows at `base` (the merge base
- * with main). Only decisions added or changed since `base` are checked, so merged
- * decisions stay valid after their product reaches main.
- */
-export function checkEligibility({ arena, base, root = process.cwd() }: { arena: string; base: string; root?: string }): string[] {
-  const ctx = context(arena, root)
-  const ledger = readLedger(ctx, arena)
-  if (!ledger) return []
-  let before: ReviewedLedger | null = null
-  try {
-    const text = execFileSync('git', ['show', `${base}:${ledgerPath(arena)}`], { cwd: root, encoding: 'utf8', stdio: 'pipe' })
-    before = ReviewedLedgerSchema.parse(JSON.parse(text))
-  } catch {
-    before = null
+export function decisionDigest(decision: ReviewedDecision): string {
+  return createHash('sha256').update(JSON.stringify(ReviewedDecisionSchema.parse(decision))).digest('hex')
+}
+
+function checkCeiling(cell: string, row: Verdict, prior?: Verdict) {
+  if (prior && (rank[row.verdict] === undefined || rank[prior.verdict] === undefined
+      || rank[row.verdict] > rank[prior.verdict] || row.quality > prior.quality)) {
+    throw new ReviewedCorrectionError(`${cell}: a renewal cannot raise accepted credit`)
   }
-  const onMain = productsAt(arena, base, root)
+}
+
+function eligibility(ctx: Context, arena: string, base: string, root: string, ledger: ReviewedLedger | null) {
+  const data = atBase(root, base, ledgerPath(arena))
+  const before = data === undefined ? undefined : ReviewedLedgerSchema.parse(data)
+  if (before && before.arena !== arena) throw new ReviewedCorrectionError('Mismatched base ledger')
+  if (before?.decisions.some(d => !ledger?.decisions.some(item => item.cell === d.cell))) {
+    throw new ReviewedCorrectionError(`${arena}: missing accepted decision`)
+  }
   const checked: string[] = []
-  for (const decision of ledger.decisions) {
-    if (before?.decisions.some(item => equal(item, decision))) continue
-    if (onMain.has(decision.cell.split(':')[0])) {
-      throw new ReviewedCorrectionError(`${arena}/${decision.cell}: the product already has accepted rows on main; use the reconciliation or withdrawal path`)
+  const renewals = new Map<string, Verdict>()
+  const rows = atBase(root, base, `${ctx.dir}/verdicts.json`)
+  const onMain = rows === undefined ? [] : VerdictSchema.array().parse(rows)
+  for (const decision of ledger?.decisions ?? []) {
+    const accepted = before?.decisions.find(item => item.cell === decision.cell)
+    if (accepted && equal(accepted, decision)) {
+      const prior = onMain.find(row => cellKey(row) === decision.cell)
+      const current = ctx.rows.find(row => cellKey(row) === decision.cell)
+      if (!prior || !equal(current, prior)) throw new ReviewedCorrectionError(`${decision.cell}: accepted correction changed without review`)
+      continue
+    }
+    const [productId, storyId] = decision.cell.split(':')
+    if (accepted && decision.previousDecisionSha256) {
+      if (decision.previousDecisionSha256 !== decisionDigest(accepted)) {
+        throw new ReviewedCorrectionError(`${decision.cell}: does not match previous decision`)
+      }
+      const prior = onMain.find(row => cellKey(row) === decision.cell)
+      if (!prior) throw new ReviewedCorrectionError(`${decision.cell}: missing prior verdict`)
+      const cache = judgeCachePath(arena, productId, storyId)
+      if (accepted.proposal.cacheSha256 === decision.proposal.cacheSha256
+          || equal(CacheSchema.parse(atBase(root, base, cache)), CacheSchema.parse(ctx.readJson(cache)))) {
+        throw new ReviewedCorrectionError(`${decision.cell}: renewal requires a changed proposal`)
+      }
+      renewals.set(decision.cell, prior)
+    } else if (decision.previousDecisionSha256 || accepted || onMain.some(row => row.productId === productId)) {
+      throw new ReviewedCorrectionError(`${arena}/${decision.cell}: the product already has accepted rows on main or the previous decision is missing`)
     }
     checked.push(decision.cell)
+  }
+  return { checked, renewals }
+}
+
+/** Check new products and renewed decisions against the independently selected merge base. */
+export function checkEligibility({ arena, base, root = process.cwd() }: { arena: string; base: string; root?: string }): string[] {
+  const ctx = context(arena, root)
+  const { checked, renewals } = eligibility(ctx, arena, base, root, readLedger(ctx, arena))
+  for (const [cell, prior] of renewals) {
+    const row = ctx.rows.find(item => cellKey(item) === cell)
+    if (!row) throw new ReviewedCorrectionError(`${cell}: missing renewed verdict`)
+    checkCeiling(cell, row, prior)
   }
   return checked
 }
@@ -260,7 +301,7 @@ export function checkEligibility({ arena, base, root = process.cwd() }: { arena:
 /**
  * Writes each decision's corrected row into verdicts.json. Exclusions are re-judged with
  * `judgeCell` when their reduced-pack cache is missing or stale. A target row must
- * currently equal its raw proposal or its correction; every other row is left as it is.
+ * equal its raw proposal, its correction or the exact prior row for a renewal.
  */
 export async function applyReviewedCorrections({ arena, base, judgeCell, root = process.cwd() }: {
   arena: string; base: string; judgeCell: CellJudge; root?: string;
@@ -268,7 +309,7 @@ export async function applyReviewedCorrections({ arena, base, judgeCell, root = 
   const ctx = context(arena, root)
   const ledger = readLedger(ctx, arena)
   if (!ledger) throw new ReviewedCorrectionError(`No reviewed corrections ledger at ${ledgerPath(arena)}`)
-  checkEligibility({ arena, base, root })
+  const { renewals } = eligibility(ctx, arena, base, root, ledger)
   const plan: { checked: Checked; row: Verdict; cache?: { file: string; value: unknown } }[] = []
   for (const decision of ledger.decisions) {
     const checked = checkProposal(ctx, arena, decision)
@@ -291,7 +332,9 @@ export async function applyReviewedCorrections({ arena, base, judgeCell, root = 
       }
     }
     checkCorrected(ctx, arena, checked, row)
-    if (!equal(published, checked.raw) && !equal(published, row)) {
+    const prior = renewals.get(decision.cell)
+    checkCeiling(decision.cell, row, prior)
+    if (!equal(published, checked.raw) && !equal(published, row) && !(prior && equal(published, prior))) {
       throw new ReviewedCorrectionError(`${arena}/${decision.cell}: published verdict is neither the raw proposal nor its correction`)
     }
     plan.push({ checked, row, cache })
@@ -300,7 +343,7 @@ export async function applyReviewedCorrections({ arena, base, judgeCell, root = 
   // Every decision is checked before anything is written.
   const write = (file: string, value: unknown) => {
     fs.mkdirSync(path.dirname(file), { recursive: true })
-    fs.writeFileSync(`${file}.tmp`, JSON.stringify(value, null, 2) + '\n')
+    fs.writeFileSync(`${file}.tmp`, JSON.stringify(value, null, 2) + '\n', { flag: 'wx' })
     fs.renameSync(`${file}.tmp`, file)
   }
   for (const item of plan) if (item.cache) write(item.cache.file, item.cache.value)
@@ -310,8 +353,14 @@ export async function applyReviewedCorrections({ arena, base, judgeCell, root = 
 }
 
 /** Arenas with a committed reviewed corrections ledger. */
-export function ledgerArenas(root = process.cwd()): string[] {
-  const dir = path.join(root, 'rankings-engine/reviewed-corrections')
-  if (!fs.existsSync(dir)) return []
-  return fs.readdirSync(dir).filter(name => name.endsWith('.json')).map(name => name.replace(/\.json$/, '')).sort()
+export function ledgerArenas(root = process.cwd(), base?: string): string[] {
+  const rel = 'rankings-engine/reviewed-corrections'
+  const dir = path.join(root, rel)
+  const files = new Set(fs.existsSync(dir) ? fs.readdirSync(dir) : [])
+  if (base !== undefined) {
+    if (!/^[a-f0-9]{40}$/.test(base)) throw new ReviewedCorrectionError('Expected a pinned merge base')
+    const paths = execFileSync('git', ['ls-tree', '-r', '--name-only', base, '--', rel], { cwd: root, encoding: 'utf8' })
+    for (const file of paths.split('\n')) if (file) files.add(path.basename(file))
+  }
+  return [...files].filter(name => name.endsWith('.json')).map(name => name.replace(/\.json$/, '')).sort()
 }

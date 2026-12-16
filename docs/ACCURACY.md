@@ -239,9 +239,11 @@ its verdict, quality, confidence, rationale and evidence ids), the reason, the r
 the date. The raw judge cache stays unchanged. A correction may not raise the verdict or
 quality, and the published row must pass the judge's verdict rules.
 
-Pull-request CI runs `check-reviewed-corrections.ts`, which rejects any decision added or
-changed since the merge base with main whose product already has verdict rows there.
-Decisions already on main are not rechecked, so they stay valid after their product merges.
+Pull-request CI runs `check-reviewed-corrections.ts`. A first decision requires a product
+with no verdict rows at the merge base with main. Accepted decisions stay in the ledger.
+To renew a decision after a raw judgment changes, set `previousDecisionSha256` to
+`decisionDigest` of the decision for that cell at the merge base. The renewal must
+match the new raw judgment and cannot raise the previously published verdict or quality.
 `pnpm test` checks every committed ledger against the current evidence, caches and published
 verdicts without using Git history. A re-judge or evidence change that alters the raw
 proposal or the reduced pack invalidates the decision, and the cell needs a new review.

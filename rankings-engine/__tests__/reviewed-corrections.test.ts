@@ -9,7 +9,7 @@ import { CELL_HASH_VERSION, PROMPT_VERSION, cellHash } from '../stages/judge'
 import { retentionIdentityWith } from '../refresh-reconciliation'
 import {
   applyReviewedCorrections, checkEligibility, correctionCachePath, ledgerArenas, verifyReviewedCorrections,
-  type CellJudge, type ReviewedDecision,
+  decisionDigest, type CellJudge, type ReviewedDecision,
 } from '../reviewed-corrections'
 
 const story: Story = { id: 'story', title: 'Export the ledger', persona: 'developer', theme: 'core', group: 'core', weight: 2 }
@@ -143,6 +143,57 @@ describe('reviewed corrections for newly introduced products', { timeout: 60000 
     // Once merged, the product is on main and a rewritten decision is rejected.
     g.ledger(g.withdraw({ reviewer: 'changed' }))
     expect(() => checkEligibility({ arena: 'test', base: merged, root: g.root })).toThrow(/already has accepted rows on main/)
+  })
+
+  it('renews only the previous decision for the same cell after its inputs change', async () => {
+    const f = fixture()
+    const first = f.withdraw()
+    f.ledger(first); await f.apply()
+    f.git('add', '.'); f.git('commit', '-qm', 'accept withdrawal')
+    const base = f.git('rev-parse', 'HEAD')
+    const apply = () => applyReviewedCorrections({ root: f.root, arena: 'test', base, judgeCell: f.judge })
+    const renewed = { previousDecisionSha256: decisionDigest(first), reason: 'The new excerpt still does not demonstrate customer signing.' }
+    f.ledger(f.withdraw(renewed))
+    await expect(apply()).rejects.toThrow(/changed proposal/)
+    const updated = [...pack, { ...docs, id: 'docs-3', excerpt: 'New documentation.' }]
+    f.write(`${f.dir}/evidence/newcomer.json`, updated)
+    f.saveCache('newcomer', proposal, updated)
+    f.ledger(f.withdraw({ ...renewed, previousDecisionSha256: 'a'.repeat(64) }))
+    await expect(apply()).rejects.toThrow(/previous decision/)
+    f.ledger(f.exclude(renewed))
+    await expect(f.apply()).rejects.toThrow(/previous decision/)
+    await expect(apply()).rejects.toThrow(/cannot raise/)
+    f.judge.mockClear()
+    f.ledger(f.withdraw(renewed))
+    expect(await apply()).toEqual(['newcomer:story'])
+    expect(f.verify()).toEqual(['newcomer:story'])
+    expect(checkEligibility({ arena: 'test', root: f.root, base })).toEqual(['newcomer:story'])
+    expect(f.judge).not.toHaveBeenCalled()
+    fs.unlinkSync(path.join(f.root, 'rankings-engine/reviewed-corrections/test.json'))
+    expect(ledgerArenas(f.root, base)).toEqual(['test'])
+    expect(() => checkEligibility({ arena: 'test', root: f.root, base })).toThrow(/missing accepted decision/)
+  })
+
+  it('rejects a missing base instead of treating the entire arena as new', async () => {
+    const f = fixture(); f.ledger(f.withdraw())
+    expect(() => checkEligibility({ arena: 'test', root: f.root, base: 'a'.repeat(40) })).toThrow()
+  })
+
+  it('rejects changes to a published exclusion under an unchanged decision', async () => {
+    const f = fixture(); f.ledger(f.exclude()); await f.apply()
+    f.git('add', '.'); f.git('commit', '-qm', 'accept exclusion')
+    const base = f.git('rev-parse', 'HEAD')
+    const altered = { ...rejudged, quality: 4 }
+    f.write(`${f.dir}/verdicts.json`, [peer('existing'), altered])
+    const cache = correctionCachePath('test', 'newcomer', 'story')
+    f.write(cache, { ...f.read(cache), verdict: altered })
+    expect(() => checkEligibility({ arena: 'test', root: f.root, base })).toThrow(/changed without review/)
+  })
+
+  it('rejects reduced judgments without structured support', async () => {
+    const f = fixture(); f.ledger(f.exclude())
+    await expect(f.apply(async () => ({ ...rejudged, support: undefined }))).rejects.toThrow(/structured support/)
+    expect(f.exists(correctionCachePath('test', 'newcomer', 'story'))).toBe(false)
   })
 
   it('refuses a decision once the raw proposal or its inputs change', async () => {
