@@ -27,6 +27,11 @@ retention decisions. The [derived rankings](../../open-rankings/equity-managemen
 and [process steps](../../open-rankings/step-rankings.json) reflect the withdrawals.
 The product remains first in the arena. Peer verdicts and arena scores are unchanged.
 
+After the withdrawals the product leads the arena on the AI-era index (19.9) and on coverage
+score (17.6); Carta is second at 14.1. On "Choose cap table tool" it is fourth of nine. The
+founder approved publication on PR #891 on 2026-12-15. The companion JSON lists each
+withdrawal and the ledger digest.
+
 ## What ran
 
 `products.json` changed in two places: `urls.site` moved from
