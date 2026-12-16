@@ -253,12 +253,15 @@ describe('scoped judge execution', () => {
     })
     write('fixture/verdicts.json', [response, verdict({ productId: 'untouched', quality: 3 })])
     const before = snapshot()
-    await expect(judge.runJudge({ category: 'fixture', product: 'p' })).rejects.toThrow(/reviewed category run/)
+    await expect(judge.runJudge({ category: 'fixture', product: 'p' })).rejects.toThrow(/reviewed corrections/)
     expect(create).not.toHaveBeenCalled()
     expect(snapshot()).toEqual(before)
   })
 
-  it.each([true, false])('protects the corrected target before judging or assembling (batch=%s)', async batch => {
+  it.each([
+    { product: 'p', batch: true }, { product: 'p', batch: false },
+    { product: undefined, batch: true }, { product: undefined, batch: false },
+  ])('protects the corrected target before judging or assembling (%o)', async ({ product, batch }) => {
     write('reviewed-corrections/fixture.json', { decisions: [{ cell: 'p:s1' }] })
     const untouched = { ...response, productId: 'untouched' }
     for (const row of [response, untouched]) write(`cache/judge/fixture/${row.productId}/s1.json`, {
@@ -266,7 +269,7 @@ describe('scoped judge execution', () => {
     })
     write('fixture/verdicts.json', [verdict({ quality: 3 }), untouched])
     const before = snapshot()
-    await expect(judge.runJudge({ category: 'fixture', product: 'p', batch })).rejects.toThrow(/reviewed correction/)
+    await expect(judge.runJudge({ category: 'fixture', product, batch })).rejects.toThrow(/reviewed correction/)
     expect(create).not.toHaveBeenCalled()
     expect(snapshot()).toEqual(before)
   })

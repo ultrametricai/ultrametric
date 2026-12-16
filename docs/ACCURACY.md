@@ -246,9 +246,9 @@ Decisions already on main are not rechecked, so they stay valid after their prod
 verdicts without using Git history. A re-judge or evidence change that alters the raw
 proposal or the reduced pack invalidates the decision, and the cell needs a new review.
 
-Product-scoped judging stops before model calls in an arena with reviewed corrections,
-because assembly rewrites the whole verdict matrix from raw caches; use `judge-preview` or a
-reviewed category run there. A cell cannot carry both
+Both product and category judging stop before model calls in an arena with reviewed
+corrections because assembly rewrites the whole verdict matrix from raw caches.
+A cell cannot carry both
 a retained reconciliation decision and a reviewed correction. When an arena has a retention
 ledger, verification restores the corrected cells to their raw proposals and requires the
 ledger to authenticate that snapshot. Scheduled refreshes and repairs stop for such an arena

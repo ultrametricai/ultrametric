@@ -350,10 +350,10 @@ export async function runJudge({ category, product, batch }: { category?: string
     const targets = products.filter((p) => !product || p.id === product)
     matched += targets.length
     if (!targets.length) return []
-    // Assembly replaces the entire matrix from raw caches, including the target.
-    // No product scope can preserve an arena's reviewed corrections that way.
-    if (product && fs.existsSync(path.join(path.dirname(CACHE_DIR), 'reviewed-corrections', `${cat.id}.json`))) {
-      throw new Error(`judge: ${cat.id} has reviewed corrections. Use judge-preview or a reviewed category run.`)
+    // Both scoped and category runs assemble every row from raw caches.
+    // Stop before paid calls or writes until those decisions can be revalidated.
+    if (fs.existsSync(path.join(path.dirname(CACHE_DIR), 'reviewed-corrections', `${cat.id}.json`))) {
+      throw new Error(`judge: ${cat.id} has reviewed corrections. Review the ledger before rejudging this arena.`)
     }
     matchedCategories.add(cat.id)
     clearJudgeFailure(cat.id)
