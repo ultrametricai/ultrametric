@@ -44,6 +44,7 @@ function fixture() {
   write(`${dir}/products.json`, [product('existing')]); write(`${dir}/stories.json`, [story])
   write(`${dir}/evidence/existing.json`, pack); write(`${dir}/verdicts.json`, [peer('existing')]); saveCache('existing', peer('existing'))
   git('add', '.'); git('commit', '-qm', 'main'); const main = git('rev-parse', 'HEAD')
+  git('update-ref', 'refs/remotes/origin/main', main)
   // The change under review introduces "newcomer".
   write(`${dir}/products.json`, [product('existing'), product('newcomer')])
   write(`${dir}/evidence/newcomer.json`, pack); saveCache('newcomer', proposal)
@@ -88,6 +89,36 @@ describe('reviewed corrections for newly introduced products', { timeout: 60000 
     f.apply()
     expect(f.read(`${f.dir}/verdicts.json`)[1]).toMatchObject({ verdict: 'none', quality: 0, evidenceIds: [], support: { relation: 'absent', coverage: 'none', citations: [] } })
     expect(f.verify()).toEqual(['newcomer:story'])
+  })
+
+  it('rejects an older ancestor when main already contains the product', () => {
+    const f = fixture(); f.ledger(f.decision())
+    const raw = f.read(`${f.dir}/verdicts.json`)
+    f.git('update-ref', 'refs/remotes/origin/main', 'HEAD')
+    expect(() => f.apply()).toThrow(/already had accepted rows/)
+    expect(f.read(`${f.dir}/verdicts.json`)).toEqual(raw)
+    expect(() => f.verify()).toThrow(/already had accepted rows/)
+  })
+
+  it('verifies the original decision after landing and rejects a later rewrite', () => {
+    const f = fixture(); f.ledger(f.decision()); f.apply()
+    f.git('add', '.'); f.git('commit', '-qm', 'accept correction')
+    f.git('update-ref', 'refs/remotes/origin/main', 'HEAD')
+    expect(f.verify()).toEqual(['newcomer:story'])
+    f.ledger(f.decision({ reviewer: 'changed' }))
+    expect(() => f.verify()).toThrow(/already had accepted rows/)
+  })
+
+  it('fails closed in a shallow checkout and verifies after fetching history', () => {
+    const f = fixture(); f.ledger(f.decision()); f.apply()
+    f.git('add', '.'); f.git('commit', '-qm', 'accept correction')
+    f.git('branch', '-M', 'main')
+    const shallow = path.join(f.root, 'shallow')
+    f.git('clone', '-q', '--depth=1', '--no-local', f.root, shallow)
+    const verify = () => verifyReviewedCorrections({ arena: 'test', root: shallow })
+    expect(() => verify()).toThrow(/shallow|not an ancestor/)
+    f.git('-C', shallow, 'fetch', '--unshallow', 'origin')
+    expect(verify()).toEqual(['newcomer:story'])
   })
 
   it('returns no cells when an arena has no ledger', () => {
@@ -151,6 +182,23 @@ describe('reviewed corrections for newly introduced products', { timeout: 60000 
     expect(() => f.apply()).toThrow(/more than once/)
     f.write('rankings-engine/reviewed-corrections/test.json', { version: 1, arena: 'other', decisions: [f.decision()] })
     expect(() => f.apply()).toThrow(/names arena other/)
+  })
+
+  it('refuses a separate retained cell before changing the arena identity', () => {
+    const f = fixture(); f.ledger(f.decision())
+    const before = f.read(`${f.dir}/verdicts.json`)
+    f.write('rankings-engine/cache/refresh-retention/test/decisions.json', {
+      version: 2, arena: 'test', identity: 'a'.repeat(64),
+      retained: [{ cell: 'existing:story', origin: f.main, decisionBaseline: f.main }],
+    })
+    expect(() => f.apply()).toThrow(/retained reconciliation/)
+    expect(f.read(`${f.dir}/verdicts.json`)).toEqual(before)
+  })
+
+  it('rejects a lower quality that keeps the very citation marked insufficient', () => {
+    const f = fixture()
+    f.ledger(f.decision({ evidenceIds: ['docs-1', 'docs-2'] }))
+    expect(() => f.apply()).toThrow(/insufficient/)
   })
 })
 

@@ -226,16 +226,20 @@ followed by `derive` and the generators.
 Each decision names the cell, the raw proposal it corrects (its cache file digest and
 verdict fields), the corrected verdict, quality and confidence, the evidence the corrected
 row keeps, the cited items the reviewer found insufficient, the reason, the reviewer, the
-date, and `introducedAfter`: a main commit, ancestor of the checkout, at which the product
-had no verdict rows in the arena. A decision can only lower credit, and the published row
+date, and `introducedAfter`, a shared ancestor of the checkout and main where the product
+had no verdict rows in the arena. Fetch the full history of `origin/main` before applying
+or verifying a decision. New decisions require the product to be absent from both main's
+verdicts and the merge base. Later checks replay the exact decision recorded on main.
+Each original citation is either kept or marked insufficient. A decision can only lower
+credit, and the published row
 must pass the judge's verdict rules. Its rationale begins
 `Reviewed correction (<date>, <reviewer>):`. The raw cache stays unchanged.
 
 `pnpm test` checks every committed ledger against the current evidence, judge caches and
 published verdicts. A re-judge that changes the raw proposal invalidates its decision, so
-the cell needs a new review. A ledger blocks product-scoped judging over its cells, as a
-retention sidecar does. A cell cannot carry both a retained reconciliation decision and a
-reviewed correction.
+the cell needs a new review. A ledger blocks product-scoped judging for the arena because
+assembly rewrites the entire verdict matrix. An arena with a retention ledger cannot use
+this path. Its digest covers every row, including rows outside the correction.
 
 ## Internal refresh merge policy
 

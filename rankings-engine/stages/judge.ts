@@ -350,15 +350,18 @@ export async function runJudge({ category, product, batch }: { category?: string
     const targets = products.filter((p) => !product || p.id === product)
     matched += targets.length
     if (!targets.length) return []
+    // Assembly replaces the entire matrix from raw caches, including the target.
+    // No product scope can preserve an arena's reviewed corrections that way.
+    if (product && fs.existsSync(path.join(path.dirname(CACHE_DIR), 'reviewed-corrections', `${cat.id}.json`))) {
+      throw new Error(`judge: ${cat.id} has reviewed corrections. Use judge-preview or a reviewed category run.`)
+    }
     matchedCategories.add(cat.id)
     clearJudgeFailure(cat.id)
 
-    // A retention sidecar or reviewed corrections ledger is only a warning that raw
-    // caches may differ from the published matrix. Neither authorizes trusting a
-    // canonical row or an override.
+    // A retention sidecar is only a warning that raw caches may differ from the
+    // published matrix. It never authorizes trusting a canonical row or an override.
     let published: Map<string, Verdict> | undefined
-    if (product && (fs.existsSync(path.join(CACHE_DIR, 'refresh-retention', cat.id, 'decisions.json'))
-        || fs.existsSync(path.join(path.dirname(CACHE_DIR), 'reviewed-corrections', `${cat.id}.json`)))) {
+    if (product && fs.existsSync(path.join(CACHE_DIR, 'refresh-retention', cat.id, 'decisions.json'))) {
       try {
         const rows = readJson(VerdictSchema.array(), path.join(dataDir, 'verdicts.json'))
         published = new Map(rows.map(row => [`${row.productId}:${row.storyId}`, row]))

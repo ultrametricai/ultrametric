@@ -76,6 +76,20 @@ function context(arena: string, root: string) {
   const readJson = (rel: string) => JSON.parse(fs.readFileSync(file(rel), 'utf8'))
   const git = (...args: string[]) => execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: 'pipe', maxBuffer: 128 * 1024 * 1024 }).trim()
   const dir = `open-rankings/${arena}`
+  // Pin main once, independently of any commit named in the proposed ledger.
+  // Only a missing tree entry means absence. Read and parse errors must propagate.
+  const historical = (ref: string, rel: string) => {
+    const entry = git('ls-tree', ref, '--', rel)
+    if (!entry) return undefined
+    if (!entry.startsWith('100644 blob ')) throw new ReviewedCorrectionError(`Expected a regular file at ${ref}:${rel}`)
+    return JSON.parse(git('show', `${ref}:${rel}`))
+  }
+  let pinnedMain: string | undefined
+  const mainCommit = () => pinnedMain ??= git('rev-parse', '--verify', 'refs/remotes/origin/main^{commit}')
+  const historicalRows = (ref: string) => {
+    const data = historical(ref, `${dir}/verdicts.json`)
+    return data === undefined ? [] : VerdictSchema.array().parse(data)
+  }
   const products = ProductSchema.array().parse(readJson(`${dir}/products.json`))
   const stories = StorySchema.array().parse(readJson(`${dir}/stories.json`))
   const rows = VerdictSchema.array().parse(readJson(`${dir}/verdicts.json`))
@@ -84,17 +98,7 @@ function context(arena: string, root: string) {
     if (!packs.has(productId)) packs.set(productId, EvidenceSchema.array().parse(readJson(`${dir}/evidence/${productId}.json`)))
     return packs.get(productId)!
   }
-  const retained = new Set<string>()
-  if (fs.existsSync(file(retentionPath(arena)))) {
-    try {
-      for (const entry of (readJson(retentionPath(arena)).retained ?? []) as { cell?: unknown }[]) {
-        if (typeof entry.cell === 'string') retained.add(entry.cell)
-      }
-    } catch {
-      throw new ReviewedCorrectionError(`Unreadable retention ledger for ${arena}`)
-    }
-  }
-  return { file, readJson, git, dir, products, stories, rows, pack, retained }
+  return { file, readJson, git, dir, products, stories, rows, pack, mainCommit, historical, historicalRows }
 }
 
 type Context = ReturnType<typeof context>
@@ -125,7 +129,10 @@ function checkDecision(ctx: Context, arena: string, decision: ReviewedDecision):
   const [productId, storyId] = decision.cell.split(':')
   const story = ctx.stories.find(item => item.id === storyId)
   if (!ctx.products.some(item => item.id === productId) || !story) fail('cell is not in the arena catalog')
-  if (ctx.retained.has(decision.cell)) fail('cell already has a retained reconciliation decision')
+  // The retention digest includes every row, even for disjoint products.
+  if (fs.existsSync(ctx.file(retentionPath(arena))) || ctx.historical(ctx.mainCommit(), retentionPath(arena)) !== undefined) {
+    fail('arena has a retained reconciliation ledger covering the entire verdict matrix')
+  }
   const cacheFile = ctx.file(cachePath(arena, productId, storyId))
   if (!fs.existsSync(cacheFile)) fail('raw judge proposal is missing')
   const bytes = fs.readFileSync(cacheFile)
@@ -159,6 +166,11 @@ function checkDecision(ctx: Context, arena: string, decision: ReviewedDecision):
   if (decision.reviewedEvidenceIds.some(id => !raw.evidenceIds.includes(id))) {
     fail('reviewed evidence must be cited in the raw proposal')
   }
+  const insufficient = new Set(decision.reviewedEvidenceIds)
+  if (insufficient.size !== decision.reviewedEvidenceIds.length || decision.evidenceIds.some(id => insufficient.has(id))
+      || raw.evidenceIds.some(id => !insufficient.has(id) && !decision.evidenceIds.includes(id))) {
+    fail('each original citation must be either kept or marked insufficient exactly once')
+  }
   const row = correctedRow(decision, raw, story!)
   const violation = validateVerdictRules(row, pack, story)
   if (violation) fail(`corrected row breaks the verdict rules: ${violation}`)
@@ -168,20 +180,30 @@ function checkDecision(ctx: Context, arena: string, decision: ReviewedDecision):
 function checkIntroduction(ctx: Context, arena: string, decision: ReviewedDecision) {
   const fail = (message: string): never => { throw new ReviewedCorrectionError(`${arena}/${decision.cell}: ${message}`) }
   const productId = decision.cell.split(':')[0]
+  const main = ctx.mainCommit()
+  if (ctx.git('rev-parse', '--is-shallow-repository') === 'true') fail('shallow checkout: fetch the full history of main')
   try {
     ctx.git('merge-base', '--is-ancestor', decision.introducedAfter, 'HEAD')
+    ctx.git('merge-base', '--is-ancestor', decision.introducedAfter, main)
   } catch {
-    fail(`introducedAfter ${decision.introducedAfter} is not an ancestor of HEAD`)
+    fail(`introducedAfter ${decision.introducedAfter} is not an ancestor of both HEAD and main`)
   }
-  let rows: unknown = []
-  try {
-    rows = JSON.parse(ctx.git('show', `${decision.introducedAfter}:${ctx.dir}/verdicts.json`))
-  } catch {
-    rows = [] // The arena did not exist at that commit.
-  }
-  if (!Array.isArray(rows)) fail('verdicts at introducedAfter are malformed')
-  if ((rows as { productId?: unknown }[]).some(row => row.productId === productId)) {
+  const hasProduct = (row: Verdict) => row.productId === productId
+  if (ctx.historicalRows(decision.introducedAfter).some(hasProduct)) {
     fail(`product already had accepted rows at ${decision.introducedAfter}; use the reconciliation or withdrawal path`)
+  }
+  // After publication, only the exact decision already accepted on main can be
+  // replayed. A new or modified decision must concern a product absent on main.
+  const prior = ctx.historical(main, ledgerPath(arena))
+  if (prior !== undefined) {
+    const ledger = ReviewedLedgerSchema.parse(prior)
+    if (ledger.arena !== arena) fail('main ledger names another arena')
+    if (ledger.decisions.some(entry => equal(entry, decision))) return
+  }
+  if (ctx.historicalRows(main).some(hasProduct)) fail('product already had accepted rows on main')
+  const bases = ctx.git('merge-base', '--all', main, 'HEAD').split('\n')
+  if (bases.length !== 1 || ctx.historicalRows(bases[0]).some(hasProduct)) {
+    fail('expected one merge base without accepted rows for this product')
   }
 }
 
@@ -235,7 +257,7 @@ export function applyReviewedCorrections({ arena, root = process.cwd() }: { aren
   }
   const next = ctx.rows.map(item => replacements.get(`${item.productId}:${item.storyId}`) ?? item)
   const target = ctx.file(`${ctx.dir}/verdicts.json`)
-  fs.writeFileSync(`${target}.tmp`, JSON.stringify(next, null, 2) + '\n')
+  fs.writeFileSync(`${target}.tmp`, JSON.stringify(next, null, 2) + '\n', { flag: 'wx' })
   fs.renameSync(`${target}.tmp`, target)
   return [...replacements.keys()]
 }
