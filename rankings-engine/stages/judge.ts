@@ -336,6 +336,18 @@ function currentCachedCell(category: string, product: string, story: Story, evid
   return row
 }
 
+// Cells listed in a reviewed corrections ledger (rankings-engine/reviewed-corrections.ts),
+// read loosely: an unreadable ledger blocks every scoped run in its arena.
+function correctedCells(file: string): Set<string> | null {
+  if (!fs.existsSync(file)) return null
+  try {
+    const parsed = JSON.parse(fs.readFileSync(file, 'utf8')) as { decisions?: { cell?: unknown }[] }
+    return new Set((parsed.decisions ?? []).map(item => item.cell).filter((cell): cell is string => typeof cell === 'string'))
+  } catch {
+    return new Set(['*'])
+  }
+}
+
 export async function runJudge({ category, product, batch }: { category?: string; product?: string; batch?: boolean }): Promise<void> {
 
   let matched = 0
@@ -357,8 +369,12 @@ export async function runJudge({ category, product, batch }: { category?: string
     // caches may differ from the published matrix. Neither authorizes trusting a
     // canonical row or an override.
     let published: Map<string, Verdict> | undefined
-    if (product && (fs.existsSync(path.join(CACHE_DIR, 'refresh-retention', cat.id, 'decisions.json'))
-        || fs.existsSync(path.join(path.dirname(CACHE_DIR), 'reviewed-corrections', `${cat.id}.json`)))) {
+    const corrected = correctedCells(path.join(path.dirname(CACHE_DIR), 'reviewed-corrections', `${cat.id}.json`))
+    // Re-judging a corrected product would replace its reviewed rows with raw output.
+    if (product && corrected && [...corrected].some(cell => cell === '*' || cell.split(':')[0] === product)) {
+      throw new Error(`judge: ${cat.id}/${product} has reviewed corrections; remove its decisions from the ledger and review the new judgments before re-judging`)
+    }
+    if (product && (corrected || fs.existsSync(path.join(CACHE_DIR, 'refresh-retention', cat.id, 'decisions.json')))) {
       try {
         const rows = readJson(VerdictSchema.array(), path.join(dataDir, 'verdicts.json'))
         published = new Map(rows.map(row => [`${row.productId}:${row.storyId}`, row]))

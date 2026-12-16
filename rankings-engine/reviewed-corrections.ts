@@ -3,18 +3,26 @@
 // The refresh reconciliation retains an accepted baseline row, and the reviewed
 // withdrawal planner restores one from main. Neither applies to a product with no
 // accepted row on main yet, so a reviewer who finds an unsupported credit in a new
-// product's first judgment had no recorded path to remove it. This module is that
-// path. A ledger at rankings-engine/reviewed-corrections/<arena>.json lists reviewer
-// decisions; each one lowers a single cell of a product that had no verdict rows in
-// the arena at the recorded main commit.
+// product's first judgment had no recorded path to remove it. A ledger at
+// rankings-engine/reviewed-corrections/<arena>.json records those decisions.
+//
+// A decision never sets a grade by hand. It takes one of two forms:
+//
+// - withdraw: the cited support does not establish the capability, so the credit is
+//   removed. The published row is none, quality 0, with absent support.
+// - exclude: named evidence items do not support this story. The engine's judge
+//   re-judges the cell on the evidence pack without those items, and that model
+//   judgment is published. Its cache lives under
+//   rankings-engine/cache/reviewed-corrections/<arena>/ keyed on the reduced pack.
 //
 // Every decision is bound to the exact raw judge proposal it corrects (the cache file
 // digest and its verdict fields), and that proposal must still be the current-input
-// judgment. The raw cache is never modified. A correction can only lower credit: the
-// verdict rank and quality may not rise, kept evidence must already support the
-// proposal, and the published row must pass the judge's verdict rules. Any evidence,
-// story, rubric or cache change invalidates the decision and fails verification, so a
-// re-judge needs a new review.
+// judgment. Raw judge caches are never modified. Neither form can raise the verdict
+// rank or quality. Any evidence, story, rubric or cache change invalidates the decision.
+//
+// Eligibility (the product had no verdict rows on main) is checked against the merge
+// base with main by check-reviewed-corrections.ts in pull-request CI and by the apply
+// command. Verification of committed ledgers needs no Git history.
 import fs from 'node:fs'
 import path from 'node:path'
 import { createHash } from 'node:crypto'
@@ -23,33 +31,33 @@ import { isDeepStrictEqual as equal } from 'node:util'
 import { z } from 'zod'
 import { EvidenceSchema, ProductSchema, StorySchema, VerdictSchema, type Evidence, type Story, type Verdict } from '../lib/schemas'
 import { CELL_HASH_VERSION, PROMPT_VERSION, cellHash, validateVerdictRules } from './stages/judge'
+import { retentionIdentityWith } from './refresh-reconciliation'
 
 const identifier = /^[a-z0-9][a-z0-9_-]*$/
-const Grade = z.enum(['full', 'partial', 'none'])
-const Confidence = z.enum(['high', 'medium', 'low'])
+const ids = z.array(z.string().min(1)).min(1)
 
-export const ReviewedDecisionSchema = z.object({
+const Base = {
   cell: z.string().regex(/^[a-z0-9][a-z0-9_-]*:[a-z0-9][a-z0-9_-]*$/),
   // The raw judge proposal being corrected. It stays in the judge cache unchanged.
   proposal: z.object({
     cacheSha256: z.string().regex(/^[a-f0-9]{64}$/),
     verdict: z.enum(['full', 'partial']),
     quality: z.number().int().min(0).max(10),
-    confidence: Confidence,
+    confidence: z.enum(['high', 'medium', 'low']),
     rationale: z.string().min(1),
     evidenceIds: z.array(z.string().min(1)),
   }).strict(),
-  corrected: z.object({ verdict: Grade, quality: z.number().int().min(0).max(10), confidence: Confidence }).strict(),
-  // Evidence the corrected row keeps as support: a subset of the proposal's citations.
-  evidenceIds: z.array(z.string().min(1)),
-  // The proposal's cited items the reviewer found do not support the removed credit.
-  reviewedEvidenceIds: z.array(z.string().min(1)).min(1),
   reason: z.string().min(20),
   reviewer: z.string().min(1),
   decidedOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  // Main commit at which the product had no verdict rows in this arena.
-  introducedAfter: z.string().regex(/^[a-f0-9]{40}$/),
-}).strict()
+}
+
+export const ReviewedDecisionSchema = z.discriminatedUnion('kind', [
+  // reviewedEvidenceIds: every supporting citation of the proposal, each found insufficient.
+  z.object({ kind: z.literal('withdraw'), ...Base, reviewedEvidenceIds: ids }).strict(),
+  // excludedEvidenceIds: supporting citations removed from this cell's pack before re-judging.
+  z.object({ kind: z.literal('exclude'), ...Base, excludedEvidenceIds: ids }).strict(),
+])
 
 export const ReviewedLedgerSchema = z.object({
   version: z.literal(1),
@@ -61,20 +69,23 @@ export type ReviewedDecision = z.infer<typeof ReviewedDecisionSchema>
 export type ReviewedLedger = z.infer<typeof ReviewedLedgerSchema>
 
 const CacheSchema = z.object({ hash: z.string(), keyVersion: z.string(), verdict: VerdictSchema })
-const rank = { none: 0, partial: 1, full: 2 } as const
+const rank: Record<string, number> = { none: 0, partial: 1, full: 2 }
 
 export const ledgerPath = (arena: string) => `rankings-engine/reviewed-corrections/${arena}.json`
-const retentionPath = (arena: string) => `rankings-engine/cache/refresh-retention/${arena}/decisions.json`
-const cachePath = (arena: string, productId: string, storyId: string) =>
+const judgeCachePath = (arena: string, productId: string, storyId: string) =>
   `rankings-engine/cache/judge/${arena}/${productId}/${storyId}.json`
+export const correctionCachePath = (arena: string, productId: string, storyId: string) =>
+  `rankings-engine/cache/reviewed-corrections/${arena}/${productId}/${storyId}.json`
 
 export class ReviewedCorrectionError extends Error {}
+
+/** Re-judges one cell on a reduced pack with the engine's judge. Injectable for tests. */
+export type CellJudge = (input: { arena: string; productId: string; productName: string; story: Story; evidence: Evidence[] }) => Promise<Verdict>
 
 function context(arena: string, root: string) {
   if (!identifier.test(arena)) throw new ReviewedCorrectionError(`Invalid arena id: ${arena}`)
   const file = (rel: string) => path.join(root, rel)
   const readJson = (rel: string) => JSON.parse(fs.readFileSync(file(rel), 'utf8'))
-  const git = (...args: string[]) => execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: 'pipe', maxBuffer: 128 * 1024 * 1024 }).trim()
   const dir = `open-rankings/${arena}`
   const products = ProductSchema.array().parse(readJson(`${dir}/products.json`))
   const stories = StorySchema.array().parse(readJson(`${dir}/stories.json`))
@@ -84,57 +95,36 @@ function context(arena: string, root: string) {
     if (!packs.has(productId)) packs.set(productId, EvidenceSchema.array().parse(readJson(`${dir}/evidence/${productId}.json`)))
     return packs.get(productId)!
   }
-  const retained = new Set<string>()
-  if (fs.existsSync(file(retentionPath(arena)))) {
-    try {
-      for (const entry of (readJson(retentionPath(arena)).retained ?? []) as { cell?: unknown }[]) {
-        if (typeof entry.cell === 'string') retained.add(entry.cell)
-      }
-    } catch {
-      throw new ReviewedCorrectionError(`Unreadable retention ledger for ${arena}`)
-    }
-  }
-  return { file, readJson, git, dir, products, stories, rows, pack, retained }
+  return { file, readJson, dir, products, stories, rows, pack }
 }
 
 type Context = ReturnType<typeof context>
+type Checked = { decision: ReviewedDecision; raw: Verdict; story: Story; productName: string; reduced: Evidence[] }
 
-/** The published row a decision produces from its raw proposal. */
-export function correctedRow(decision: ReviewedDecision, raw: Verdict, story: Story): Verdict {
-  const { verdict, quality, confidence } = decision.corrected
-  const rationale = `Reviewed correction (${decision.decidedOn}, ${decision.reviewer}): ${decision.reason}`
-  if (verdict === 'none') {
-    return {
-      productId: raw.productId, storyId: raw.storyId, verdict, quality, confidence, rationale, evidenceIds: [],
-      support: { subject: story.title, relation: 'absent', coverage: 'none', citations: [] },
-    }
-  }
-  const kept = new Set(decision.evidenceIds)
+/** The published row of a withdrawal. */
+export function withdrawnRow(decision: ReviewedDecision, raw: Verdict, story: Story): Verdict {
   return {
-    productId: raw.productId, storyId: raw.storyId, verdict, quality, confidence, rationale,
-    evidenceIds: raw.evidenceIds.filter(id => kept.has(id)),
-    support: {
-      subject: story.title, relation: 'direct', coverage: verdict === 'full' ? 'complete' : 'partial',
-      citations: (raw.support?.citations ?? []).filter(citation => kept.has(citation.evidenceId)),
-    },
+    productId: raw.productId, storyId: raw.storyId, verdict: 'none', quality: 0, confidence: raw.confidence,
+    rationale: `Reviewed withdrawal (${decision.decidedOn}, ${decision.reviewer}): ${decision.reason}`,
+    evidenceIds: [], support: { subject: story.title, relation: 'absent', coverage: 'none', citations: [] },
   }
 }
 
-function checkDecision(ctx: Context, arena: string, decision: ReviewedDecision): { raw: Verdict; row: Verdict } {
+function checkProposal(ctx: Context, arena: string, decision: ReviewedDecision): Checked {
   const fail = (message: string): never => { throw new ReviewedCorrectionError(`${arena}/${decision.cell}: ${message}`) }
   const [productId, storyId] = decision.cell.split(':')
+  const product = ctx.products.find(item => item.id === productId)
   const story = ctx.stories.find(item => item.id === storyId)
-  if (!ctx.products.some(item => item.id === productId) || !story) fail('cell is not in the arena catalog')
-  if (ctx.retained.has(decision.cell)) fail('cell already has a retained reconciliation decision')
-  const cacheFile = ctx.file(cachePath(arena, productId, storyId))
+  if (!product || !story) return fail('cell is not in the arena catalog')
+  const cacheFile = ctx.file(judgeCachePath(arena, productId, storyId))
   if (!fs.existsSync(cacheFile)) fail('raw judge proposal is missing')
   const bytes = fs.readFileSync(cacheFile)
   if (createHash('sha256').update(bytes).digest('hex') !== decision.proposal.cacheSha256) fail('raw judge proposal changed since review')
   const cache = CacheSchema.safeParse(JSON.parse(bytes.toString('utf8')))
-  if (!cache.success) fail('raw judge proposal is malformed')
+  if (!cache.success) return fail('raw judge proposal is malformed')
   const pack = ctx.pack(productId)
-  const raw = cache.data!.verdict
-  if (cache.data!.keyVersion !== CELL_HASH_VERSION || cache.data!.hash !== cellHash(story!, pack, PROMPT_VERSION)) {
+  const raw = cache.data.verdict
+  if (cache.data.keyVersion !== CELL_HASH_VERSION || cache.data.hash !== cellHash(story, pack, PROMPT_VERSION)) {
     fail('raw judge proposal is not the current-input judgment')
   }
   if (raw.productId !== productId || raw.storyId !== storyId) fail('raw judge proposal names another cell')
@@ -143,46 +133,37 @@ function checkDecision(ctx: Context, arena: string, decision: ReviewedDecision):
     fail('recorded proposal does not match the raw judge proposal')
   }
   if (raw.verdict !== 'full' && raw.verdict !== 'partial') fail('only full or partial proposals can be corrected')
-  const { corrected } = decision
-  if (rank[corrected.verdict] > rank[raw.verdict as 'full' | 'partial'] || corrected.quality > raw.quality
-      || (corrected.verdict === raw.verdict && corrected.quality === raw.quality)) {
-    fail('a correction must lower the verdict or quality and never raise either')
+  const supporting = [...new Set((raw.support?.citations ?? []).map(citation => citation.evidenceId))].sort()
+  if (!supporting.length) fail('the raw proposal has no structured support to review')
+  const named = decision.kind === 'withdraw' ? decision.reviewedEvidenceIds : decision.excludedEvidenceIds
+  if (new Set(named).size !== named.length || named.some(id => !supporting.includes(id))) {
+    fail('named evidence must be supporting citations of the raw proposal')
   }
-  if (corrected.verdict === 'none' ? decision.evidenceIds.length > 0 : decision.evidenceIds.length === 0) {
-    fail('none keeps no evidence; full or partial keeps at least one supporting item')
+  if (decision.kind === 'withdraw' && !equal([...named].sort(), supporting)) {
+    fail('a withdrawal reviews every supporting citation of the proposal')
   }
-  const cited = new Set((raw.support?.citations ?? []).map(citation => citation.evidenceId))
-  if (new Set(decision.evidenceIds).size !== decision.evidenceIds.length
-      || decision.evidenceIds.some(id => !raw.evidenceIds.includes(id) || !cited.has(id))) {
-    fail('kept evidence must be cited support in the raw proposal')
-  }
-  if (decision.reviewedEvidenceIds.some(id => !raw.evidenceIds.includes(id))) {
-    fail('reviewed evidence must be cited in the raw proposal')
-  }
-  const row = correctedRow(decision, raw, story!)
-  const violation = validateVerdictRules(row, pack, story)
-  if (violation) fail(`corrected row breaks the verdict rules: ${violation}`)
-  return { raw, row }
+  const excluded = new Set(decision.kind === 'exclude' ? named : [])
+  return { decision, raw, story, productName: product.name, reduced: pack.filter(item => !excluded.has(item.id)) }
 }
 
-function checkIntroduction(ctx: Context, arena: string, decision: ReviewedDecision) {
-  const fail = (message: string): never => { throw new ReviewedCorrectionError(`${arena}/${decision.cell}: ${message}`) }
-  const productId = decision.cell.split(':')[0]
-  try {
-    ctx.git('merge-base', '--is-ancestor', decision.introducedAfter, 'HEAD')
-  } catch {
-    fail(`introducedAfter ${decision.introducedAfter} is not an ancestor of HEAD`)
+function checkCorrected(ctx: Context, arena: string, checked: Checked, row: Verdict) {
+  const fail = (message: string): never => { throw new ReviewedCorrectionError(`${arena}/${checked.decision.cell}: ${message}`) }
+  if (row.productId !== checked.raw.productId || row.storyId !== checked.raw.storyId) fail('corrected row names another cell')
+  if (rank[row.verdict] === undefined || rank[row.verdict] > rank[checked.raw.verdict] || row.quality > checked.raw.quality) {
+    fail('a correction may not raise the verdict or quality')
   }
-  let rows: unknown = []
-  try {
-    rows = JSON.parse(ctx.git('show', `${decision.introducedAfter}:${ctx.dir}/verdicts.json`))
-  } catch {
-    rows = [] // The arena did not exist at that commit.
-  }
-  if (!Array.isArray(rows)) fail('verdicts at introducedAfter are malformed')
-  if ((rows as { productId?: unknown }[]).some(row => row.productId === productId)) {
-    fail(`product already had accepted rows at ${decision.introducedAfter}; use the reconciliation or withdrawal path`)
-  }
+  const violation = validateVerdictRules(row, checked.reduced, checked.story)
+  if (violation) fail(`corrected row breaks the verdict rules: ${violation}`)
+}
+
+function cachedExclusion(ctx: Context, arena: string, checked: Checked): Verdict | null {
+  const { productId, storyId } = checked.raw
+  const file = ctx.file(correctionCachePath(arena, productId, storyId))
+  if (!fs.existsSync(file)) return null
+  const cache = CacheSchema.safeParse(ctx.readJson(correctionCachePath(arena, productId, storyId)))
+  if (!cache.success || cache.data.keyVersion !== CELL_HASH_VERSION
+      || cache.data.hash !== cellHash(checked.story, checked.reduced, PROMPT_VERSION)) return null
+  return cache.data.verdict
 }
 
 function readLedger(ctx: Context, arena: string): ReviewedLedger | null {
@@ -196,48 +177,136 @@ function readLedger(ctx: Context, arena: string): ReviewedLedger | null {
   return ledger
 }
 
+const cellKey = (row: Verdict) => `${row.productId}:${row.storyId}`
+
+// A retention ledger binds the whole arena snapshot. Corrections may sit beside it only on
+// disjoint cells, and only if the snapshot with corrected cells restored to their raw
+// proposals is exactly the snapshot the ledger authenticated.
+function checkRetention(arena: string, root: string, raws: Map<string, Verdict>) {
+  const retention = retentionIdentityWith({
+    arena, root, substitute: rows => rows.map(row => raws.get(cellKey(row)) ?? row),
+  })
+  if (!retention) return
+  const overlap = retention.ledger.retained.filter(entry => raws.has(entry.cell))
+  if (overlap.length) throw new ReviewedCorrectionError(`${arena}: ${overlap.map(entry => entry.cell).join(', ')} already has a retained reconciliation decision`)
+  if (retention.identity !== retention.ledger.identity) {
+    throw new ReviewedCorrectionError(`${arena}: the retention ledger does not authenticate the snapshot beneath the corrections`)
+  }
+}
+
 /**
  * Checks a committed ledger against the current inputs and published verdicts without
- * writing. Returns the corrected cells, or an empty list when the arena has no ledger.
+ * writing or using Git. Returns the corrected cells, or an empty list without a ledger.
  */
 export function verifyReviewedCorrections({ arena, root = process.cwd() }: { arena: string; root?: string }): string[] {
   const ctx = context(arena, root)
   const ledger = readLedger(ctx, arena)
   if (!ledger) return []
+  const raws = new Map<string, Verdict>()
   for (const decision of ledger.decisions) {
-    checkIntroduction(ctx, arena, decision)
-    const { row } = checkDecision(ctx, arena, decision)
-    const published = ctx.rows.find(item => `${item.productId}:${item.storyId}` === decision.cell)
+    const checked = checkProposal(ctx, arena, decision)
+    const row = decision.kind === 'withdraw' ? withdrawnRow(decision, checked.raw, checked.story) : cachedExclusion(ctx, arena, checked)
+    if (!row) throw new ReviewedCorrectionError(`${arena}/${decision.cell}: the re-judged cell for the reduced pack is missing or stale; run apply-reviewed-corrections`)
+    checkCorrected(ctx, arena, checked, row)
+    const published = ctx.rows.find(item => cellKey(item) === decision.cell)
     if (!equal(published, row)) {
       throw new ReviewedCorrectionError(`${arena}/${decision.cell}: published verdict does not match the reviewed correction; run apply-reviewed-corrections`)
     }
+    raws.set(decision.cell, checked.raw)
   }
+  checkRetention(arena, root, raws)
   return ledger.decisions.map(item => item.cell)
 }
 
+/** Products that have verdict rows in the arena at a Git ref. */
+export function productsAt(arena: string, ref: string, root = process.cwd()): Set<string> {
+  let text: string
+  try {
+    text = execFileSync('git', ['show', `${ref}:open-rankings/${arena}/verdicts.json`], { cwd: root, encoding: 'utf8', stdio: 'pipe', maxBuffer: 128 * 1024 * 1024 })
+  } catch {
+    return new Set() // The arena does not exist at that ref.
+  }
+  return new Set(VerdictSchema.array().parse(JSON.parse(text)).map(row => row.productId))
+}
+
 /**
- * Writes each decision's corrected row into verdicts.json. A target row must currently
- * equal its raw proposal or its corrected row; every other row is left as it is.
+ * Rejects decisions for products that already have verdict rows at `base` (the merge base
+ * with main). Only decisions added or changed since `base` are checked, so merged
+ * decisions stay valid after their product reaches main.
  */
-export function applyReviewedCorrections({ arena, root = process.cwd() }: { arena: string; root?: string }): string[] {
+export function checkEligibility({ arena, base, root = process.cwd() }: { arena: string; base: string; root?: string }): string[] {
+  const ctx = context(arena, root)
+  const ledger = readLedger(ctx, arena)
+  if (!ledger) return []
+  let before: ReviewedLedger | null = null
+  try {
+    const text = execFileSync('git', ['show', `${base}:${ledgerPath(arena)}`], { cwd: root, encoding: 'utf8', stdio: 'pipe' })
+    before = ReviewedLedgerSchema.parse(JSON.parse(text))
+  } catch {
+    before = null
+  }
+  const onMain = productsAt(arena, base, root)
+  const checked: string[] = []
+  for (const decision of ledger.decisions) {
+    if (before?.decisions.some(item => equal(item, decision))) continue
+    if (onMain.has(decision.cell.split(':')[0])) {
+      throw new ReviewedCorrectionError(`${arena}/${decision.cell}: the product already has accepted rows on main; use the reconciliation or withdrawal path`)
+    }
+    checked.push(decision.cell)
+  }
+  return checked
+}
+
+/**
+ * Writes each decision's corrected row into verdicts.json. Exclusions are re-judged with
+ * `judgeCell` when their reduced-pack cache is missing or stale. A target row must
+ * currently equal its raw proposal or its correction; every other row is left as it is.
+ */
+export async function applyReviewedCorrections({ arena, base, judgeCell, root = process.cwd() }: {
+  arena: string; base: string; judgeCell: CellJudge; root?: string;
+}): Promise<string[]> {
   const ctx = context(arena, root)
   const ledger = readLedger(ctx, arena)
   if (!ledger) throw new ReviewedCorrectionError(`No reviewed corrections ledger at ${ledgerPath(arena)}`)
-  const replacements = new Map<string, Verdict>()
+  checkEligibility({ arena, base, root })
+  const plan: { checked: Checked; row: Verdict; cache?: { file: string; value: unknown } }[] = []
   for (const decision of ledger.decisions) {
-    checkIntroduction(ctx, arena, decision)
-    const { raw, row } = checkDecision(ctx, arena, decision)
-    const published = ctx.rows.find(item => `${item.productId}:${item.storyId}` === decision.cell)
-    if (!equal(published, raw) && !equal(published, row)) {
+    const checked = checkProposal(ctx, arena, decision)
+    const published = ctx.rows.find(item => cellKey(item) === decision.cell)
+    let row: Verdict
+    let cache: { file: string; value: unknown } | undefined
+    if (decision.kind === 'withdraw') {
+      row = withdrawnRow(decision, checked.raw, checked.story)
+    } else {
+      const cached = cachedExclusion(ctx, arena, checked)
+      if (cached) {
+        row = cached
+      } else {
+        const judged = await judgeCell({ arena, productId: checked.raw.productId, productName: checked.productName, story: checked.story, evidence: checked.reduced })
+        row = { ...judged, productId: checked.raw.productId, storyId: checked.raw.storyId }
+        cache = {
+          file: ctx.file(correctionCachePath(arena, row.productId, row.storyId)),
+          value: { hash: cellHash(checked.story, checked.reduced, PROMPT_VERSION), keyVersion: CELL_HASH_VERSION, verdict: row },
+        }
+      }
+    }
+    checkCorrected(ctx, arena, checked, row)
+    if (!equal(published, checked.raw) && !equal(published, row)) {
       throw new ReviewedCorrectionError(`${arena}/${decision.cell}: published verdict is neither the raw proposal nor its correction`)
     }
-    replacements.set(decision.cell, row)
+    plan.push({ checked, row, cache })
   }
-  const next = ctx.rows.map(item => replacements.get(`${item.productId}:${item.storyId}`) ?? item)
-  const target = ctx.file(`${ctx.dir}/verdicts.json`)
-  fs.writeFileSync(`${target}.tmp`, JSON.stringify(next, null, 2) + '\n')
-  fs.renameSync(`${target}.tmp`, target)
-  return [...replacements.keys()]
+  checkRetention(arena, root, new Map(plan.map(item => [cellKey(item.checked.raw), item.checked.raw])))
+  // Every decision is checked before anything is written.
+  const write = (file: string, value: unknown) => {
+    fs.mkdirSync(path.dirname(file), { recursive: true })
+    fs.writeFileSync(`${file}.tmp`, JSON.stringify(value, null, 2) + '\n')
+    fs.renameSync(`${file}.tmp`, file)
+  }
+  for (const item of plan) if (item.cache) write(item.cache.file, item.cache.value)
+  const replacements = new Map(plan.map(item => [cellKey(item.row), item.row]))
+  write(ctx.file(`${ctx.dir}/verdicts.json`), ctx.rows.map(row => replacements.get(cellKey(row)) ?? row))
+  return plan.map(item => cellKey(item.row))
 }
 
 /** Arenas with a committed reviewed corrections ledger. */

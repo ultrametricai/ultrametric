@@ -237,6 +237,14 @@ describe('scoped judge execution', () => {
     expect(snapshot()).toEqual(before)
   })
 
+  it('blocks scoped judging of a product with reviewed corrections before calls or writes', async () => {
+    write('reviewed-corrections/fixture.json', { version: 1, arena: 'fixture', decisions: [{ cell: `p:${story.id}` }] })
+    const before = snapshot()
+    await expect(judge.runJudge({ category: 'fixture', product: 'p' })).rejects.toThrow(/has reviewed corrections/)
+    expect(create).not.toHaveBeenCalled()
+    expect(snapshot()).toEqual(before)
+  })
+
   it('blocks scoped publication over an untouched reviewed correction before calls or writes', async () => {
     write('reviewed-corrections/fixture.json', { untrusted: 'not authority' })
     write(`cache/judge/fixture/untouched/${story.id}.json`, {

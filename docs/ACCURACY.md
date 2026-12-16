@@ -219,23 +219,39 @@ Its data-repair scope remains separate from story-runner.
 
 Reconciliation and the withdrawal planner both start from an accepted row on main, so
 neither can lower a cell of a product introduced in the same pull request. For that case a
-reviewer records decisions in `rankings-engine/reviewed-corrections/<arena>.json`, then runs
-`pnpm exec tsx rankings-engine/scripts/apply-reviewed-corrections.ts --category ARENA`
-followed by `derive` and the generators.
+reviewer records decisions in `rankings-engine/reviewed-corrections/<arena>.json`, runs
+`pnpm exec tsx rankings-engine/scripts/apply-reviewed-corrections.ts --category ARENA`, then
+`derive` and the generators.
 
-Each decision names the cell, the raw proposal it corrects (its cache file digest and
-verdict fields), the corrected verdict, quality and confidence, the evidence the corrected
-row keeps, the cited items the reviewer found insufficient, the reason, the reviewer, the
-date, and `introducedAfter`: a main commit, ancestor of the checkout, at which the product
-had no verdict rows in the arena. A decision can only lower credit, and the published row
-must pass the judge's verdict rules. Its rationale begins
-`Reviewed correction (<date>, <reviewer>):`. The raw cache stays unchanged.
+A decision sets no grade. It has one of two kinds:
 
-`pnpm test` checks every committed ledger against the current evidence, judge caches and
-published verdicts. A re-judge that changes the raw proposal invalidates its decision, so
-the cell needs a new review. A ledger blocks product-scoped judging over its cells, as a
-retention sidecar does. A cell cannot carry both a retained reconciliation decision and a
-reviewed correction.
+- `withdraw`: the proposal's supporting citations do not establish the capability. The
+  published row is none, quality 0, with absent support, and its rationale begins
+  `Reviewed withdrawal (<date>, <reviewer>):`. The decision lists every supporting citation
+  in `reviewedEvidenceIds`.
+- `exclude`: the items in `excludedEvidenceIds` do not support this story. The judge
+  re-judges the cell on the evidence pack without them, and that model judgment is
+  published. Its cache is under `rankings-engine/cache/reviewed-corrections/<arena>/`,
+  keyed on the reduced pack, so this step needs `ANTHROPIC_API_KEY` once.
+
+Each decision also records the raw proposal it corrects (the judge cache file's SHA-256 and
+its verdict, quality, confidence, rationale and evidence ids), the reason, the reviewer and
+the date. The raw judge cache stays unchanged. A correction may not raise the verdict or
+quality, and the published row must pass the judge's verdict rules.
+
+Pull-request CI runs `check-reviewed-corrections.ts`, which rejects any decision added or
+changed since the merge base with main whose product already has verdict rows there.
+Decisions already on main are not rechecked, so they stay valid after their product merges.
+`pnpm test` checks every committed ledger against the current evidence, caches and published
+verdicts without using Git history. A re-judge or evidence change that alters the raw
+proposal or the reduced pack invalidates the decision, and the cell needs a new review.
+
+Product-scoped judging stops before model calls for a product with reviewed corrections, and
+treats the ledger like a retention sidecar for the other products. A cell cannot carry both
+a retained reconciliation decision and a reviewed correction. When an arena has a retention
+ledger, verification restores the corrected cells to their raw proposals and requires the
+ledger to authenticate that snapshot. Scheduled refreshes and repairs stop for such an arena
+until a maintainer reviews it.
 
 ## Internal refresh merge policy
 

@@ -157,6 +157,12 @@ jobs:
         if: steps.fastpath.outputs.docs_only != 'true'
         run: pnpm tsx rankings-engine/scripts/recompute-check.ts
 
+      # Reviewed corrections apply only to products with no verdict rows at the merge
+      # base with main; this checks decisions added or changed by the PR.
+      - name: Reviewed corrections eligibility
+        if: github.event_name == 'pull_request' && steps.fastpath.outputs.docs_only != 'true'
+        run: pnpm exec tsx rankings-engine/scripts/check-reviewed-corrections.ts origin/main
+
   # Keep the existing check name as the aggregate gate. always() prevents a failed,
   # cancelled, or skipped dependency from silently skipping this check.
   ci:
