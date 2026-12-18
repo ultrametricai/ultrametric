@@ -136,6 +136,9 @@ than duplicating rows:
 | `orrick-incorporation-toolkit` | [Incorporation Toolkit — charter, bylaws, board/stockholder consents, founder stock](https://www.orrick.com/en/tech-studio/forms/Incorporation-Toolkit) | Orrick | Review before filing; cross-check against the Cooley package |
 | `orrick-stock-plan-toolkit` | [Stock Plan Toolkit — stock plan, option agreement, restricted stock agreements, plan consents](https://www.orrick.com/en/tech-studio/forms/Stock-Plan-Toolkit) | Orrick | Plan terms, ISO and state securities compliance; read Orrick's terms of use |
 | `orrick-cap-table-template` | [Capitalization Table template](https://www.orrick.com/en/tech-studio/forms/Capitalization-Table) | Orrick | Reconcile the ledger with consents and certificates |
+| `seedlegals-allotment-resolutions-example` | [Written resolutions for the allotment of new shares (worked example)](https://help.seedlegals.com/en/2767688-written-resolution-for-the-allotment-of-new-shares-template) | SeedLegals | Wording for sections 551 and 570; site terms unread |
+| `companies-house-resolution-template` | [Give notice of a resolution (example template)](https://www.gov.uk/government/publications/give-notice-of-a-special-written-or-ordinary-resolution) | UK Government (Companies House) | Blank filing form; resolution wording |
+| `uniwide-share-certificate` | [Share certificate template (UK private company)](https://www.uniwide.co.uk/free-share-certificate-template/) | Uniwide Formations | Add "fully paid" and the share class |
 
 ## Hiring
 
@@ -223,6 +226,8 @@ where no well-accepted form is free to use. For these documents, use the standar
 | Equity incentive plan | `orrick-stock-plan-toolkit` |
 | Stock option grant and agreement | The form that goes with the plan: `orrick-stock-plan-toolkit` |
 | Restricted stock purchase agreement | `cooley-incorporation-package-de` or `orrick-incorporation-toolkit` |
+| UK members' resolution | `seedlegals-allotment-resolutions-example` (wording) and `companies-house-resolution-template` (filing) |
+| UK share certificate | `uniwide-share-certificate` |
 
 Where several are listed, the order states no preference. Each record's `license_note` states
 the publisher's terms.
@@ -242,6 +247,18 @@ with modification (public domain, CC0, CC BY 4.0, or the Open Government Licence
 rejects other classes). Other forms stay link-only records above and are cited from the
 template's `third_party_forms`.
 
+The UK set (jurisdiction `UK`) is original text for a private company limited by shares
+registered in England and Wales, with EMI and non-tax-advantaged options under ITEPA 2003. Each
+template says that no lawyer qualified in England and Wales has reviewed it. Pound amounts are
+`decimal` fields printed after a `£` sign, because the `money` type prints dollars.
+
+There is no UK template for a members' resolution or a share certificate. Before the board
+allots shares or grants options, the members may need to give authority under section 551 of the
+Companies Act 2006 and disapply pre-emption rights by special resolution under section 569, 570
+or 571. The board resolution records that decision and does not replace it. For the section 551
+and 570 wording, see `seedlegals-allotment-resolutions-example`; to file it, see
+`companies-house-resolution-template`.
+
 | Template | id | Licence | Basis |
 | --- | --- | --- | --- |
 | [Restricted stock unit award notice and agreement](templates/us-de-rsu-award.md) | us-de-rsu-award | CC BY 4.0, original | Treas. Reg. § 1.409A-1(b)(4); Rule 701 |
@@ -249,6 +266,10 @@ template's `third_party_forms`.
 | [Stockholder consent: plan approval and reserve increase](templates/us-de-stockholder-consent.md) | us-de-stockholder-consent | CC BY 4.0, original | 8 Del. C. § 228; 26 U.S.C. § 422(b)(1); Treas. Reg. § 1.422-3 |
 | [Stock certificate](templates/us-de-stock-certificate.md) | us-de-stock-certificate | CC BY 4.0, original | 8 Del. C. §§ 151(f), 158, 202(a) |
 | [Notice of issuance of uncertificated shares](templates/us-de-uncertificated-share-notice.md) | us-de-uncertificated-share-notice | CC BY 4.0, original | 8 Del. C. §§ 151(f), 202(a) |
+| [EMI option agreement](templates/uk-emi-option-agreement.md) | uk-emi-option-agreement | CC BY 4.0, original | ITEPA 2003 Sch 5 paras 5-7, 25-33, 35-38, 44, 57F; ITEPA 2003 s 529; FA 2026 s 13 |
+| [Option agreement (non-tax-advantaged)](templates/uk-unapproved-option-agreement.md) | uk-unapproved-option-agreement | CC BY 4.0, original | CA 2006 ss 549-551, 560, 561, 580; ITEPA 2003 ss 475-477 |
+| [Share subscription letter](templates/uk-share-subscription-letter.md) | uk-share-subscription-letter | CC BY 4.0, original | CA 2006 ss 554, 555, 580, 582, 769 |
+| [Board resolution or minutes: allotment of shares and grant of options](templates/uk-board-allotment-resolution.md) | uk-board-allotment-resolution | CC BY 4.0, original | CA 2006 ss 29, 30, 44, 248, 549-551, 554, 555, 560-562, 565, 566, 569-571, 769; Model Articles art 8; ITEPA 2003 Sch 5 para 44 |
 
 ### Template format
 

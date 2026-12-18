@@ -23,6 +23,13 @@ const EQUITY_SET = [
   'us-de-uncertificated-share-notice',
 ]
 
+const UK_SET = [
+  'uk-emi-option-agreement',
+  'uk-unapproved-option-agreement',
+  'uk-share-subscription-letter',
+  'uk-board-allotment-resolution',
+]
+
 describe('document templates', () => {
   it('the committed templates pass every invariant', () => {
     expect(validateDocumentTemplates()).toEqual([])
@@ -31,6 +38,53 @@ describe('document templates', () => {
   it('covers the US/Delaware equity document set', () => {
     const ids = loadTemplateRegistry().templates.map((t) => t.id)
     for (const id of EQUITY_SET) expect(ids, id).toContain(id)
+  })
+
+  it('covers the UK (England and Wales) equity document set as original text', () => {
+    const registry = loadTemplateRegistry()
+    for (const id of UK_SET) {
+      const t = registry.templates.find((x) => x.id === id)
+      expect(t, id).toBeDefined()
+      expect(t!.jurisdiction).toBe('UK')
+      expect(t!.source.kind).toBe('original')
+      expect(t!.license).toBe('cc-by-4.0')
+      expect(loadTemplateBody(t!)).toContain('has not been reviewed by a lawyer qualified in England and Wales')
+      expect(t!.authorities.every((a) => a.url.startsWith('https://www.legislation.gov.uk/') || a.url.startsWith('https://www.gov.uk/')), id).toBe(true)
+      expect(t!.fields.some((f) => f.type === 'money'), `${id} prints pounds, not money`).toBe(false)
+    }
+  })
+
+  it('states every ITEPA 2003 Sch 5 para 37 item in the EMI option agreement', () => {
+    const t = loadTemplateRegistry().templates.find((x) => x.id === 'uk-emi-option-agreement')!
+    const out = renderTemplate(loadTemplateBody(t), t.fields, { ...t.example, performanceConditions: 'annual revenue of £1,000,000' })
+    expect(out).toContain('Date of grant: May 4, 2026')
+    expect(out).toContain('granted under the provisions of Schedule 5')
+    expect(out).toContain('Number of shares that may be acquired: 12,000')
+    expect(out).toContain('Exercise price per Option Share: £0.50')
+    expect(out).toContain('When the option may be exercised:')
+    expect(out).toContain('Performance conditions: annual revenue of £1,000,000')
+    expect(out).toContain('the day before the 15th anniversary of the date of grant')
+    expect(out).toContain('on or before 6 July following the end of the tax year')
+  })
+
+  it('requires an allotment or grant in the UK board resolution', () => {
+    const board = loadTemplateRegistry().templates.find((x) => x.id === 'uk-board-allotment-resolution')!
+    const { allotments: _a, optionGrants: _o, ...noAction } = board.example
+    expect(() => renderTemplate(loadTemplateBody(board), board.fields, noAction, board.requires_any)).toThrow(/one of .* is required/)
+    const { allotments: _only, ...grantsOnly } = board.example
+    const grants = renderTemplate(loadTemplateBody(board), board.fields, grantsOnly, board.requires_any)
+    expect(grants).toContain('as an Enterprise Management Incentives option')
+    expect(grants).toContain('vesting: 25% on the first anniversary')
+    expect(grants).not.toContain('SH01')
+    const out = renderTemplate(loadTemplateBody(board), board.fields, board.example, board.requires_any)
+    expect(out).toContain('return of allotment on form SH01, with a statement of capital, within one month after the allotment (section 555)')
+  })
+
+  it('links free forms for the UK documents it does not publish', () => {
+    const ids = loadTemplateRegistry().templates.map((t) => t.id)
+    for (const id of ['uk-shareholder-written-resolution', 'uk-share-certificate']) expect(ids).not.toContain(id)
+    const documents = loadDocumentRegistry().documents.map((d) => d.id)
+    for (const id of ['seedlegals-allotment-resolutions-example', 'companies-house-resolution-template', 'uniwide-share-certificate']) expect(documents).toContain(id)
   })
 
   it('publishes no template where a standard form is in use, and catalogues that form', () => {
