@@ -30,7 +30,7 @@ import path from 'node:path'
 import { z } from 'zod'
 import { ProductSchema, YcMapSchema } from '../../lib/schemas'
 import { readJson, resolveCategories, writeJson, ROOT } from '../paths'
-import { batchCode, canonicalYcDomain, normalizeDomain, YC_ALL_COMPANIES_URL, type YcRawCompany } from '../yc-shared'
+import { batchCode, canonicalYcDomain, normalizeDomain, YC_ALL_COMPANIES_URL, refreshYcCompany, type YcRawCompany } from '../yc-shared'
 import { DOMAIN_VOCAB } from './tag-story-scopes'
 import { RadarReportSchema, type RadarReport } from './vendor-radar'
 
@@ -486,7 +486,9 @@ async function main() {
         continue
       }
 
-      const cls = classified.get(c.slug)
+      // The queue can run with a newer feed independently of yc-fetch. Check the
+      // classification inputs here too, so an old map cannot supply a stale fit.
+      const cls = classified.has(c.slug) ? refreshYcCompany(c, classified.get(c.slug)) : undefined
       let arena: string | null = null
       let fitSource: 'classified' | 'vocab' = 'vocab'
       let fitScore = 0

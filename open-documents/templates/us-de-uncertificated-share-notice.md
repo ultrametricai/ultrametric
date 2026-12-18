@@ -1,5 +1,3 @@
-**Template notice.** This document was generated from an open template. It is not legal advice. Have qualified counsel review it before anyone signs it.
-
 # {{companyName}}
 
 ## Notice of Issuance of Uncertificated Shares
@@ -36,3 +34,5 @@ By: ______________________________
 Name: {{companySignatoryName}}
 
 Title: {{companySignatoryTitle}}
+
+© 2026 Ultrametric Inc. Licensed under CC BY 4.0 with the additional permission in LICENSE: no credit is needed in copies you fill in and sign. Provided as is, without warranty; not legal advice. Full terms: https://github.com/ultrametricai/ultrametric/blob/main/open-documents/templates/DISCLAIMER.md

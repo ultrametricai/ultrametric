@@ -49,7 +49,7 @@ regenerate. Drift gate: `__tests__/process-pages.test.ts`.
 
 <!-- process-pages:index:start (generated — scripts/generate-process-pages.ts) -->
 
-One page per canonical record: 217 processes, 33 situations, 24 chains.
+One page per canonical record: 218 processes, 33 situations, 24 chains.
 
 ### Processes
 
@@ -112,6 +112,7 @@ One page per canonical record: 217 processes, 33 situations, 24 chains.
 - [Generate a company name](pages/generate-a-company-name.md)
 - [Generate a website](pages/generate-a-website.md)
 - [Get a 409A valuation](pages/get-a-409a-valuation.md)
+- [Get a D-U-N-S Number](pages/get-a-duns-number.md)
 - [Get insurance quotes](pages/get-insurance-quotes.md)
 - [Get IP assignments signed](pages/get-ip-assignments-signed.md)
 - [Handle an employee grievance](pages/handle-an-employee-grievance.md)

@@ -29,7 +29,7 @@ const node = (over: Partial<DagNode>): DagNode => ({
 describe('corpus', () => {
   it('loads the expanded operational catalog (197 processes + 33 situations) with unique, non-empty slugs', () => {
     const tasks = loadProcesses(DATA_DIR)
-    expect(tasks.length).toBe(248)
+    expect(tasks.length).toBe(249)
     const slugs = tasks.map((t) => processSlug(t.title))
     expect(new Set(slugs).size).toBe(tasks.length)
     for (const s of slugs) expect(s).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*$/)
@@ -592,9 +592,6 @@ describe('vendor -> arena mapping', () => {
       // vendor_011 "Compare on evidence": our own surface, labeled '(ours)' — honest
       // affiliation, never passed off as an independently judged product.
       'productarena',
-      // Ultrametric Cap Table, labeled '(ours)': an unlinked chip until its equity-management
-      // bring-up (extract, judge, bias audit, derive) lands and the registry gains its arenaId.
-      'ultrametric_cap_table',
       // 2026-09-22 corpus expansion — real suppliers with no arena yet, shown as honest
       // unlinked chips: R&D-credit study shops, pen-test firms, 401(k) providers, MDMs,
       // EOR/status-page/questionnaire vendors, and mobile build/submit tooling.

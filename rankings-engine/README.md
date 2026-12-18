@@ -132,6 +132,10 @@ evidence loop. The program design is in
   excerpts into arena evidence files, one dated script per wave.
 - Bias audits — the `bias-audit-*` scripts are the adversarial passes run whenever a
   founder-affiliated product's cells are judged or re-judged.
+- Reviewed corrections — `apply-reviewed-corrections.ts` applies reviewer withdrawals and
+  evidence exclusions from `reviewed-corrections/<arena>.json` to cells of a product with no
+  accepted rows on main, and `check-reviewed-corrections.ts` is the pull-request gate (see
+  `docs/ACCURACY.md`).
 - Churn settlement — `revert-churn.ts`, its per-wave variants, and the `settle-*`
   scripts revert judge re-roll churn cell by cell, patching the judge cache so a later
   run does not resurrect it.

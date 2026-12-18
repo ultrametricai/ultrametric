@@ -40,6 +40,11 @@ The caller states each cap basis and adds converting note interest to the amount
 replay the Ashurst Perkins Coie Company A pre-money and post-money SAFE tables and the
 Cooley GO discount example.
 
+`poolTargetPct` accepts 0; the round then adds no pool shares.
+`vestedMonthlyShares` returns whole vested shares on a monthly schedule with an optional
+cliff, from a start date, an as-of date and an optional termination date, following the
+Cooley GO convention cited for `capTable.ts`.
+
 The [decimal vesting schedules and note interest](#decimal-vesting-schedules-and-note-interest)
 module uses the same decimal-string contract.
 
@@ -61,7 +66,7 @@ lines; edit the map, rerun the script.
 
 | Module | What it computes | Serves | Worked-example source | Status |
 | --- | --- | --- | --- | --- |
-| [Cap table](#cap-table) | Issuance, pools, SAFE conversion, priced-round PPS, dilution waterfall | Incorporate the company · Sign the founder agreement & split equity · Set up cap table · Update cap table · Audit cap table · Raise pre-seed funding · Close a priced equity round · Issue employee equity awards · Convert fundraising instruments at the priced round · Handle a co-founder departure | YC Post-Money Safe User Guide (Appendix II) | verified + property-tested |
+| [Cap table](#cap-table) | Issuance, pools, SAFE conversion, priced-round PPS, ownership after each event | Incorporate the company · Sign the founder agreement & split equity · Set up cap table · Update cap table · Audit cap table · Raise pre-seed funding · Close a priced equity round · Issue employee equity awards · Convert fundraising instruments at the priced round · Handle a co-founder departure | YC Post-Money Safe User Guide (Appendix II) | verified + property-tested |
 | [Vesting mechanics](#vesting-mechanics) | Cliff/periodic/back-loaded schedules, acceleration, departures | Incorporate the company · Sign the founder agreement & split equity · Issue employee equity awards · Hire first employee · Hire an executive · Handle a co-founder departure | Cooley GO; Amazon 5/15/40/40; FAST grid | verified + property-tested |
 | [Decimal vesting schedules and note interest](#decimal-vesting-schedules-and-note-interest) | Decimal-string vesting, leaves, milestones, acceleration and note interest | Raise pre-seed funding · Issue employee equity awards · Convert fundraising instruments at the priced round · Handle a co-founder departure | Cooley GO; NASPP; New York Fed; FINRA | verified + property-tested |
 | [Multi-currency amounts and UK and EU equity plans](#multi-currency-amounts-and-uk-and-eu-equity-plans) | Stated-rate currency conversion, EMI and CSOP limits, EMI notification deadlines, BSPCE conditions | Issue employee equity awards | HMRC ETASSUM41230 example; FA 2024 s 13; BOFiP BOI-RSA-ES-20-40-10 example | verified; always `needsReview` |
@@ -162,6 +167,7 @@ quantities and cash use the [decimal cap-table interface](#decimal-cap-table-int
 | `poolIncreaseForTarget` / `poolIncreaseForRoundTarget` | fully diluted, unissued pool, target percent (plus pre and post money inside a round) | smallest whole-share pool increase meeting the target |
 | `reportToCsv` / `reportToMarkdown` | a cap-table report | CSV of the final snapshot; markdown of every snapshot |
 | `encodeCapTableState` / `decodeCapTableState` (`capTableCodec.ts`) | the event list; a `?ct=` token | an unpadded base64url token; the events, or null on any malformation |
+| `floorShares` / `roundPrice` / `PRICE_DECIMALS` (re-exported from `rounding.ts`) | a share count or a price | whole shares rounded down; a price rounded to 4 decimals |
 
 **Worked example.** YC User Guide Appendix II Example 1, pinned in
 `lib/openstartup/__tests__/capTable.test.ts`. ABC, Inc. holds 10,000,000 fully diluted
@@ -173,14 +179,42 @@ convert into 5% × 11,764,705 = 588,235 and 10% × 11,764,705 = 1,176,470 shares
 PPS = 15,000,000 ÷ (11,764,705 + 1,695,000) = $1.1144; new shares =
 floor(5,000,000 ÷ 1.1144) = 4,486,719; Investor B's pro rata = 4,486,719 × 10% = 448,671.
 Final fully diluted: 17,946,424, with founders at 51.54% and the pool at 10.00%.
+The guide states the 1,695,000 pool increase; `poolIncreaseForRoundTarget` computes the
+exact minimum for the same inputs, 1,694,570.
+
+The same test file replays the guide's other worked figures. Appendix II Example 1 Q5
+($2,200,000 Series Seed at $8,800,000 pre, 1,573,000-share pool increase): PPS $0.6577;
+Investor B converts at the round price into 1,216,360 shares (10.3%, above its cap's
+10%), and Investor A converts at its cap into 590,334. Quick Start §3: 15% of SAFEs with
+pro rata and 25% new investors give a pro rata allocation of 25 ÷ (1 − 0.15) − 25 = 4.41%;
+with a 10% pool increase the round dilutes 39.41% and the SAFEs end at
+15% × (1 − 0.3941) = 9.09%. §E.3: 100% − 25% ÷ 28% = 10.7% of SAFEs can carry pro rata.
+Discount, cap-and-discount and MFN conversion (Appendix I §1–3) are tested on
+constructed examples with the arithmetic written in the test comments.
 
 **Serves:** [Incorporate the company](https://ultrametric.ai/processes/incorporate-the-company) (n7 `buildCapTable`) · [Sign the founder agreement & split equity](https://ultrametric.ai/processes/sign-the-founder-agreement-split-equity) (n4 `buildCapTable`) · [Set up cap table](https://ultrametric.ai/processes/set-up-cap-table) (n2 `buildCapTable`, n3 `safeOwnershipPct`) · [Update cap table](https://ultrametric.ai/processes/update-cap-table) (n2 `buildCapTable`) · [Audit cap table](https://ultrametric.ai/processes/audit-cap-table) (n2 `buildCapTable`) · [Raise pre-seed funding](https://ultrametric.ai/processes/raise-pre-seed-funding) (n6 `safeOwnershipPct`, n8 `buildCapTable`) · [Close a priced equity round](https://ultrametric.ai/processes/close-a-priced-equity-round) (n7 `buildCapTable`) · [Issue employee equity awards](https://ultrametric.ai/processes/issue-employee-equity-awards) · [Convert fundraising instruments at the priced round](https://ultrametric.ai/processes/convert-fundraising-instruments-at-the-priced-round) (n2 `buildCapTable`) · [Handle a co-founder departure](https://ultrametric.ai/processes/handle-a-co-founder-departure) (n7 `buildCapTable`)
 
 **Honesty boundaries.** The module records what documents say and decides no terms.
 Shares floor and prices round to 4 decimals (the guide's convention), so sub-cent prices
 lose precision; SAFEs selling 100% or more are refused, and so are uncapped/discount SAFE
-claims that reach the pre-money (no conversion price exists there). Educational model, no
-legal advice.
+claims that reach the pre-money (no conversion price exists there). The event list has no
+convertible notes, preferred terms, cancellations or transfers; the related modules below
+cover those. Educational model, no legal advice.
+
+**Related modules.** Decimal-string quantities and cash, pre-money SAFEs, SAFE and note
+conversion at an assumed price, and a round's pool target (0% included) are in the
+[decimal cap-table interface](#decimal-cap-table-interface). Other parts of an equity
+ledger have their own modules: [vesting schedules and note interest](#decimal-vesting-schedules-and-note-interest),
+[convertible notes](#convertible-notes), [pro rata allocation and closings](#decimal-pro-rata-allocation-and-multiple-closings),
+[anti-dilution and pay-to-play](#anti-dilution), [secondary transfers and tender offers](#secondary-transfers-and-tender-offers),
+the [liquidity-event waterfall](#liquidity-event-waterfall),
+[stock-based compensation expense](#stock-based-compensation-expense) (ASC 718) and
+[multi-currency amounts and UK and EU plans](#multi-currency-amounts-and-uk-and-eu-equity-plans).
+
+**Hosted cap table.** [Ultrametric Cap Table](https://docs.ultrametric.ai/cap-table) stores a
+company's equity ledger and runs these calculations from agents. These modules compute;
+storing the ledger, imports and access roles are part of the hosted product and
+not of this repo.
 
 **Sources.** YC Post-Money Safe User Guide, Feb 2023 (PDF linked from
 https://www.ycombinator.com/documents) — Quick Start, Q&A §B–§E, Appendices I–II · Cooley
@@ -1514,7 +1548,7 @@ purchase price; a stated fair value (an appraiser's or lattice figure) overrides
 
 | Function | Inputs | Returns |
 | --- | --- | --- |
-| `stockCompensationReport` | framework (`us-gaap` or `ifrs`), policy (attribution `graded` or `straight-line`; forfeitures `as-occur` or `estimate`), grants with tranches and valuation inputs, events, share splits after grant, report period and frequency | per-grant fair values and expected terms, period expense and cumulative, per-grant period expense, modifications with their Type (I to IV) and incremental cost, the splits restated, early exercises (liability for prices received, reclassification as shares vest, repurchases, unvested shares outside basic EPS), option and SAR roll-forwards (weighted-average exercise price, remaining term, aggregate intrinsic value), the nonvested table, unrecognized cost with its weighted-average recognition period, the disclosure items with their paragraph, `needsReview` |
+| `stockCompensationReport` | framework (`us-gaap` or `ifrs`), policy (attribution `graded` or `straight-line`; forfeitures `as-occur` or `estimate`), grants with tranches and valuation inputs, events, share splits after grant, report period and frequency | per-grant fair values and expected terms, period expense and cumulative, per-grant period expense, modifications with their Type (I to IV) and incremental cost, the splits restated, early exercises (liability for prices received, reclassification as shares vest, repurchases, unvested shares outside basic EPS), income tax effects by period (deferred tax benefit, asset written off, current benefit, excess benefit or deficiency, ISO disqualifying dispositions) with `needs_review` and the missing inputs when the rate, an option's ISO or NSO treatment or a deduction is not given, earnings per share by period from net income, weighted-average shares and the average share price (treasury stock method per award, two-class method for awards with nonforfeitable dividends), option and SAR roll-forwards (weighted-average exercise price, remaining term, aggregate intrinsic value), the nonvested table, unrecognized cost with its weighted-average recognition period, the disclosure items with their paragraph, `needsReview` |
 | `tranchesFromSchedule` | quantity, start, months, cliff months, frequency months | vesting tranches under the ledger's cliff and cumulative-floor convention |
 | `simplifiedExpectedTerm` | tranche vesting years and quantities, contractual term | the SAB Topic 14 simplified expected term |
 
@@ -1539,7 +1573,28 @@ cash-settled SARs remeasured each reporting date (ASC 718-30-35-4); exercises dr
 first-vested, first-exercised (ASC 718-20-55-34); early exercise of unvested options is not
 substantive (ASC 718-10-55-31(a)), so cost follows the original vesting, the price received
 is a liability until the shares vest, and the unvested shares stay out of basic EPS (ASC
-260-10-45-13, as PwC's guide §7.4.3.5 applies it).
+260-10-45-13, as PwC's guide §7.4.3.5 applies it); income taxes with the enacted rate as an
+input: a deferred tax asset of rate × cumulative cost for awards that ordinarily give a
+deduction (ASC 718-740-25-2, 25-4, 30-1), written off when the deduction arises, with the
+excess benefit or deficiency in income tax expense (ASC 718-740-35-2 as amended by ASU
+2016-09), the whole asset charged to expense on expiry (ASC 718-20-55-23), no asset for ISOs
+and a disqualifying disposition's deduction recognized when it occurs (ASC 718-740-25-3),
+tested against the holding periods (26 U.S.C. §422(a)(1)). The gain-on-sale cap applies only
+when `lossWouldBeRecognized` confirms a sale or exchange meeting §422(c)(2)(B); unknown
+or other dispositions return `needs_review` without a computed deduction for that grant.
+A partial sale across different exercise prices on one exercise date must identify the paid-price
+lot with `exercisePrice`; it cannot consume shares from another price lot.
+
+Diluted EPS uses the treasury stock method per award, from the grant date and weighted for
+the days outstanding, with assumed proceeds of unpaid exercise prices plus the average
+unrecognized cost of the units actually outstanding (ASC 260-10-45-22 to 45-29A, as amended
+by ASU 2016-09), antidilutive awards and loss periods excluded (45-17 to 45-19, 45-25).
+Basic and diluted EPS use the two-class method for unvested awards with nonforfeitable
+dividends (45-60B, 45-61A, 45-67, 45-68B), with diluted EPS taking the more dilutive result
+for one participating grant. Periods with multiple participating grants are omitted and return `needs_review`: separate dilution
+comparisons for each participating security are not modeled (Grant Thornton §10.1.4).
+Strike cash already received from early exercise is excluded from hypothetical exercise
+proceeds; remaining compensation cost is included (Equity Methods, EPS Treatment).
 
 **Worked example.** The Codification's Example 1, Case B (ASC 718-20-55-25 to 55-32),
 replayed in `lib/openstartup/__tests__/stockComp.test.ts` with 20X5 mapped to 2025: Entity T
@@ -1558,7 +1613,13 @@ at once for vested options; $3.23 incremental plus $9.79 unrecognized over the r
 two years), Example 14's four modification types (Case A and B keep $146,900 when the original target
 is met; Cases C and D recognize the $80,000 modification-date value when the modified target
 is met), the Resource Group's Method 2 vesting change ($4 remaining plus $2 incremental over
-three years), the cash-settled
+three years), the tax entries of Example 1, Case A as amended by ASU 2016-09 (a $1,407,753
+deferred tax asset in the first year; at exercise $3,843,405 written off, $7,849,023 current
+benefit, $4,005,618 excess benefit), the $958,307 deferred tax asset on the cash-settled SAR
+liability, Example 8's treasury stock method (892,500 options, $37,719,050 assumed
+proceeds, 35,249 incremental shares, $3.90 basic and $3.89 diluted EPS), Example 9, Case D's
+two-class method ($55,450 undistributed, $1.85 a share, $3.35 for common stock and $3.26
+for the awards), the cash-settled
 SAR liability of $2,738,020, and SAB 110's 6.25-year simplified term. The Codification
 prints whole dollars, so dollar figures are asserted within $1.
 
@@ -1567,8 +1628,17 @@ prints whole dollars, so dollar figures are asserted within $1.
 **Honesty boundaries.** Share price, volatility (or the peer-set volatilities it averages),
 risk-free rate, dividend yield, expected term, forfeiture estimates, performance
 probabilities and modification-date fair values are the preparer's inputs, and every report
-is `needsReview`. The module values with Black-Scholes only; lattice values enter as a
-stated fair value. Not modeled: income tax effects and deferred taxes, EPS dilution,
+is `needsReview`. The tax rate, each option's ISO or NSO treatment and restricted-stock
+vesting deductions are inputs; the deferred tax asset is gross, and valuation allowances and
+deduction limits such as 26 U.S.C. §162(m) are the preparer's (ASC 718-740-30-2).
+Restricted stock and deductible early-exercised options require `deductionTiming: 'vesting'`.
+Unknown timing, `upfront-election` timing (including section 83(b) elections), and positive
+deductions without a modeled taxable event return `needs_review`. Deferred tax liabilities
+are not modeled. The module
+values with Black-Scholes only; lattice values enter as a
+stated fair value. Not modeled: tax effects outside US federal rules, contingently
+issuable shares from performance awards and the shares stock-settled SARs issue in diluted
+EPS (listed for review), participation ratios other than 1:1,
 liability awards other than cash-settled SARs, intrinsic-value measurement of liabilities,
 market conditions, repurchase prices below the price paid on early-exercised shares (the
 liability released is the price paid), modifications of cash-settled SARs, Method 1 of the
@@ -1597,6 +1667,10 @@ allocation section · Equity Methods, "Stock Option Early Exercises: Accounting 
 https://equitymethods.com/articles/stock-option-early-exercises-accounting-considerations/
 · PwC, "Financial statement presentation" guide, §7.4.3.5, employee stock options (basic EPS) —
 https://viewpoint.pwc.com/dt/us/en/pwc/accounting_guides/financial_statement_/financial_statement___18_US/chapter_7_earnings_p_US/74_basic_eps_US.html
+· FASB Accounting Standards Update No. 2016-09 (March 2016), amended ASC 718-20-55-12 to
+55-23 and ASC 260-10-55-69 to 55-70 — https://storage.fasb.org/ASU%202016-09.pdf · 26 U.S.C.
+§421 and §422 — https://www.law.cornell.edu/uscode/text/26/421,
+https://www.law.cornell.edu/uscode/text/26/422
 · SEC Staff Accounting Bulletin Topic 4C, change in capital structure —
 https://www.sec.gov/interps/account/sabcodet4.htm · PwC, "Financial statement presentation"
 guide, §7.6, change in capital structure (ASC 260-10-55-12) —

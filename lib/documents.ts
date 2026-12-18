@@ -28,7 +28,8 @@ export type DocumentFormat = (typeof DOCUMENT_FORMATS)[number]
 // bar as DOCUMENT_FORMATS.
 export const DOCUMENT_LICENSES = {
   'cc-by-4.0': 'CC BY 4.0',
-  // The repository LICENSE: text written for this repo (open-documents/templates/).
+  'cc-by-nd-4.0': 'CC BY-ND 4.0',
+  // The repository LICENSE.
   'apache-2.0': 'Apache 2.0',
   cc0: 'CC0',
   'creative-commons': 'Creative Commons',

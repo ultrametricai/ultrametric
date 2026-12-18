@@ -1,5 +1,3 @@
-**Template notice.** This document was generated from an open template. It is not legal advice. Have qualified counsel review it before anyone signs it.
-
 # Action by Unanimous Written Consent of the Board of Directors of {{companyName}}
 
 The undersigned, being all of the members of the Board of Directors (the "Board") of {{companyName}}, a Delaware corporation (the "Company"), act by unanimous written consent without a meeting under Section 141(f) of the Delaware General Corporation Law and the Company's bylaws, and adopt the following resolutions effective as of {{effectiveDate}}.
@@ -63,3 +61,5 @@ Name: {{director.name}}
 Date: ______________________________
 
 {{/each}}
+
+© 2026 Ultrametric Inc. Licensed under CC BY 4.0 with the additional permission in LICENSE: no credit is needed in copies you fill in and sign. Provided as is, without warranty; not legal advice. Full terms: https://github.com/ultrametricai/ultrametric/blob/main/open-documents/templates/DISCLAIMER.md

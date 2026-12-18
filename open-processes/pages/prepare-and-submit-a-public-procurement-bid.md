@@ -64,7 +64,8 @@ agent-runnable
 
 Read the buyer-issued documents and amendments. Record eligibility, submission channel, evaluation criteria, required evidence and the stated deadline with its timezone.
 
-- Sources: [UK SME and VCSE public procurement bid pack](https://www.gov.uk/government/publications/smevcse-public-procurement-bid-pack/smevcse-bid-pack)
+- Sources: [UK SME and VCSE public procurement bid pack](https://www.gov.uk/government/publications/smevcse-public-procurement-bid-pack/smevcse-bid-pack) · [Get a D-U-N-S Number](https://ultrametric.ai/processes/get-a-duns-number) · [GSA Vendor Support Center: Use your Unique Entity ID](https://vsc.gsa.gov/drupal/node/181) · [SAM.gov: Entity registration and the Unique Entity ID](https://sam.gov/entity-registration)
+- If the buyer asks for a D-U-N-S Number, follow Get a D-U-N-S Number. US federal awards use the Unique Entity ID from SAM.gov instead.
 
 <a id="step-2"></a>
 
