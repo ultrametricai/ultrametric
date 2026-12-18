@@ -215,6 +215,47 @@ its author allowlist to adopt them. Radar additionally accepts its explicitly co
 Content App bot on scan and bring-up branches; see [radar publication identity](VENDOR-RADAR.md#automatic-checks-and-publication-identity).
 Its data-repair scope remains separate from story-runner.
 
+## Reviewed corrections for new products
+
+Reconciliation and the withdrawal planner both start from an accepted row on main, so
+neither can lower a cell of a product introduced in the same pull request. For that case a
+reviewer records decisions in `rankings-engine/reviewed-corrections/<arena>.json`, runs
+`pnpm exec tsx rankings-engine/scripts/apply-reviewed-corrections.ts --category ARENA`, then
+`derive` and the generators.
+
+A decision sets no grade. It has one of two kinds:
+
+- `withdraw`: the proposal's supporting citations do not establish the capability. The
+  published row is none, quality 0, with absent support, and its rationale begins
+  `Reviewed withdrawal (<date>, <reviewer>):`. The decision lists every supporting citation
+  in `reviewedEvidenceIds`.
+- `exclude`: the items in `excludedEvidenceIds` do not support this story. The judge
+  re-judges the cell on the evidence pack without them, and that model judgment is
+  published. Its cache is under `rankings-engine/cache/reviewed-corrections/<arena>/`,
+  keyed on the reduced pack, so this step needs `ANTHROPIC_API_KEY` once.
+
+Each decision also records the raw proposal it corrects (the judge cache file's SHA-256 and
+its verdict, quality, confidence, rationale and evidence ids), the reason, the reviewer and
+the date. The raw judge cache stays unchanged. A correction may not raise the verdict or
+quality, and the published row must pass the judge's verdict rules.
+
+Pull-request CI runs `check-reviewed-corrections.ts`. A first decision requires a product
+with no verdict rows at the merge base with main. Accepted decisions stay in the ledger.
+To renew a decision after a raw judgment changes, set `previousDecisionSha256` to
+`decisionDigest` of the decision for that cell at the merge base. The renewal must
+match the new raw judgment and cannot raise the previously published verdict or quality.
+`pnpm test` checks every committed ledger against the current evidence, caches and published
+verdicts without using Git history. A re-judge or evidence change that alters the raw
+proposal or the reduced pack invalidates the decision, and the cell needs a new review.
+
+Both product and category judging stop before model calls in an arena with reviewed
+corrections because assembly rewrites the whole verdict matrix from raw caches.
+A cell cannot carry both
+a retained reconciliation decision and a reviewed correction. When an arena has a retention
+ledger, verification restores the corrected cells to their raw proposals and requires the
+ledger to authenticate that snapshot. Scheduled refreshes and repairs stop for such an arena
+until a maintainer reviews it.
+
 ## Internal refresh merge policy
 
 Story-runner and vendor-radar use the existing native auto-merge path with the repository's
