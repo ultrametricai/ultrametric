@@ -40,6 +40,17 @@ describe('open-processes/business-logic-map.json totality', () => {
     }
   })
 
+  // The site's search palette requires 3-8 aliases per module, and the site's content update
+  // fails on a module without them; checking here catches the gap before it reaches the site.
+  it('every module has 3-8 search aliases in open-rankings/search-aliases.json', () => {
+    const aliases = JSON.parse(fs.readFileSync(path.join(ROOT, 'open-rankings', 'search-aliases.json'), 'utf8')).modules as Record<string, string[]>
+    for (const id of Object.keys(map)) {
+      expect(aliases[id], `module ${id} has no search aliases`).toBeDefined()
+      expect(aliases[id].length, `module ${id} needs 3-8 search aliases`).toBeGreaterThanOrEqual(3)
+      expect(aliases[id].length, `module ${id} needs 3-8 search aliases`).toBeLessThanOrEqual(8)
+    }
+  })
+
   it('every module id is the basename of a real lib/openstartup file', () => {
     for (const [id, m] of Object.entries(map)) {
       expect(m.file, `module ${id}: file/id mismatch`).toBe(`lib/openstartup/${id}.ts`)
