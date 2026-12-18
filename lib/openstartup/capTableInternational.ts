@@ -33,9 +33,11 @@
 // and material-interest tests and disqualifying events are facts this module does not test;
 // the result names them as review items. Grants before 16 June 2012 return needs_review.
 //
-// France BSPCE (rules fr.bspce-*): conditions from CGI art. 163 bis G as stated in the
-// French tax administration's BOFiP commentary BOI-RSA-ES-20-40-10 and BOI-RSA-ES-20-40-20
-// (versions in force from 28 May 2026). Missing facts return needs_review.
+// France BSPCE (rules fr.bspce-*): conditions as the French tax administration's published
+// commentary (BOFiP) states them, in BOI-RSA-ES-20-40-10 and BOI-RSA-ES-20-40-20 (versions in
+// force from 28 May 2026). The statute it comments on, CGI art. 163 bis G, was not read, and
+// the rules await legal review. bspceNaturalPersonHolding computes the individual holding
+// ratio from the holdings (§ 140-170). Missing facts return needs_review.
 //
 // Germany VSOP (rules de.*): a virtual share plan is contractual and no statute governs the
 // plan itself. The module states the payout treatment that EStG §§ 11, 19, 19a, 38 and 38a and
@@ -713,6 +715,12 @@ export type BspceFacts = {
   /** Share of capital held directly and continuously by individuals, after the BOFiP
    * adjustments for venture holders and qualifying legal persons. */
   naturalPersonHoldingPct?: number;
+  /** The holdings at grant, from which the share is computed when naturalPersonHoldingPct is
+   * omitted (see bspceNaturalPersonHolding). */
+  holdings?: BspceHoldingFacts;
+  /** Stated with `holdings`: the computed holding has been held directly and continuously.
+   * The holdings are a snapshot at grant and do not show continuity. */
+  holdingContinuous?: boolean;
   subjectToCorporateTax?: boolean;
   /** Created by concentration, restructuring, extension or takeover of existing activities. */
   createdByRestructuring?: boolean;
@@ -729,6 +737,106 @@ export type BspceFinding = {
   outcome: "fails" | "needs_review";
   message: string;
 };
+
+/** A holder's kind for the BSPCE holding ratio (BOI-RSA-ES-20-40-10 § 140-160).
+ * "qualifying_legal_person": a legal person itself held directly at least 75% by individuals.
+ * "excluded_investor": an SCR, SDR, SFI, FCPR, FCPI, specialised professional fund, private
+ * equity professional fund, SLP or FIP, or an equivalent foreign structure, with no
+ * dependence link to the issuer (CGI art. 39, 12); its holding leaves the denominator.
+ * "other": any other holder. */
+export type BspceHolderKind = "individual" | "qualifying_legal_person" | "excluded_investor" | "other";
+export type BspceHoldingFacts = {
+  /** Issued shares at grant by holder and class. */
+  holdings: { holderId: string; classId: string; shares: string }[];
+  /** Nominal value per share by class; omitted when unknown. */
+  classes: { id: string; nominalValue?: string }[];
+  /** Holder kinds; a holder without a kind is unknown. */
+  holders: { id: string; kind?: BspceHolderKind }[];
+};
+const bspceHoldingSchema = z.object({
+  holdings: z.array(z.object({ holderId: z.string().min(1).max(256), classId: z.string().min(1).max(256), shares })).max(100_000),
+  classes: z.array(z.object({ id: z.string().min(1).max(256), nominalValue: decimal.optional() })).max(1000),
+  holders: z
+    .array(
+      z.object({
+        id: z.string().min(1).max(256),
+        kind: z.enum(["individual", "qualifying_legal_person", "excluded_investor", "other"]).optional(),
+      }),
+    )
+    .max(10_000),
+});
+
+/**
+ * The share of capital held by individuals for the BSPCE holding condition, as a percentage
+ * to six places: holdings of individuals and of qualifying legal persons over the capital less
+ * the holdings of excluded investors. The cited commentary does not say whether capital is
+ * weighed by share count or by nominal value, so both are computed. `low` and `high` span the
+ * two and any unknown holder kinds (`low` counts those as other holders, `high` as
+ * individuals). They are null when several classes are held without a nominal value above zero
+ * for each, or no capital is left to measure.
+ */
+export function bspceNaturalPersonHolding(facts: BspceHoldingFacts): {
+  low: string | null;
+  high: string | null;
+  byShares: { low: string; high: string } | null;
+  byNominalValue: { low: string; high: string } | null;
+  unclassified: string[];
+} {
+  const parsed = bspceHoldingSchema.safeParse(facts);
+  if (!parsed.success) fail(`holdings: ${parsed.error.issues[0]?.message ?? "invalid"}`);
+  const nominal = new Map<string, string | undefined>();
+  for (const c of facts.classes) {
+    if (nominal.has(c.id)) fail(`holdings: duplicate class ${c.id}`);
+    nominal.set(c.id, c.nominalValue);
+  }
+  const kinds = new Map<string, BspceHolderKind | undefined>();
+  for (const h of facts.holders) {
+    if (kinds.has(h.id)) fail(`holdings: duplicate holder ${h.id}`);
+    kinds.set(h.id, h.kind);
+  }
+  const held = facts.holdings.filter((h) => dec(h.shares).gt(0));
+  for (const h of held) {
+    if (!nominal.has(h.classId)) fail(`holdings: unknown class ${h.classId}`);
+    if (!kinds.has(h.holderId)) fail(`holdings: unknown holder ${h.holderId}`);
+  }
+  const unclassified = [...new Set(held.filter((h) => kinds.get(h.holderId) === undefined).map((h) => h.holderId))];
+  const classIds = [...new Set(held.map((h) => h.classId))];
+  const measure = (weight: (classId: string) => Decimal) => {
+    let individuals = dec(0);
+    let unknown = dec(0);
+    let denominator = dec(0);
+    for (const h of held) {
+      const value = dec(h.shares).times(weight(h.classId));
+      const kind = kinds.get(h.holderId);
+      if (kind === "excluded_investor") continue;
+      denominator = denominator.plus(value);
+      if (kind === "individual" || kind === "qualifying_legal_person") individuals = individuals.plus(value);
+      else if (kind === undefined) unknown = unknown.plus(value);
+    }
+    if (!denominator.gt(0)) return null;
+    const pct = (n: Decimal) => n.div(denominator).times(100).toDecimalPlaces(6, Decimal.ROUND_DOWN).toFixed();
+    // An unknown holder raises the share whether it is an individual or an excluded investor;
+    // counting it as an individual gives the larger share of the two.
+    return { low: pct(individuals), high: pct(individuals.plus(unknown)) };
+  };
+  const byShares = measure(() => dec(1));
+  const nominalOf = (classId: string) => dec(nominal.get(classId) ?? 0);
+  // One class has the same proportions on either measure.
+  const byNominalValue =
+    classIds.length <= 1
+      ? byShares
+      : classIds.every((id) => nominalOf(id).gt(0))
+        ? measure(nominalOf)
+        : null;
+  if (!byShares || !byNominalValue) return { low: null, high: null, byShares, byNominalValue, unclassified };
+  return {
+    low: D.min(byShares.low, byNominalValue.low).toFixed(),
+    high: D.max(byShares.high, byNominalValue.high).toFixed(),
+    byShares,
+    byNominalValue,
+    unclassified,
+  };
+}
 
 /** Tests the BSPCE company, beneficiary and price conditions that the cited BOFiP text
  * states. Each unknown fact is a needs_review finding. */
@@ -770,7 +878,23 @@ export function checkBspceGrant(facts: BspceFacts): {
   }
 
   const holdingFloor = facts.grantDate >= "2026-01-01" ? 15 : 25;
-  if (facts.naturalPersonHoldingPct === undefined)
+  const computed = facts.naturalPersonHoldingPct === undefined && facts.holdings ? bspceNaturalPersonHolding(facts.holdings) : null;
+  if (computed) {
+    if (computed.low === null || computed.high === null)
+      review("HOLDING_UNKNOWN", company, `Several classes are held without a nominal value above zero for each, so share count and nominal value cannot be compared. Record each class's nominal value, or the share of capital held directly and continuously by individuals (at least ${holdingFloor}%).`);
+    else if (dec(computed.high).lt(holdingFloor))
+      failed("NATURAL_PERSON_HOLDING", company, `Individuals and qualifying legal persons hold at most ${computed.high}% of the capital, excluding venture investors; at least ${holdingFloor}% is required.`);
+    else if (dec(computed.low).lt(holdingFloor) && computed.unclassified.length === 0)
+      review("HOLDING_MEASURE", company, `Individuals hold ${computed.byShares?.low}% of the capital by share count and ${computed.byNominalValue?.low}% by nominal value, on either side of the ${holdingFloor}% floor. The tax administration's commentary does not say which applies; confirm it with French counsel.`);
+    else if (dec(computed.low).lt(holdingFloor))
+      review("HOLDING_UNCLASSIFIED", company, `Individuals hold between ${computed.low}% and ${computed.high}% of the capital, by share count or nominal value, depending on holders ${computed.unclassified.join(", ")}. Record whether each is an individual, a legal person held at least 75% by individuals, an excluded venture investor or another holder.`);
+    // A stated break in continuity fails whatever the ratio; an unknown one matters only when
+    // the ratio could meet the floor.
+    if (facts.holdingContinuous === false)
+      failed("HOLDING_NOT_CONTINUOUS", company, "The individual holding must be held directly and continuously.");
+    else if (facts.holdingContinuous !== true && computed.high !== null && !dec(computed.high).lt(holdingFloor))
+      review("HOLDING_CONTINUITY_UNKNOWN", company, "The holding is measured at grant. Record whether it has been held directly and continuously.");
+  } else if (facts.naturalPersonHoldingPct === undefined)
     review("HOLDING_UNKNOWN", company, `Record the share of capital held directly and continuously by individuals (at least ${holdingFloor}%).`);
   else if (!Number.isFinite(facts.naturalPersonHoldingPct) || facts.naturalPersonHoldingPct < 0 || facts.naturalPersonHoldingPct > 100)
     fail("naturalPersonHoldingPct must be a number from 0 to 100");

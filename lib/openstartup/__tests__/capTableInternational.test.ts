@@ -2,7 +2,8 @@
 // exact to 18 places and refuses missing, reversed or later rates; the EMI and CSOP limits
 // replay HMRC's ETASSUM41230 example (a £60,000 CSOP option leaves £190,000 of EMI
 // headroom); the EMI notification deadline follows FA 2024 s 13; BSPCE conditions follow
-// BOI-RSA-ES-20-40-10 and -20 (28 May 2026); VSOP payout treatment follows EStG §§ 19, 19a,
+// BOI-RSA-ES-20-40-10 and -20 (28 May 2026), including the § 170 holding-ratio example;
+// VSOP payout treatment follows EStG §§ 19, 19a,
 // 38 and 38a and SGB IV §§ 14 and 23a; the EMI independence test follows ITEPA 2003 Sch 5
 // para 9 with CTA 2010 s 1154 and ITA 2007 s 989. All fixtures are fictional.
 import fs from 'node:fs'
@@ -11,6 +12,7 @@ import { describe, expect, it } from 'vitest'
 import {
   INTERNATIONAL_RULE_IDS,
   PLAN_TYPES,
+  bspceNaturalPersonHolding,
   checkBspceGrant,
   checkEmiIndependence,
   checkUkPlanLimits,
@@ -308,6 +310,69 @@ describe('checkBspceGrant', () => {
     expect(result).toMatchObject({ status: 'needs_review' })
     expect(result.findings[0]?.code).toBe('PRICE_BELOW_RECENT_ISSUE')
     expect(checkBspceGrant({ ...eligible, equivalentIssues: [{ date: '2025-11-30', price: '5.00' }] }).status).toBe('conditions_met')
+  })
+  it('replays the BOFiP § 170 holding example: 9 / (100 - 40) = 15%', () => {
+    const facts = {
+      holdings: [
+        { holderId: 'founders', classId: 'ordinary', shares: '9' },
+        { holderId: 'holding-co', classId: 'ordinary', shares: '51' },
+        { holderId: 'scr', classId: 'ordinary', shares: '40' },
+      ],
+      classes: [{ id: 'ordinary' }],
+      holders: [
+        { id: 'founders', kind: 'individual' as const },
+        { id: 'holding-co', kind: 'other' as const },
+        { id: 'scr', kind: 'excluded_investor' as const },
+      ],
+    }
+    expect(bspceNaturalPersonHolding(facts)).toMatchObject({ low: '15', high: '15', unclassified: [] })
+    const { naturalPersonHoldingPct: _pct, ...rest } = eligible
+    expect(checkBspceGrant({ ...rest, holdings: facts, holdingContinuous: true })).toMatchObject({ status: 'conditions_met', findings: [] })
+    expect(checkBspceGrant({ ...rest, holdings: facts }).findings.map((f) => f.code)).toEqual(['HOLDING_CONTINUITY_UNKNOWN'])
+    expect(checkBspceGrant({ ...rest, holdings: facts, holdingContinuous: false }).status).toBe('conditions_not_met')
+    // JavaScript callers can supply values outside the TypeScript type.
+    for (const value of [null, 'false', 'true', 0, 1, {}, []]) {
+      const result = checkBspceGrant({ ...rest, holdings: facts, holdingContinuous: value as unknown as boolean })
+      expect(result.status).toBe('needs_review')
+      expect(result.findings.map((f) => f.code)).toEqual(['HOLDING_CONTINUITY_UNKNOWN'])
+    }
+    // Before 2026 the floor was 25%.
+    expect(checkBspceGrant({ ...rest, grantDate: '2025-12-31', holdings: facts }).findings.map((f) => f.code)).toEqual(['NATURAL_PERSON_HOLDING'])
+  })
+  it('computes the holding by nominal value and reviews unclassified holders', () => {
+    const facts = {
+      holdings: [
+        { holderId: 'founder', classId: 'ordinary', shares: '1000000' },
+        { holderId: 'fund', classId: 'preferred', shares: '1000000' },
+      ],
+      classes: [{ id: 'ordinary', nominalValue: '0.01' }, { id: 'preferred', nominalValue: '0.09' }],
+      holders: [{ id: 'founder', kind: 'individual' as const }, { id: 'fund' }],
+    }
+    expect(bspceNaturalPersonHolding(facts)).toEqual({
+      low: '10',
+      high: '100',
+      byShares: { low: '50', high: '100' },
+      byNominalValue: { low: '10', high: '100' },
+      unclassified: ['fund'],
+    })
+    const { naturalPersonHoldingPct: _pct, ...rest } = eligible
+    expect(checkBspceGrant({ ...rest, holdings: facts, holdingContinuous: true }).findings.map((f) => f.code)).toEqual(['HOLDING_UNCLASSIFIED'])
+    const other = { ...facts, holders: [{ id: 'founder', kind: 'individual' as const }, { id: 'fund', kind: 'other' as const }] }
+    // 50% by share count and 10% by nominal value fall on either side of the 15% floor.
+    const split = checkBspceGrant({ ...rest, holdings: other, holdingContinuous: true })
+    expect(split).toMatchObject({ status: 'needs_review', findings: [{ code: 'HOLDING_MEASURE' }] })
+    expect(split.findings[0]?.message).toContain('50% of the capital by share count and 10% by nominal value')
+    // Both measures below the floor fail; both at or above it meet the condition.
+    const shares = (founder: string) => ({ ...other, holdings: [{ ...other.holdings[0]!, shares: founder }, other.holdings[1]!] })
+    expect(checkBspceGrant({ ...rest, holdings: shares('100000'), holdingContinuous: true }).findings.map((f) => f.code)).toEqual(['NATURAL_PERSON_HOLDING'])
+    expect(checkBspceGrant({ ...rest, holdings: shares('2000000'), holdingContinuous: true }).status).toBe('conditions_met')
+    const noNominal = { ...facts, classes: [{ id: 'ordinary' }, { id: 'preferred' }] }
+    expect(bspceNaturalPersonHolding(noNominal)).toMatchObject({ low: null, high: null, byNominalValue: null, unclassified: ['fund'] })
+    const zeroNominal = { ...facts, classes: [{ id: 'ordinary', nominalValue: '0' }, { id: 'preferred', nominalValue: '1' }] }
+    expect(bspceNaturalPersonHolding(zeroNominal)).toMatchObject({ low: null, high: null })
+    expect(checkBspceGrant({ ...rest, holdings: noNominal }).findings.map((f) => f.code)).toEqual(['HOLDING_UNKNOWN'])
+    expect(checkBspceGrant({ ...rest, holdings: noNominal, holdingContinuous: false }).status).toBe('conditions_not_met')
+    expect(() => bspceNaturalPersonHolding({ ...facts, classes: [] })).toThrow(RangeError)
   })
   it('needs review for missing facts and fails an SARL or other beneficiary', () => {
     expect(checkBspceGrant({ grantDate: '2026-06-01' }).status).toBe('needs_review')
