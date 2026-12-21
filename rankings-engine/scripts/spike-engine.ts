@@ -666,13 +666,14 @@ export function categoryStagePlan(arena: string): string[][] {
 // that clears arena-wide judge-cache staleness, which a scoped run fails closed on). No
 // llms.txt discovery and no bring-up stages; the churn policy and its cache patching are the
 // same mechanics as spikeProduct, applied per product against each product's own pre-pass
-// baseline. `arenaDir`/`stage` are parameters for the unit tests only; callers use the
-// defaults.
+// baseline. `arenaDir`/`stage`/`judgeCacheDir` are parameters for the unit tests only;
+// callers use the defaults.
 export async function spikeCategory(
   arena: string,
   dryRun: boolean,
   arenaDir = path.join(DATA_DIR, arena),
   stage: (args: string[]) => void = runStage,
+  judgeCacheDir = path.join(ROOT, 'rankings-engine', 'cache', 'judge'),
 ): Promise<PassResult> {
   const productsFile = path.join(arenaDir, 'products.json')
   if (!fs.existsSync(productsFile)) throw new Error(`spike-engine: no roster at ${productsFile}`)
@@ -739,7 +740,7 @@ export async function spikeCategory(
     // Patch the judge cache (same mechanics as spikeProduct): keep the current hash, restore
     // the old verdict, so the next judge run doesn't resurrect the churn. This is how a
     // category pass clears stale caches without moving settled verdicts.
-    const cacheFile = path.join(ROOT, 'rankings-engine', 'cache', 'judge', arena, v.productId, `${v.storyId}.json`)
+    const cacheFile = path.join(judgeCacheDir, arena, v.productId, `${v.storyId}.json`)
     if (fs.existsSync(cacheFile)) {
       const cached = JSON.parse(fs.readFileSync(cacheFile, 'utf8')) as Record<string, unknown>
       writeJson(cacheFile, { ...cached, verdict: old })

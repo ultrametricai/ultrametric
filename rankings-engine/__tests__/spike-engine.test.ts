@@ -491,21 +491,32 @@ describe('spike-engine category mode', () => {
 
   it('runs the stages without --product and settles every product against its own baseline', async () => {
     const dir = setupArena()
+    const cacheDir = path.join(dir, 'cache')
+    const p1Cache = path.join(cacheDir, 'fake-arena', 'p1', 's1.json')
+    const p2Cache = path.join(cacheDir, 'fake-arena', 'p2', 's1.json')
     const seedsBefore = fs.readFileSync(SEEDS_FILE, 'utf8')
     const calls: string[][] = []
     const stage = (args: string[]) => {
       calls.push(args)
       if (args[2] !== 'judge') return
       // Simulate the category-wide judge: p2 gains new evidence and flips citing it (kept);
-      // p1 flips citing only pre-existing evidence (reverted by the churn policy).
+      // p1 flips citing only pre-existing evidence (reverted by the churn policy). The judge
+      // also rewrites each cell's cache entry with the fresh verdict at the new cellHash.
       fs.writeFileSync(path.join(dir, 'evidence', 'p2.json'), JSON.stringify([ev('p2-docs-1'), ev('p2-docs-2')]))
       fs.writeFileSync(
         path.join(dir, 'verdicts.json'),
         JSON.stringify([verdict('p1', 's1', 'partial', 4, ['p1-docs-1']), verdict('p2', 's1', 'partial', 5, ['p2-docs-2'])]),
       )
+      for (const [file, row] of [
+        [p1Cache, verdict('p1', 's1', 'partial', 4, ['p1-docs-1'])],
+        [p2Cache, verdict('p2', 's1', 'partial', 5, ['p2-docs-2'])],
+      ] as const) {
+        fs.mkdirSync(path.dirname(file), { recursive: true })
+        fs.writeFileSync(file, JSON.stringify({ hash: `new-hash-${row.productId}`, keyVersion: 'v6', verdict: row }))
+      }
     }
 
-    const result = await spikeCategory('fake-arena', false, dir, stage)
+    const result = await spikeCategory('fake-arena', false, dir, stage, cacheDir)
 
     expect(calls.map((args) => args[2])).toEqual(['crawl', 'extract', 'probe', 'judge', 'derive', '--category'])
     expect(calls[5][1]).toContain('compute-confidence-intervals')
@@ -518,6 +529,19 @@ describe('spike-engine category mode', () => {
     expect(settled.find((v) => v.productId === 'p1')).toMatchObject({ verdict: 'full', quality: 8 })
     expect(settled.find((v) => v.productId === 'p2')).toMatchObject({ verdict: 'partial', quality: 5 })
     expect(result).toMatchObject({ urlsAdded: [], evidenceAdded: 1, cellsRejudged: 2, flipsKept: 1, flipsReverted: 1 })
+    // The reverted cell's cache keeps the NEW hash and keyVersion with the OLD verdict
+    // restored, so the next judge run sees a fresh cache instead of resurrecting the churn.
+    expect(readJson(p1Cache)).toEqual({
+      hash: 'new-hash-p1',
+      keyVersion: 'v6',
+      verdict: verdict('p1', 's1', 'full', 8, ['p1-docs-1']),
+    })
+    // A kept flip's cache entry is untouched: the fresh verdict stands at the new hash.
+    expect(readJson(p2Cache)).toEqual({
+      hash: 'new-hash-p2',
+      keyVersion: 'v6',
+      verdict: verdict('p2', 's1', 'partial', 5, ['p2-docs-2']),
+    })
     // No bring-up machinery in a category pass: the seeds file is untouched.
     expect(fs.readFileSync(SEEDS_FILE, 'utf8')).toBe(seedsBefore)
     fs.rmSync(dir, { recursive: true, force: true })
