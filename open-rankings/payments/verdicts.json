@@ -17650,13 +17650,12 @@
     "productId": "paypal",
     "storyId": "agent-provisions-payment-link",
     "verdict": "partial",
-    "quality": 5,
+    "quality": 4,
     "confidence": "medium",
-    "rationale": "PayPal's agent toolkit and MCP server document an agent-callable `create_product` tool and subscription plan creation, so an agent can provision a catalog product and a recurring price programmatically in one session. The only documented Payment Link feature is a no-code dashboard flow, and invoice payment pages are a different capability. missing for 10: documented API/agent tool for creating a shareable payment link, one-time (non-subscription) price objects, end-to-end single-session product→price→link walkthrough or hands-on corroboration.",
+    "rationale": "PayPal's agent toolkit and MCP server document agent-callable tools for `create_product` and for creating subscription plans, which give a product plus recurring pricing. Payment Links are documented only as a no-code dashboard feature, so an agent cannot evidently create one via the API. Invoices and orders offer shareable payment URLs, but they are a different feature and are not credited here. Missing for 10: an API or agent tool for creating Payment Links, a standalone one-time price object, and evidence of the full product→price→link flow working in one agent session.",
     "evidenceIds": [
       "paypal-docs-45",
       "paypal-supp-agent-tools-inventory",
-      "paypal-docs-73",
       "paypal-supp-remote-mcp",
       "paypal-docs-31"
     ],
@@ -17670,12 +17669,12 @@
           "quote": "create_product: Create a new product in the PayPal catalog."
         },
         {
-          "evidenceId": "paypal-docs-73",
-          "quote": "The Subscriptions API lets you create, update, and manage subscription products, plans, and billing programmatically from your backend systems."
-        },
-        {
           "evidenceId": "paypal-supp-agent-tools-inventory",
           "quote": "subscriptions (create/update/cancel subscription, create/list plans, show details)"
+        },
+        {
+          "evidenceId": "paypal-supp-remote-mcp",
+          "quote": "PayPal ships BOTH deployment modes of its MCP server"
         }
       ]
     }
@@ -17766,38 +17765,16 @@
   {
     "productId": "paypal",
     "storyId": "agentic-autonomous-automation",
-    "verdict": "partial",
-    "quality": 4,
+    "verdict": "none",
+    "quality": 0,
     "confidence": "medium",
-    "rationale": "PayPal itself runs some recurring background jobs once configured: recurring invoice series that generate and send invoices on a schedule, automatic invoice payment reminders, and subscription billing with automated payment recovery. These are narrow, domain-specific schedules rather than a general automation builder. The agent toolkit, MCP server and webhooks are only developer building blocks for constructing automations, so they earn no credit here. Missing for 10: a general-purpose user-configurable automation or workflow engine, autonomous agent runs or triggers hosted by PayPal, and independent or hands-on corroboration.",
-    "evidenceIds": [
-      "paypal-gh-3",
-      "paypal-docs-50",
-      "paypal-docs-40",
-      "paypal-docs-20"
-    ],
+    "rationale": "The pack documents no first-party way to define general automations or agent workflows that PayPal runs autonomously in the background. The agent toolkit, MCP server, webhooks and Disputes API are developer building blocks for constructing such automations. Recurring subscription billing and automatic invoice reminders are narrow, adjacent product features rather than a configurable automation capability, so none of this earns credit for the story.",
+    "evidenceIds": [],
     "support": {
-      "relation": "direct",
-      "coverage": "partial",
+      "relation": "adjacent",
+      "coverage": "none",
       "subject": "As an AI-native user, I can set up automations that run autonomously in the background",
-      "citations": [
-        {
-          "evidenceId": "paypal-gh-3",
-          "quote": "Create a recurring invoice series that automatically generates and sends invoices on a schedule"
-        },
-        {
-          "evidenceId": "paypal-docs-50",
-          "quote": "configure automatic payment reminders"
-        },
-        {
-          "evidenceId": "paypal-docs-40",
-          "quote": "Automate payment recovery for failed payments."
-        },
-        {
-          "evidenceId": "paypal-docs-20",
-          "quote": "Create plans that charge users a fixed amount at regular intervals"
-        }
-      ]
+      "citations": []
     }
   },
   {
@@ -18076,14 +18053,12 @@
     "productId": "paypal",
     "storyId": "agentic-webhooks",
     "verdict": "full",
-    "quality": 9,
+    "quality": 7,
     "confidence": "high",
-    "rationale": "PayPal's own docs describe webhooks as HTTPS posts to your server endpoint whenever an event occurs. You register a listening URL per app and subscribe it to specific event types or to all events with `*`. Delivery is retried for up to 3 days, and failed deliveries can be resent manually from the Webhook Events dashboard. Missing for 10: independent or hands-on corroboration of webhook delivery, and documentation in the pack of payload signature verification.",
+    "rationale": "PayPal's first-party docs describe webhooks as HTTPS POSTs from PayPal to your server endpoint whenever a subscribed event type occurs. Setup is done by subscribing a listening URL to an app, which is a registrable outbound HTTP callback a programmatic consumer can receive. The evidence is brief, though. missing for 10: event-type catalog detail, signature verification and retry/delivery semantics documentation, independent or hands-on corroboration.",
     "evidenceIds": [
       "paypal-docs-9",
-      "paypal-docs-28",
-      "paypal-docs-78",
-      "paypal-docs-79"
+      "paypal-docs-28"
     ],
     "support": {
       "relation": "direct",
@@ -18097,14 +18072,6 @@
         {
           "evidenceId": "paypal-docs-28",
           "quote": "The initial setup for receiving webhooks is to subscribe a listening URL for a specific app"
-        },
-        {
-          "evidenceId": "paypal-docs-78",
-          "quote": "Specific webhook event types may be subscribed for each URL, or alternatively use `*` to subscribe a URL to all event types."
-        },
-        {
-          "evidenceId": "paypal-docs-79",
-          "quote": "If unsuccessful after 3 days, delivery will be marked as Failed (but can be resent again manually from the Webhook Events dashboard)."
         }
       ]
     }
@@ -18113,14 +18080,12 @@
     "productId": "paypal",
     "storyId": "api-interactive-docs",
     "verdict": "partial",
-    "quality": 5,
+    "quality": 4,
     "confidence": "medium",
-    "rationale": "PayPal documents ways to explore and run its APIs. Its REST APIs can be tried in Postman without a developer account, the API descriptions can be explored and imported as OpenAPI documents, and Braintree's GraphQL hub includes an in-browser API Explorer for testing queries. However, the evidence shows no interactive, runnable 'try-it' reference built into the core REST API docs themselves; running REST calls depends on Postman or other third-party tools. Missing for 10: a first-party in-browser interactive reference for the PayPal REST APIs, documented runnable examples inside the reference pages, and independent or hands-on corroboration of the explorer experience.",
+    "rationale": "PayPal's developer hub documents an in-browser API Explorer for testing queries, but only for Braintree's GraphQL API. For the core PayPal REST APIs, the evidence shows only browsable API descriptions and OpenAPI documents to import into third-party tools, which is a user-side workaround and earns no credit. missing for 10: an interactive, runnable reference for the PayPal REST APIs themselves, documented runnable code samples in the reference, and independent or hands-on corroboration of the explorer experience.",
     "evidenceIds": [
-      "paypal-docs-68",
-      "paypal-docs-69",
       "paypal-supp-braintree-graphql",
-      "paypal-docs-16"
+      "paypal-docs-54"
     ],
     "support": {
       "relation": "direct",
@@ -18128,16 +18093,12 @@
       "subject": "As an AI-native user, I can explore an interactive API reference with runnable examples",
       "citations": [
         {
-          "evidenceId": "paypal-docs-68",
-          "quote": "You can try our REST APIs in Postman without a PayPal Developer account."
-        },
-        {
-          "evidenceId": "paypal-docs-69",
-          "quote": "Explore our REST API descriptions, generate code for your API clients, and import OpenAPI documents into compatible [third-party tools](https://tools.openapis.org/)."
-        },
-        {
           "evidenceId": "paypal-supp-braintree-graphql",
           "quote": "an in-browser API Explorer for testing queries, and an end-to-end example integration"
+        },
+        {
+          "evidenceId": "paypal-docs-54",
+          "quote": "Explore our REST API descriptions, generate code for your API clients"
         }
       ]
     }
@@ -18325,39 +18286,16 @@
   {
     "productId": "paypal",
     "storyId": "automation-scheduled-jobs",
-    "verdict": "partial",
-    "quality": 5,
+    "verdict": "none",
+    "quality": 0,
     "confidence": "medium",
-    "rationale": "PayPal itself schedules recurring payment workflows: Subscriptions bill at regular intervals, and the agent toolkit exposes `create_recurring_series`, which automatically generates and sends invoices on a schedule. An AI agent can therefore set up recurring jobs, but only these billing and invoicing ones, not arbitrary workflows. Missing for 10: general-purpose scheduling of arbitrary jobs or workflows, first-party docs for the recurring invoice series tool beyond a single GitHub mention, and independent or hands-on corroboration.",
-    "evidenceIds": [
-      "paypal-gh-3",
-      "paypal-docs-20",
-      "paypal-docs-73",
-      "paypal-docs-50",
-      "paypal-supp-agent-tools-inventory"
-    ],
+    "rationale": "The evidence shows no PayPal capability for users or agents to schedule arbitrary recurring jobs or workflows, such as scheduled payouts, reports, or agent runs. Subscription plans that charge 'at regular intervals' and automatic invoice payment reminders are recurring billing features. They are adjacent to the story, not a general job or workflow scheduler, so they earn no credit. Payouts are sent immediately, a one-off action rather than a recurring schedule, and the agent toolkit and MCP tools are invoked on demand with no scheduling primitive.",
+    "evidenceIds": [],
     "support": {
-      "relation": "direct",
-      "coverage": "partial",
+      "relation": "adjacent",
+      "coverage": "none",
       "subject": "As an AI-native user, I can schedule recurring jobs or workflows",
-      "citations": [
-        {
-          "evidenceId": "paypal-gh-3",
-          "quote": "`create_recurring_series`: Create a recurring invoice series that automatically generates and sends invoices on a schedule"
-        },
-        {
-          "evidenceId": "paypal-docs-20",
-          "quote": "Create plans that charge users a fixed amount at regular intervals or a variable amount based on the number of users subscribed."
-        },
-        {
-          "evidenceId": "paypal-docs-73",
-          "quote": "The Subscriptions API lets you create, update, and manage subscription products, plans, and billing programmatically from your backend systems."
-        },
-        {
-          "evidenceId": "paypal-docs-50",
-          "quote": "configure automatic payment reminders"
-        }
-      ]
+      "citations": []
     }
   },
   {
@@ -18379,13 +18317,12 @@
     "productId": "paypal",
     "storyId": "dunning-failed-payment-recovery",
     "verdict": "partial",
-    "quality": 4,
+    "quality": 5,
     "confidence": "medium",
-    "rationale": "PayPal Subscriptions documents automated payment recovery for failed payments, which covers the core of automatically retrying failed subscription charges. The evidence is a single-line feature mention with no detail on retry schedules, 'smart' dunning logic, or customer-facing recovery emails. Invoice payment reminders are a separate Invoicing feature and are not credited here. Missing for 10: documented retry schedule/configuration, smart dunning logic, recovery/dunning emails to subscribers, independent or hands-on corroboration.",
+    "rationale": "PayPal Subscriptions documents a first-party capability to \"Automate payment recovery for failed payments\" as part of subscription plans, which covers the automatic-retry core of the story. Nothing in the evidence describes retry scheduling, smart dunning logic, or subscriber recovery emails; the automatic payment reminders that are documented belong to Invoicing, not subscriptions. Missing for 10: details of retry schedule and configuration, smart dunning logic, subscription recovery/dunning emails, independent or hands-on corroboration.",
     "evidenceIds": [
       "paypal-docs-40",
-      "paypal-docs-57",
-      "paypal-docs-74"
+      "paypal-docs-57"
     ],
     "support": {
       "relation": "direct",
@@ -18399,10 +18336,6 @@
         {
           "evidenceId": "paypal-docs-57",
           "quote": "Create customizable PayPal subscription plans for regular billing, offering trials, upgrades, and automated payment recovery for flexible customer management."
-        },
-        {
-          "evidenceId": "paypal-docs-74",
-          "quote": "Subscriptions are built for merchants who need recurring billing with built-in trial periods, plan changes, and payment recovery, rather than a single upfront transaction."
         }
       ]
     }
@@ -18587,12 +18520,11 @@
     "productId": "paypal",
     "storyId": "multi-currency-charge-settle",
     "verdict": "partial",
-    "quality": 5,
-    "confidence": "medium",
-    "rationale": "PayPal's currency docs show API requests can specify transaction currencies via ISO-4217 codes. Merchants receiving foreign-currency payments can convert any payment into their primary currency or block currencies they don't hold, which covers multi-currency charging and conversion to a home currency. The evidence does not cover the transparent-FX part of the story (rates, conversion fees, disclosure) or settlement withdrawals to the founder's bank. Missing for 10: documented FX rate/fee transparency, bank settlement/withdrawal in home currency, any list of supported presentment currencies, independent or hands-on corroboration.",
+    "quality": 3,
+    "confidence": "low",
+    "rationale": "PayPal's own API docs show it accepts per-request currencies using ISO-4217 codes, so you can price charges in multiple currencies. It also documents a control to block or unblock incoming payments in a currency you don't hold, which implies multi-currency balance handling. Nothing in the pack covers converting and settling to the merchant's bank in their home currency, or how FX rates and fees are disclosed. missing for 10: documented settlement to the merchant's bank in their home currency, transparent FX rate and conversion-fee disclosure, list of supported presentment currencies, independent or hands-on corroboration.",
     "evidenceIds": [
       "paypal-docs-17",
-      "paypal-docs-75",
       "paypal-docs-33"
     ],
     "support": {
@@ -18603,10 +18535,6 @@
         {
           "evidenceId": "paypal-docs-17",
           "quote": "To specify currencies in request URI and body parameters, use three-character ISO-4217 codes."
-        },
-        {
-          "evidenceId": "paypal-docs-75",
-          "quote": "You can convert any payment into your primary currency or block certain types of payments."
         },
         {
           "evidenceId": "paypal-docs-33",
@@ -19076,14 +19004,12 @@
     "productId": "paypal",
     "storyId": "webhook-delivery-reliability",
     "verdict": "partial",
-    "quality": 6,
+    "quality": 3,
     "confidence": "medium",
-    "rationale": "PayPal documents registrable HTTPS webhooks with per-URL event-type subscriptions. It also documents a delivery lifecycle: deliveries are marked Failed after 3 days of being unsuccessful and can then be resent manually from a Webhook Events dashboard. That covers implied automatic retries, an event log, and manual replay. Nothing in the evidence covers signed deliveries or signature verification, which is a core part of the story. missing for 10: signed delivery/signature verification evidence, explicit retry schedule details, programmatic (API) replay and event-log access, independent corroboration",
+    "rationale": "PayPal documents registrable webhooks: HTTPS posts from PayPal to a listening URL you subscribe for your app whenever an event type occurs. That covers the core outbound-callback mechanism, but the pack says nothing about the reliability features this story centres on. missing for 10: signature verification of deliveries, automatic retry behavior, event/delivery logs, event replay/resend, independent corroboration.",
     "evidenceIds": [
       "paypal-docs-9",
-      "paypal-docs-28",
-      "paypal-docs-78",
-      "paypal-docs-79"
+      "paypal-docs-28"
     ],
     "support": {
       "relation": "direct",
@@ -19097,10 +19023,6 @@
         {
           "evidenceId": "paypal-docs-28",
           "quote": "The initial setup for receiving webhooks is to subscribe a listening URL for a specific app"
-        },
-        {
-          "evidenceId": "paypal-docs-79",
-          "quote": "If unsuccessful after 3 days, delivery will be marked as Failed (but can be resent again manually from the Webhook Events dashboard)."
         }
       ]
     }
