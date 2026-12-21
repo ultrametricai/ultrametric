@@ -2,12 +2,15 @@
   "hash": "500b854ee6b6244d3b990e7a759186dcf700feed2abc0b3aaac3cb2497e03d8b",
   "keyVersion": "v2",
   "verdict": {
+    "productId": "secureframe",
+    "storyId": "agentic-scoped-keys",
     "verdict": "partial",
-    "quality": 3,
-    "confidence": "low",
-    "rationale": "Secureframe's MCP docs show that an agent client gets its own token after a user signs in and approves access, and an API key option exists for headless setups such as CI jobs and scripts. Nothing in the evidence shows these credentials can be limited by permission scope, role, read-only access, or resource. Missing for 10: documented permission scopes or least-privilege controls on tokens or API keys, read-only versus write restrictions, credential revocation and rotation, independent corroboration.",
+    "quality": 4,
+    "confidence": "medium",
+    "rationale": "Secureframe's MCP docs show that an agent client gets its own credential: through an OAuth-style sign-in the client \"receives its own token\", and an API key option covers browserless CI or scripts. That gives each agent a distinct credential rather than a shared user secret, but nothing in the evidence shows the scope or permissions can be restricted to least privilege. Missing for 10: documented per-credential scopes or permission limits, read-only or resource-restricted tokens, credential revocation and rotation controls, and independent or hands-on corroboration.",
     "evidenceIds": [
       "secureframe-docs-59",
+      "secureframe-docs-79",
       "secureframe-docs-80",
       "secureframe-docs-58"
     ],
@@ -29,8 +32,48 @@
           "quote": "Any MCP-capable client (Claude Code, Claude Desktop, Cursor, and others) can connect, letting you ask an assistant to look things up and take actions on your behalf."
         }
       ]
-    },
-    "productId": "secureframe",
-    "storyId": "agentic-scoped-keys"
-  }
+    }
+  },
+  "superseded": [
+    {
+      "hash": "500b854ee6b6244d3b990e7a759186dcf700feed2abc0b3aaac3cb2497e03d8b",
+      "keyVersion": "v2",
+      "verdict": {
+        "verdict": "partial",
+        "quality": 3,
+        "confidence": "low",
+        "rationale": "Secureframe's MCP docs show that an agent client gets its own token after a user signs in and approves access, and an API key option exists for headless setups such as CI jobs and scripts. Nothing in the evidence shows these credentials can be limited by permission scope, role, read-only access, or resource. Missing for 10: documented permission scopes or least-privilege controls on tokens or API keys, read-only versus write restrictions, credential revocation and rotation, independent corroboration.",
+        "evidenceIds": [
+          "secureframe-docs-59",
+          "secureframe-docs-80",
+          "secureframe-docs-58"
+        ],
+        "support": {
+          "relation": "direct",
+          "coverage": "partial",
+          "subject": "As an AI-native user, I can issue scoped/least-privilege API credentials for an agent",
+          "citations": [
+            {
+              "evidenceId": "secureframe-docs-59",
+              "quote": "you sign in to Secureframe and approve access, and the client receives its own token. There is nothing to generate, copy, or store yourself, and no secret ends up in a config file."
+            },
+            {
+              "evidenceId": "secureframe-docs-80",
+              "quote": "API key For setups with no browser — CI jobs, scripts, serv"
+            },
+            {
+              "evidenceId": "secureframe-docs-58",
+              "quote": "Any MCP-capable client (Claude Code, Claude Desktop, Cursor, and others) can connect, letting you ask an assistant to look things up and take actions on your behalf."
+            }
+          ]
+        },
+        "productId": "secureframe",
+        "storyId": "agentic-scoped-keys"
+      },
+      "supersededOn": "2026-12-21",
+      "supersededBy": "repair-retained-judgment-caches-2026-12-21",
+      "reason": "refresh-retention: rejected re-roll proposal displaced by the retained published row",
+      "publishedState": "91643dae9eb8a1c2bba42b1b65a2951955cd3c76"
+    }
+  ]
 }
