@@ -13,11 +13,39 @@ const key = (row: Verdict) => `${row.productId}:${row.storyId}`
 const digest = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex')
 const identifier = /^[a-z0-9][a-z0-9_-]*$/
 const sha = /^[a-f0-9]{40}$/
-const Cache = z.object({ hash: z.string(), keyVersion: z.string(), verdict: VerdictSchema })
-const Ledger = z.object({
+const hex64 = /^[a-f0-9]{64}$/
+/**
+ * A raw judge response displaced by a reviewed settlement, archived verbatim inside its
+ * cache file. `hash` and `keyVersion` are the values the judge wrote with the response;
+ * `publishedState` is the commit whose published row replaced it as the live entry.
+ */
+export const SupersededJudgeResponseSchema = z.object({
+  hash: z.string(), keyVersion: z.string(), verdict: VerdictSchema,
+  supersededOn: z.string(), supersededBy: z.string(), reason: z.string(),
+  publishedState: z.string().regex(sha),
+}).strict()
+export const JudgeCacheSchema = z.object({
+  hash: z.string(), keyVersion: z.string(), verdict: VerdictSchema,
+  superseded: SupersededJudgeResponseSchema.array().optional(),
+})
+const Cache = JudgeCacheSchema
+/**
+ * A retained cell whose raw cache was aligned with the published row under review. The
+ * raw proposal stays archived in the cache file (`rawSha256` proves it), `rowSha256`
+ * pins the retained row, and `publishedState` names the commit whose verdicts.json
+ * supplied it. `origin` and `decisionBaseline` carry over from the retained entry.
+ */
+export const SettledRetentionEntrySchema = z.object({
+  cell: z.string(), origin: z.string().regex(sha), decisionBaseline: z.string().regex(sha),
+  publishedState: z.string().regex(sha), rowSha256: z.string().regex(hex64),
+  rawSha256: z.string().regex(hex64), verification: z.string(),
+}).strict()
+export const RetentionLedgerSchema = z.object({
   version: z.literal(2), arena: z.string(), identity: z.string(),
   retained: z.array(z.object({ cell: z.string(), origin: z.string().regex(sha), decisionBaseline: z.string().regex(sha) }).strict()),
+  settled: SettledRetentionEntrySchema.array().optional(),
 }).strict()
+const Ledger = RetentionLedgerSchema
 type Snapshot = {
   products: z.infer<typeof ProductSchema>[], stories: z.infer<typeof StorySchema>[],
   rows: Verdict[], packs: Record<string, Evidence[]>, caches: Record<string, unknown>,
