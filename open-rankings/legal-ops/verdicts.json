@@ -2270,15 +2270,17 @@
     "verdict": "partial",
     "quality": 6,
     "confidence": "medium",
-    "rationale": "Docusign documents an official eSignature REST API and Node client to send documents for signature, plus an official MCP server that lets agents trigger IAM workflow actions. Community reports corroborate building API-driven signing integrations quickly. However, nothing shows an agent drafting an NDA through the API/MCP: AI drafting is described only for CLM clauses and MS Word review, and the MCP tool list does not explicitly include creating or sending envelopes. Missing for 10: documented API/MCP-driven NDA drafting or generation, explicit MCP send-for-signature tooling, and an end-to-end agent draft-to-signature walkthrough.",
+    "rationale": "Docusign's eSignature REST API and official SDK let an agent send documents for signature, and hands-on community reports confirm envelope creation via the API works. Docusign also documents an official MCP server, but its listed tools cover retrieving agreement context, querying status and triggering IAM workflow actions, with no explicit envelope-send capability. Drafting an NDA through the API or MCP is not documented; AI drafting appears only in UI products such as CLM and Word review. missing for 10: documented API/MCP-driven NDA drafting or generation, an explicit MCP tool for sending envelopes for signature, an end-to-end agent draft-to-sign walkthrough.",
     "evidenceIds": [
       "docusign-docs-21",
       "docusign-docs-40",
-      "docusign-probe-3",
       "docusign-docs-39",
       "docusign-docs-47",
-      "docusign-docs-41",
-      "docusign-comm-4"
+      "docusign-docs-55",
+      "docusign-probe-2",
+      "docusign-comm-4",
+      "docusign-comm-5",
+      "docusign-docs-54"
     ],
     "support": {
       "relation": "direct",
@@ -2290,10 +2292,6 @@
           "quote": "The Official Docusign Node.js Client Library used to interact with the eSign REST API. Send, sign, and approve documents using this client."
         },
         {
-          "evidenceId": "docusign-probe-3",
-          "quote": "official MCP server documented at https://developers.docusign.com/platform/mcp-server/"
-        },
-        {
           "evidenceId": "docusign-docs-39",
           "quote": "The Docusign Connector in Anthropic Claude via MCP server provides a supported way to connect Claude to Docusign IAM capabilities."
         },
@@ -2302,12 +2300,12 @@
           "quote": "Trigger workflow actions through IAM tools"
         },
         {
-          "evidenceId": "docusign-docs-41",
-          "quote": "Generate contracts in a click with dynamic templates and use AI to flag non-compliant clauses, suggest approved language, and draft new clauses on demand."
+          "evidenceId": "docusign-comm-5",
+          "quote": "We use the v2 REST API creating embedded envelope signing URLs without issues."
         },
         {
-          "evidenceId": "docusign-comm-4",
-          "quote": "built a POC in Postman in about an hour and a Jr dev built a production service managing all our DocuSign integration."
+          "evidenceId": "docusign-docs-54",
+          "quote": "The Agreement Desk API enables you to create and manage Agreement Requests programmatically."
         }
       ]
     }
@@ -2318,7 +2316,7 @@
     "verdict": "na",
     "quality": 0,
     "confidence": "medium",
-    "rationale": "Preparing and filing entity annual reports or state compliance filings is a registered-agent / business-compliance service, which falls outside Docusign's e-signature and agreement-management category. The pack's AI features (MCP-triggered workflow actions, flagging non-compliant contract clauses) concern agreements. Nothing shows Docusign preparing or submitting annual reports or regulatory filings.",
+    "rationale": "Preparing and filing state annual reports or entity compliance filings belongs to registered-agent and entity-management services, not to an eSignature and agreement-management platform like Docusign, so this axis is a category error. Docusign's MCP server, workflow automation and AI clause-compliance review concern contracts and agreements, not regulatory or annual-report filings. Nothing in the evidence shows Docusign shipping such a capability.",
     "evidenceIds": [],
     "support": {
       "relation": "absent",
@@ -2333,13 +2331,13 @@
     "verdict": "partial",
     "quality": 5,
     "confidence": "medium",
-    "rationale": "Docusign's official MCP server and Claude connector document querying agreement status and key dates, and triggering workflow actions through IAM tools. An agent can therefore read deadlines and act on them through the product's own API surface. Nothing documents continuous or scheduled monitoring of renewals or proactive pre-lapse alerting, so this evidence supports on-demand queries, not a recurring watch. Missing for 10: documented recurring or scheduled monitoring, or renewal and deadline event triggers; renewal-specific actions such as auto-renew or notice workflows; independent hands-on corroboration of agent-driven deadline handling.",
+    "rationale": "Docusign's official MCP server documents querying agreement status and key dates and triggering IAM workflow actions, so an agent can read deadlines through the product and act on them. Nothing documents renewal-specific alerts or a recurring watch: Connect webhooks cover eSignature workflow events, not upcoming renewal dates, so the agent must run its own polling schedule. Missing for 10: documented renewal/deadline-lapse notifications or events, a first-party recurring monitoring capability, API docs detailing renewal-date fields, independent or hands-on corroboration.",
     "evidenceIds": [
       "docusign-docs-47",
       "docusign-docs-39",
-      "docusign-probe-3",
-      "docusign-docs-12",
-      "docusign-docs-11"
+      "docusign-docs-55",
+      "docusign-probe-2",
+      "docusign-docs-46"
     ],
     "support": {
       "relation": "direct",
@@ -2351,12 +2349,12 @@
           "quote": "Query agreement status and key dates... Trigger workflow actions through IAM tools"
         },
         {
-          "evidenceId": "docusign-docs-39",
-          "quote": "The Docusign Connector in Anthropic Claude via MCP server provides a supported way to connect Claude to Docusign IAM capabilities."
+          "evidenceId": "docusign-docs-55",
+          "quote": "Build agreement-aware workflows and automate contract intelligence using the Docusign MCP Server."
         },
         {
-          "evidenceId": "docusign-probe-3",
-          "quote": "official MCP server documented at https://developers.docusign.com/platform/mcp-server/"
+          "evidenceId": "docusign-docs-39",
+          "quote": "The Docusign Connector in Anthropic Claude via MCP server provides a supported way to connect Claude to Docusign IAM capabilities."
         }
       ]
     }
@@ -2364,16 +2362,40 @@
   {
     "productId": "docusign",
     "storyId": "agentic-agent-docs",
-    "verdict": "none",
-    "quality": 0,
-    "confidence": "medium",
-    "rationale": "A probe of developers.docusign.com/llms.txt returned HTTP 404, and no evidence shows an llms.txt file or documentation built for agents to consume. The MCP server, the Claude connector guide and the GitHub OpenAPI specs belong to other stories (MCP server, OpenAPI), so they earn no credit here.",
-    "evidenceIds": [],
+    "verdict": "full",
+    "quality": 9,
+    "confidence": "high",
+    "rationale": "A live probe confirms Docusign serves a root llms.txt (HTTP 200 at developers.docusign.com/llms.txt). First-party evidence also shows section-level llms.txt files across its developer docs (Admin API, Admin reference, Agreement Desk API, Agreement Manager API, docs index), so an agent can be pointed at agent-oriented documentation directly. Missing for 10: independent or community corroboration of agents successfully consuming these files, and no evidence of an llms-full.txt or documented guidance for using the files with agents.",
+    "evidenceIds": [
+      "docusign-probe-1",
+      "docusign-docs-52",
+      "docusign-docs-53",
+      "docusign-docs-54",
+      "docusign-docs-55",
+      "docusign-docs-56"
+    ],
     "support": {
-      "relation": "absent",
-      "coverage": "none",
+      "relation": "direct",
+      "coverage": "complete",
       "subject": "As an AI-native user, I can point an agent at llms.txt or agent-oriented docs",
-      "citations": []
+      "citations": [
+        {
+          "evidenceId": "docusign-probe-1",
+          "quote": "PROBE llms.txt: HTTP 200 at https://developers.docusign.com/llms.txt"
+        },
+        {
+          "evidenceId": "docusign-docs-52",
+          "quote": "The Docusign Admin API enables you to automate user management with your existing systems while ensuring governance and compliance."
+        },
+        {
+          "evidenceId": "docusign-docs-54",
+          "quote": "The Agreement Desk API enables you to create and manage Agreement Requests programmatically."
+        },
+        {
+          "evidenceId": "docusign-docs-56",
+          "quote": "Learn how to bulk upload your agreements into the Agreement Manager."
+        }
+      ]
     }
   },
   {
@@ -2382,16 +2404,14 @@
     "verdict": "full",
     "quality": 8,
     "confidence": "medium",
-    "rationale": "Docusign's own docs describe several in-product AI features that produce insights and suggestions from users' agreement data. AI-Assisted Review flags risky language and suggests redlines, CLM flags non-compliant clauses and suggests approved language, and eSignature offers AI summaries, Q&A and auto-suggested fields. All of this evidence is vendor marketing copy. Missing for 10: independent or hands-on corroboration of output quality, and detailed docs on portfolio-level insights across many agreements rather than per-document analysis.",
+    "rationale": "Docusign documents in-product AI insights and suggestions drawn from users' agreement data. These include AI-generated summaries and Q&A, AI-Assisted Review that analyzes agreements, flags risky language and suggests edits, CLM AI that flags non-compliant clauses and suggests approved language, and AI that auto-suggests fields. Insights (summaries, risk flags, analysis) and suggestions (redlines, clauses, fields) are both covered inside the product. missing for 10: independent or hands-on corroboration of output quality, detailed documentation of portfolio-wide analytics across agreements (only a one-line marketing mention).",
     "evidenceIds": [
-      "docusign-docs-2",
+      "docusign-docs-33",
       "docusign-docs-20",
       "docusign-docs-25",
       "docusign-docs-41",
       "docusign-docs-31",
-      "docusign-docs-33",
-      "docusign-docs-46",
-      "docusign-docs-28"
+      "docusign-docs-46"
     ],
     "support": {
       "relation": "direct",
@@ -2399,24 +2419,28 @@
       "subject": "As an AI-native user, I can get AI-generated insights and suggestions from my data inside the product",
       "citations": [
         {
+          "evidenceId": "docusign-docs-33",
+          "quote": "AI-generated summaries and built-in Q&A give signers clarity faster so they can sign with confidence."
+        },
+        {
           "evidenceId": "docusign-docs-20",
           "quote": "Review and analyze agreements, flag potentially risky language, suggest surgical edits, and draft new language from an intuitive AI-powered chat."
+        },
+        {
+          "evidenceId": "docusign-docs-25",
+          "quote": "Review agreements against your playbooks and ready-to-deploy agents and get suggested redlines to align terms with your requirements."
         },
         {
           "evidenceId": "docusign-docs-41",
           "quote": "use AI to flag non-compliant clauses, suggest approved language, and draft new clauses on demand."
         },
         {
-          "evidenceId": "docusign-docs-33",
-          "quote": "AI-generated summaries and built-in Q&A give signers clarity faster so they can sign with confidence."
-        },
-        {
           "evidenceId": "docusign-docs-31",
           "quote": "AI detects your agreement type and auto-suggests the right fields"
         },
         {
-          "evidenceId": "docusign-docs-25",
-          "quote": "Review agreements against your playbooks and ready-to-deploy agents and get suggested redlines to align terms with your requirements."
+          "evidenceId": "docusign-docs-46",
+          "quote": "Find, analyze, and act on agreements powered by AI"
         }
       ]
     }
@@ -2426,13 +2450,12 @@
     "storyId": "agentic-autonomous-automation",
     "verdict": "partial",
     "quality": 4,
-    "confidence": "low",
-    "rationale": "Docusign's own docs claim workflow automation through its IAM platform, configurable workflows, and a drag-and-drop editor for designing contract processes. That points to automations users can set up, but nothing shows them running autonomously in the background without a human or agent kicking them off. The MCP and Gemini CLI evidence describes agent-initiated, on-demand actions rather than background automation. Missing for 10: documented background triggers or schedules, evidence of unattended or autonomous execution, details on how automations are configured and monitored, and independent or hands-on corroboration.",
+    "confidence": "medium",
+    "rationale": "Docusign documents its own workflow automation: IAM 'automate workflows', configurable workflows, and a drag-and-drop CLM process designer that auto-populates agreements from systems like Salesforce. That shows a first-party capability for building automated agreement processes, but the evidence never says these run autonomously in the background. Connect webhooks and the MCP/API surfaces are developer building blocks or user-driven agent tools, so they earn no credit here. Missing for 10: explicit documentation of background or unattended execution, trigger and scheduling configuration, run monitoring, and independent or hands-on corroboration that workflows run without user involvement.",
     "evidenceIds": [
       "docusign-docs-45",
       "docusign-docs-4",
       "docusign-docs-17",
-      "docusign-intdir-2",
       "docusign-docs-24"
     ],
     "support": {
@@ -2453,8 +2476,8 @@
           "quote": "Use a drag-and-drop editor to design contract processes"
         },
         {
-          "evidenceId": "docusign-intdir-2",
-          "quote": "Read and update HubSpot records as part of an agreement flow."
+          "evidenceId": "docusign-docs-24",
+          "quote": "Auto-populate new agreements with data from systems like Salesforce"
         }
       ]
     }
@@ -2465,13 +2488,13 @@
     "verdict": "partial",
     "quality": 5,
     "confidence": "medium",
-    "rationale": "Docusign documents a built-in AI-powered chat in AI-Assisted Review that can review agreements, flag risky language, suggest edits and draft new language, plus ready-to-deploy review agents and AI Q&A for signers. Delegation is limited to contract analysis and drafting tasks. The MCP connectors serve external agents such as Claude and Gemini, so they are not credited as a built-in assistant. Missing for 10: evidence the in-product assistant can carry out broader tasks such as sending envelopes or running workflows, detail on how the assistant behaves, and independent hands-on corroboration.",
+    "rationale": "Docusign documents built-in AI that users can hand specific tasks to: an AI-powered chat in AI-Assisted Review that analyzes agreements, flags risky language, suggests edits and drafts new language, plus \"ready-to-deploy agents\", on-demand clause drafting in CLM, and AI summaries/Q&A for signers. These are scoped to contract review and drafting rather than a general in-product assistant. The MCP connectors for Claude and Gemini are external agents and are not credited here. Missing for 10: a general-purpose in-product assistant that can carry out actions such as sending envelopes or running workflows, detail on what the \"agents\" do on their own, and independent or hands-on corroboration.",
     "evidenceIds": [
       "docusign-docs-20",
       "docusign-docs-25",
-      "docusign-docs-28",
+      "docusign-docs-41",
       "docusign-docs-33",
-      "docusign-docs-41"
+      "docusign-docs-2"
     ],
     "support": {
       "relation": "direct",
@@ -2487,12 +2510,12 @@
           "quote": "Review agreements against your playbooks and ready-to-deploy agents and get suggested redlines to align terms with your requirements."
         },
         {
-          "evidenceId": "docusign-docs-33",
-          "quote": "AI-generated summaries and built-in Q&A give signers clarity faster so they can sign with confidence."
-        },
-        {
           "evidenceId": "docusign-docs-41",
           "quote": "use AI to flag non-compliant clauses, suggest approved language, and draft new clauses on demand"
+        },
+        {
+          "evidenceId": "docusign-docs-33",
+          "quote": "AI-generated summaries and built-in Q&A give signers clarity faster so they can sign with confidence."
         }
       ]
     }
@@ -2503,14 +2526,15 @@
     "verdict": "partial",
     "quality": 5,
     "confidence": "medium",
-    "rationale": "Docusign can be driven without its UI through its documented eSignature REST API, the official Node.js client library and an official MCP server. Community reports confirm production API integrations (e.g. a Postman POC and a service built by a junior developer), and agreement processes can be automated from a terminal by pairing Gemini CLI with Docusign MCP. However, nothing documents headless or CI-pipeline use specifically, and there is no first-party CLI. missing for 10: official first-party CLI, documented CI/headless pipeline guidance (service-account auth for CI, non-interactive runs), independent corroboration of CI usage.",
+    "rationale": "Docusign can be driven without its UI through its eSignature REST API, an official Node.js client, the Admin and Agreement Desk APIs, and the MCP server, which can be used from a terminal. A community user also reports building a production service on the API. However, nothing documents CI-specific usage, a first-party CLI, or non-interactive service authentication. Missing for 10: documented CI/pipeline usage, official headless CLI, non-interactive auth guidance for automation, independent hands-on CI corroboration.",
     "evidenceIds": [
       "docusign-docs-21",
       "docusign-docs-40",
+      "docusign-docs-52",
+      "docusign-docs-54",
       "docusign-intdir-4",
-      "docusign-probe-3",
-      "docusign-comm-4",
-      "docusign-comm-5"
+      "docusign-docs-55",
+      "docusign-comm-4"
     ],
     "support": {
       "relation": "direct",
@@ -2522,16 +2546,20 @@
           "quote": "The Official Docusign Node.js Client Library used to interact with the eSign REST API. Send, sign, and approve documents using this client."
         },
         {
+          "evidenceId": "docusign-docs-54",
+          "quote": "The Agreement Desk API enables you to create and manage Agreement Requests programmatically."
+        },
+        {
+          "evidenceId": "docusign-docs-52",
+          "quote": "The Docusign Admin API enables you to automate user management with your existing systems while ensuring governance and compliance."
+        },
+        {
           "evidenceId": "docusign-intdir-4",
           "quote": "Query agreement data and automate agreement processes from your terminal by pairing Gemini CLI with Docusign MCP."
         },
         {
-          "evidenceId": "docusign-probe-3",
-          "quote": "official MCP server documented at https://developers.docusign.com/platform/mcp-server/"
-        },
-        {
           "evidenceId": "docusign-comm-4",
-          "quote": "built a POC in Postman in about an hour and a Jr dev built a production service managing all our DocuSign integration."
+          "quote": "a Jr dev built a production service managing all our DocuSign integration."
         }
       ]
     }
@@ -2542,7 +2570,7 @@
     "verdict": "none",
     "quality": 0,
     "confidence": "medium",
-    "rationale": "Docusign has AI features, including AI-assisted review and ready-to-deploy agents, so asking whether it can consume external MCP servers is a fair question. However, every MCP item in the pack describes Docusign acting as an MCP server that Claude, Gemini CLI or Copilot connect to. That is the opposite role and earns no credit here. Nothing shows Docusign accepting or plugging in third-party MCP servers to use their tools.",
+    "rationale": "Docusign has its own AI features, including AI-assisted review, chat and agents, so it is plausible for it to act as an MCP client, and the axis applies. However, every MCP item in the pack describes the reverse role: Docusign publishes an MCP server that Claude, Gemini CLI and other agents connect to. Nothing shows Docusign letting users plug external MCP servers into its own AI, so there is no evidence for this story.",
     "evidenceIds": [],
     "support": {
       "relation": "absent",
@@ -2555,15 +2583,15 @@
     "productId": "docusign",
     "storyId": "agentic-mcp-server",
     "verdict": "full",
-    "quality": 8,
+    "quality": 9,
     "confidence": "high",
-    "rationale": "Docusign documents an official MCP server on its developer site. It describes a supported Claude connector via that server and pairs Gemini CLI with Docusign MCP, exposing tools to retrieve agreement context, query status and key dates, and trigger IAM workflow actions. missing for 10: independent or hands-on corroboration of the MCP server working, and documented setup/auth details and a full tool list in the evidence.",
+    "rationale": "Docusign is a SaaS platform, not an agent, so the MCP-server axis applies. First-party docs describe an official Docusign MCP Server for agreement-aware workflows. It offers a supported Claude connector and pairs with Gemini CLI, and exposes tools to retrieve agreement metadata, query status and trigger workflow actions. A probe confirms dedicated MCP server documentation exists. Missing for 10: independent or hands-on community corroboration of the MCP server in use.",
     "evidenceIds": [
-      "docusign-probe-3",
+      "docusign-docs-55",
       "docusign-docs-39",
-      "docusign-intdir-4",
       "docusign-docs-47",
-      "docusign-intdir-6"
+      "docusign-intdir-4",
+      "docusign-probe-2"
     ],
     "support": {
       "relation": "direct",
@@ -2571,8 +2599,8 @@
       "subject": "As an AI-native user, I can connect an agent via an official MCP server",
       "citations": [
         {
-          "evidenceId": "docusign-probe-3",
-          "quote": "official MCP server documented at https://developers.docusign.com/platform/mcp-server/"
+          "evidenceId": "docusign-docs-55",
+          "quote": "Build agreement-aware workflows and automate contract intelligence using the Docusign MCP Server."
         },
         {
           "evidenceId": "docusign-docs-39",
@@ -2583,8 +2611,8 @@
           "quote": "Query agreement data and automate agreement processes from your terminal by pairing Gemini CLI with Docusign MCP."
         },
         {
-          "evidenceId": "docusign-docs-47",
-          "quote": "Retrieve agreement context and metadata... Query agreement status and key dates... Trigger workflow actions through IAM tools"
+          "evidenceId": "docusign-probe-2",
+          "quote": "official MCP server documented at https://developers.docusign.com/platform/mcp-server/"
         }
       ]
     }
@@ -2595,14 +2623,15 @@
     "verdict": "partial",
     "quality": 5,
     "confidence": "medium",
-    "rationale": "Docusign's own AI-Assisted Review has an AI-powered chat for analyzing, redlining and drafting agreements, and signers get AI Q&A. Docusign also ships an official MCP server/connector, so assistants like Claude or Gemini CLI can query agreement status and trigger workflow actions in plain language. General natural-language operation, however, runs through third-party assistants rather than a native command interface, and the native chat covers only review and drafting. Missing for 10: a native natural-language command interface for core operations (sending, routing, managing envelopes), documented breadth of actions available via natural language, and independent hands-on corroboration.",
+    "rationale": "Docusign ships its own MCP server and a supported Claude connector. Through them, natural-language assistants such as Claude and Gemini CLI can query agreement status, retrieve metadata and trigger IAM workflow actions. Natively, the product offers an AI-powered chat for reviewing and drafting agreements, plus signer Q&A. Coverage of operating the product broadly by natural language is limited: it is scoped to agreement querying, review and select workflow triggers, mostly through third-party AI clients. Missing for 10: evidence that core actions (sending envelopes, managing recipients, admin tasks) can be done via natural-language commands, a native general-purpose command interface, and independent or hands-on corroboration.",
     "evidenceIds": [
-      "docusign-docs-20",
-      "docusign-docs-33",
       "docusign-docs-39",
       "docusign-docs-47",
       "docusign-intdir-4",
-      "docusign-probe-3"
+      "docusign-docs-55",
+      "docusign-docs-20",
+      "docusign-probe-2",
+      "docusign-docs-33"
     ],
     "support": {
       "relation": "direct",
@@ -2610,8 +2639,8 @@
       "subject": "As an AI-native user, I can operate the product with natural-language commands",
       "citations": [
         {
-          "evidenceId": "docusign-docs-20",
-          "quote": "Review and analyze agreements, flag potentially risky language, suggest surgical edits, and draft new language from an intuitive AI-powered chat."
+          "evidenceId": "docusign-intdir-4",
+          "quote": "Query agreement data and automate agreement processes from your terminal by pairing Gemini CLI with Docusign MCP."
         },
         {
           "evidenceId": "docusign-docs-39",
@@ -2622,8 +2651,8 @@
           "quote": "Retrieve agreement context and metadata... Query agreement status and key dates... Trigger workflow actions through IAM tools"
         },
         {
-          "evidenceId": "docusign-intdir-4",
-          "quote": "Query agreement data and automate agreement processes from your terminal by pairing Gemini CLI with Docusign MCP."
+          "evidenceId": "docusign-docs-20",
+          "quote": "Review and analyze agreements, flag potentially risky language, suggest surgical edits, and draft new language from an intuitive AI-powered chat."
         }
       ]
     }
@@ -2634,7 +2663,7 @@
     "verdict": "none",
     "quality": 0,
     "confidence": "medium",
-    "rationale": "An official CLI is a fair question for a SaaS platform with a developer ecosystem, but the evidence shows no Docusign-built CLI. The only terminal workflow pairs Google's Gemini CLI with the Docusign MCP server, which is a third-party tool and a different capability. The REST API, client SDKs and OpenAPI specs are developer building blocks, not a CLI.",
+    "rationale": "The evidence shows no official Docusign CLI. Terminal access comes only from pairing Google's third-party Gemini CLI with the Docusign MCP server, which is an adjacent integration rather than a Docusign-shipped CLI. The Node.js client library and OpenAPI specs are developer building blocks, not a CLI.",
     "evidenceIds": [],
     "support": {
       "relation": "absent",
@@ -2649,16 +2678,19 @@
     "verdict": "full",
     "quality": 9,
     "confidence": "high",
-    "rationale": "Docusign documents a public eSignature REST API on its Developer Center and publishes official OpenAPI/Swagger specifications and an official Node.js client library. Hands-on community reports confirm developers built production integrations against it and describe the documentation as thorough. One report of an embedded-flow problem is a criticism of a specific integration, not evidence that the API is missing. Missing for 10: OpenAPI spec and llms.txt are not discoverable at standard developer-site paths (probes returned 404), and the pack has no detailed endpoint-level documentation excerpts.",
+    "rationale": "Docusign documents a public eSignature REST API with a developer center, publishes the full OpenAPI/Swagger spec, ships an official Node.js client library, and exposes Admin and Agreement Desk APIs with llms.txt docs. Community hands-on reports confirm production integrations built from the documentation. One community report says an embedded-signing fix required moving to a legacy API version, which is a caveat on depth rather than a contradiction. missing for 10: consistent independent corroboration across API versions (one report of a legacy-version workaround for embedded flows).",
     "evidenceIds": [
       "docusign-docs-21",
       "docusign-docs-22",
+      "docusign-gh-4",
       "docusign-gh-1",
       "docusign-gh-2",
       "docusign-docs-40",
+      "docusign-docs-52",
+      "docusign-docs-54",
       "docusign-comm-4",
       "docusign-comm-5",
-      "docusign-probe-2"
+      "docusign-comm-1"
     ],
     "support": {
       "relation": "direct",
@@ -2666,20 +2698,24 @@
       "subject": "As an AI-native user, I can drive the product through a documented public API",
       "citations": [
         {
-          "evidenceId": "docusign-docs-21",
-          "quote": "Request Signatures & Automate Forms | REST API | Docusign"
-        },
-        {
-          "evidenceId": "docusign-gh-1",
-          "quote": "We use OpenAPI/Swagger files to build many of our developer tools including our client SDKs"
+          "evidenceId": "docusign-gh-4",
+          "quote": "`esignature.rest.swagger-v2.1.json` - the full swagger file for Docusign's eSignature REST API v2.1"
         },
         {
           "evidenceId": "docusign-docs-40",
           "quote": "The Official Docusign Node.js Client Library used to interact with the eSign REST API. Send, sign, and approve documents using this client."
         },
         {
+          "evidenceId": "docusign-docs-54",
+          "quote": "The Agreement Desk API enables you to create and manage Agreement Requests programmatically."
+        },
+        {
           "evidenceId": "docusign-comm-5",
           "quote": "We use the v2 REST API creating embedded envelope signing URLs without issues. Documentation is fantastic in its thoroughness"
+        },
+        {
+          "evidenceId": "docusign-comm-4",
+          "quote": "built a POC in Postman in about an hour and a Jr dev built a production service managing all our DocuSign integration."
         }
       ]
     }
@@ -2690,7 +2726,7 @@
     "verdict": "none",
     "quality": 0,
     "confidence": "medium",
-    "rationale": "Docusign is an API-first SaaS platform with a REST API and an official MCP server, so least-privilege credential issuance for agents is a fair question. However, the evidence pack never documents OAuth scopes, per-integration permission scoping, or restricted API keys. The one related community report (comm-1) describes a single API user being able to reach the entire account's data, which suggests no scoping rather than proving it exists.",
+    "rationale": "The axis applies because Docusign is an API platform with an official MCP server, so a buyer could reasonably ask about scoped agent credentials. No evidence documents OAuth scopes, permission-limited API keys, or least-privilege credential issuance for agents. The MCP connector, Admin API user management, and 'IAM' (Intelligent Agreement Management) items are adjacent features, not scoped credentials.",
     "evidenceIds": [],
     "support": {
       "relation": "absent",
@@ -2737,16 +2773,23 @@
   {
     "productId": "docusign",
     "storyId": "agentic-webhooks",
-    "verdict": "none",
-    "quality": 0,
+    "verdict": "full",
+    "quality": 7,
     "confidence": "medium",
-    "rationale": "Webhook event subscriptions are a fair question for a SaaS e-signature platform, so the axis applies. However, nothing in the evidence pack documents registrable outbound HTTP callbacks. The REST API, SDKs, MCP server and third-party integrations are adjacent capabilities and do not show event subscriptions via webhooks.",
-    "evidenceIds": [],
+    "rationale": "Docusign's first-party docs describe Docusign Connect as a webhook service that sends updates when specific triggering events occur in eSignature workflows. That is a direct, registrable outbound callback mechanism for programmatic consumers. The pack has only this single descriptive mention, with no detail on how subscriptions are configured or what events exist. Missing for 10: documentation of the subscription and registration flow, the event-type catalog, payload security (e.g., signing or HMAC), retry and delivery guarantees, coverage beyond eSignature, and independent or hands-on corroboration.",
+    "evidenceIds": [
+      "docusign-docs-51"
+    ],
     "support": {
-      "relation": "absent",
-      "coverage": "none",
+      "relation": "direct",
+      "coverage": "complete",
       "subject": "As an AI-native user, I can subscribe to events via webhooks",
-      "citations": []
+      "citations": [
+        {
+          "evidenceId": "docusign-docs-51",
+          "quote": "**Docusign Connect** is a [webhook](https://en.wikipedia.org/wiki/Webhook) service that enables you to receive updates when specific triggering events occur in your eSignature workflow"
+        }
+      ]
     }
   },
   {
@@ -2754,8 +2797,8 @@
     "storyId": "annual-report-filings",
     "verdict": "na",
     "quality": 0,
-    "confidence": "medium",
-    "rationale": "Docusign is an e-signature and agreement-management platform. Filing state annual reports and franchise tax is a business-formation or registered-agent service, which is a different product category. Nothing in the evidence shows Docusign ships any state-filing or tax-compliance capability; agreement 'key dates' querying is unrelated agreement metadata, not government filing.",
+    "confidence": "high",
+    "rationale": "Docusign is an e-signature and agreement-management platform, not a registered-agent or entity-compliance service, so filing state annual reports and franchise tax falls outside its product category. Nothing in the evidence shows it ships any state-filing or registered-agent capability, so this axis does not apply.",
     "evidenceIds": [],
     "support": {
       "relation": "absent",
@@ -2770,10 +2813,10 @@
     "verdict": "none",
     "quality": 0,
     "confidence": "medium",
-    "rationale": "The evidence shows a REST API documentation site, a Developer Center, and published OpenAPI/Swagger specs on GitHub. None of it documents an interactive API reference or explorer with runnable examples. The OpenAPI files are developer building blocks, and the community Postman proof of concept is a user-side workaround; neither counts as the product's own interactive reference.",
+    "rationale": "The evidence shows a REST API docs site, a Developer Center, published OpenAPI/Swagger specs and llms.txt files. None of it documents an interactive API reference or explorer with runnable or try-it examples. The OpenAPI specs are developer building blocks used to generate SDKs, and the community Postman POC is a user-side workaround, so neither earns credit.",
     "evidenceIds": [],
     "support": {
-      "relation": "adjacent",
+      "relation": "absent",
       "coverage": "none",
       "subject": "As an AI-native user, I can explore an interactive API reference with runnable examples",
       "citations": []
@@ -2785,12 +2828,12 @@
     "verdict": "full",
     "quality": 8,
     "confidence": "high",
-    "rationale": "Docusign's official GitHub repository docusign/OpenAPI-Specifications publishes OpenAPI/Swagger files, which Docusign uses to generate its client SDKs. That gives users a first-party, machine-readable spec they can download. The probe 404s show only that the spec is not served at conventional paths on developers.docusign.com; they do not contradict the GitHub-hosted spec. Missing for 10: discoverable spec at a standard well-known URL on the developer site, evidence of which Docusign APIs and versions the spec covers.",
+    "rationale": "Docusign publishes an official GitHub repository, docusign/OpenAPI-Specifications, containing the full Swagger/OpenAPI file for the eSignature REST API v2.1 (esignature.rest.swagger-v2.1.json). Docusign says it builds its own client SDKs from these files, which shows the spec is maintained and machine-consumable. missing for 10: evidence that specs exist for the other APIs (Admin, Agreement Desk, Agreement Manager), and independent or hands-on corroboration of downloading and using the spec.",
     "evidenceIds": [
+      "docusign-gh-4",
       "docusign-gh-1",
       "docusign-gh-2",
-      "docusign-gh-3",
-      "docusign-probe-2"
+      "docusign-gh-3"
     ],
     "support": {
       "relation": "direct",
@@ -2798,16 +2841,16 @@
       "subject": "As an AI-native user, I can download a machine-readable API spec (OpenAPI or equivalent)",
       "citations": [
         {
-          "evidenceId": "docusign-gh-1",
-          "quote": "We use OpenAPI/Swagger files to build many of our developer tools including our client SDKs"
-        },
-        {
-          "evidenceId": "docusign-gh-2",
-          "quote": "allows both humans and computers to discover and understand the capabilities of the service"
+          "evidenceId": "docusign-gh-4",
+          "quote": "`esignature.rest.swagger-v2.1.json` - the full swagger file for Docusign's eSignature REST API v2.1"
         },
         {
           "evidenceId": "docusign-gh-3",
           "quote": "We use OpenAPI/Swagger files to build many of our developer tools including our client SDKs using `swagger-codegen`."
+        },
+        {
+          "evidenceId": "docusign-gh-2",
+          "quote": "allows both humans and computers to discover and understand the capabilities of the service"
         }
       ]
     }
@@ -2818,7 +2861,7 @@
     "verdict": "none",
     "quality": 0,
     "confidence": "medium",
-    "rationale": "A sandbox or test environment is a fair question for an API-driven SaaS like Docusign, so the axis applies. However, no evidence item mentions a sandbox, demo, or developer test environment isolated from production. The Developer Center, REST API, and SDK references show only that an API exists, not test isolation.",
+    "rationale": "A sandbox or developer test environment is a fair question for an API-driven eSignature platform, so the axis applies. However, no evidence item mentions a sandbox, demo, or developer environment isolated from production data. The Developer Center, REST API, SDK, MCP server and webhook items show programmatic access only, not test isolation.",
     "evidenceIds": [],
     "support": {
       "relation": "absent",
@@ -2832,9 +2875,10 @@
     "storyId": "api-versioning-policy",
     "verdict": "partial",
     "quality": 3,
-    "confidence": "low",
-    "rationale": "Community reports confirm that Docusign's REST API is versioned: users cite the v2 REST API and a legacy API version. No first-party evidence documents a deprecation or sunset policy, and one user says the legacy version came with no promise against sunsetting. Missing for 10: first-party documentation of API versioning, a documented deprecation/sunset policy with timelines, independent confirmation of version stability guarantees.",
+    "confidence": "medium",
+    "rationale": "The evidence shows Docusign ships explicitly versioned APIs: an eSignature REST API v2.1 OpenAPI spec, and a community user also reports using the v2 REST API. However, nothing in the pack documents a deprecation or sunset policy, and one user reports being moved to a legacy API version 'with no promise against sunsetting'. missing for 10: a documented deprecation/sunset policy, version lifecycle/support-window documentation, changelog or migration guidance between versions.",
     "evidenceIds": [
+      "docusign-gh-4",
       "docusign-comm-5",
       "docusign-comm-1"
     ],
@@ -2844,12 +2888,12 @@
       "subject": "As an AI-native user, I can rely on versioned APIs with a documented deprecation policy",
       "citations": [
         {
-          "evidenceId": "docusign-comm-5",
-          "quote": "We use the v2 REST API creating embedded envelope signing URLs without issues."
+          "evidenceId": "docusign-gh-4",
+          "quote": "`esignature.rest.swagger-v2.1.json` - the full swagger file for Docusign's eSignature REST API v2.1"
         },
         {
-          "evidenceId": "docusign-comm-1",
-          "quote": "DocuSign's fix required shifting to a legacy API version"
+          "evidenceId": "docusign-comm-5",
+          "quote": "We use the v2 REST API creating embedded envelope signing URLs without issues."
         }
       ]
     }
@@ -2860,7 +2904,7 @@
     "verdict": "none",
     "quality": 0,
     "confidence": "medium",
-    "rationale": "Audit trails and completion certificates are a fair axis for an eSignature product, but nothing in the evidence pack mentions an audit trail, a certificate of completion, or tamper-evident sealing of signed documents. Adjacent items, such as secure agreement storage, identity verification and pre-send verification, address different capabilities and earn no credit toward this story.",
+    "rationale": "Audit trails and completion certificates are a fair question for an e-signature product, so the axis applies. However, no evidence item mentions an audit trail, a certificate of completion, or tamper-evident sealing. Related items on secure storage, identity verification, and Connect webhooks are adjacent features and earn no credit for this story.",
     "evidenceIds": [],
     "support": {
       "relation": "absent",
@@ -2872,16 +2916,28 @@
   {
     "productId": "docusign",
     "storyId": "automation-bulk-operations",
-    "verdict": "none",
-    "quality": 0,
+    "verdict": "partial",
+    "quality": 4,
     "confidence": "medium",
-    "rationale": "Bulk operations are a fair axis for an agreement-management platform, but nothing in the evidence documents acting on many items at once (such as bulk send or batch envelope actions). Reusable templates, configurable workflows, the REST API/SDKs and the MCP connector are adjacent features or developer building blocks, not a documented bulk-operation capability, so they earn no credit.",
-    "evidenceIds": [],
+    "rationale": "Docusign documents its own bulk operations in two places: bulk upload of agreements into the Agreement Manager, and Admin API methods to import and export users and accounts. Both are thin one-line mentions covering narrow item types, with no evidence of broader bulk actions across envelopes. missing for 10: bulk send or bulk envelope actions across many agreements, documentation of bulk operations through the MCP/AI-native interface, details on scale or limits, independent or hands-on corroboration.",
+    "evidenceIds": [
+      "docusign-docs-56",
+      "docusign-docs-53"
+    ],
     "support": {
-      "relation": "absent",
-      "coverage": "none",
+      "relation": "direct",
+      "coverage": "partial",
       "subject": "As an AI-native user, I can perform bulk operations across many items at once",
-      "citations": []
+      "citations": [
+        {
+          "evidenceId": "docusign-docs-56",
+          "quote": "Learn how to bulk upload your agreements into the Agreement Manager."
+        },
+        {
+          "evidenceId": "docusign-docs-53",
+          "quote": "Methods to import and export users and accounts."
+        }
+      ]
     }
   },
   {
@@ -2890,11 +2946,12 @@
     "verdict": "partial",
     "quality": 3,
     "confidence": "low",
-    "rationale": "Docusign documents its own workflow automation: configurable workflows, automated workflows on the IAM platform, and a drag-and-drop CLM editor for designing contract processes. That plausibly covers rule-driven automation, but no evidence explicitly describes event triggers (e.g. 'when envelope completed, do X') or user-defined rule conditions. missing for 10: explicit event-trigger definitions, user-authored rule/condition logic for actions, documentation of trigger types, independent or hands-on corroboration.",
+    "rationale": "Docusign Connect sends webhook callbacks automatically when specific triggering events occur. The CLM drag-and-drop process designer and 'configurable workflows' suggest you can build automated flows, but no evidence shows a user-defined rule engine that maps arbitrary events to arbitrary actions. Missing for 10: documented event-to-action rule configuration beyond webhook notifications, detail on trigger and condition options in the workflow designer, and independent or hands-on corroboration.",
     "evidenceIds": [
-      "docusign-docs-45",
+      "docusign-docs-51",
       "docusign-docs-17",
-      "docusign-docs-4"
+      "docusign-docs-4",
+      "docusign-docs-45"
     ],
     "support": {
       "relation": "direct",
@@ -2902,8 +2959,8 @@
       "subject": "As an AI-native user, I can define rules that trigger actions automatically on events",
       "citations": [
         {
-          "evidenceId": "docusign-docs-45",
-          "quote": "automate workflows with the Intelligent Agreement Management (IAM) platform"
+          "evidenceId": "docusign-docs-51",
+          "quote": "enables you to receive updates when specific triggering events occur in your eSignature workflow"
         },
         {
           "evidenceId": "docusign-docs-17",
@@ -2912,6 +2969,10 @@
         {
           "evidenceId": "docusign-docs-4",
           "quote": "take advantage of configurable workflows to tackle your trickiest agreement challenges"
+        },
+        {
+          "evidenceId": "docusign-docs-45",
+          "quote": "automate workflows with the Intelligent Agreement Management (IAM) platform"
         }
       ]
     }
@@ -2922,7 +2983,7 @@
     "verdict": "none",
     "quality": 0,
     "confidence": "medium",
-    "rationale": "Docusign documents configurable workflows, IAM workflow automation, and triggering workflow actions via MCP. None of the evidence describes scheduling a job or workflow to run on a recurring basis. One-off triggers and configurable workflows are adjacent features and cannot stand in for a recurring schedule, so the axis applies but is unevidenced.",
+    "rationale": "Recurring scheduling is a fair question for an agreement-workflow platform, so the axis applies. The evidence shows configurable workflows, drag-and-drop process design, on-demand workflow triggers via MCP, and event-driven webhooks (Connect). None of it documents scheduling jobs or workflows to run on a recurring time-based schedule. One-off or event-triggered actions are not a recurring schedule.",
     "evidenceIds": [],
     "support": {
       "relation": "absent",
@@ -2937,7 +2998,7 @@
     "verdict": "none",
     "quality": 0,
     "confidence": "medium",
-    "rationale": "Docusign documents configurable workflows, a drag-and-drop contract process editor and reusable templates, so the automation axis applies. Nothing in the evidence shows versioning, review or rollback of those automations. Template sharing and real-time commenting are adjacent features, not version control or rollback of workflows.",
+    "rationale": "Docusign documents configurable workflows, a drag-and-drop CLM process editor and reusable templates, so automation is a fair axis for this product. However, nothing in the evidence shows version history, review or approval of automation changes, or rolling back a workflow to a prior version. Real-time commenting and AI agreement review apply to agreements, not to the automations themselves, so they do not count toward this story.",
     "evidenceIds": [],
     "support": {
       "relation": "absent",
@@ -2952,14 +3013,13 @@
     "verdict": "partial",
     "quality": 5,
     "confidence": "medium",
-    "rationale": "Docusign documents its own general capability to prepare agreements from reusable, shared templates and to send them for online signature and approval, which covers the core mechanics of executing board consents. Nothing in the evidence addresses board consents or resolutions specifically. missing for 10: board-consent/resolution-specific templates or drafting, board member roster and unanimous/majority approval tracking, minute-book or corporate-records integration, independent hands-on corroboration for board-governance use.",
+    "rationale": "Docusign's own eSignature product sends any agreement for signature, offers reusable shared templates, and has configurable workflows, so a legal-ops lead could prepare consent or resolution documents and collect signatures online. Nothing in the evidence addresses board consents or resolutions specifically. Missing for 10: board-consent or resolution templates, board-member approval tracking (e.g., unanimous written consent status), resolution drafting tooling, and independent or hands-on corroboration of board-governance use.",
     "evidenceIds": [
       "docusign-docs-1",
       "docusign-docs-6",
       "docusign-docs-7",
-      "docusign-docs-13",
-      "docusign-docs-36",
-      "docusign-docs-4"
+      "docusign-docs-4",
+      "docusign-docs-34"
     ],
     "support": {
       "relation": "direct",
@@ -2979,16 +3039,12 @@
           "quote": "Standardize agreements by sharing templates with your team"
         },
         {
-          "evidenceId": "docusign-docs-13",
-          "quote": "Send, sign, and approve documents using this client."
-        },
-        {
-          "evidenceId": "docusign-docs-36",
-          "quote": "Securely store and access all your agreements in one place"
-        },
-        {
           "evidenceId": "docusign-docs-4",
           "quote": "take advantage of configurable workflows to tackle your trickiest agreement challenges"
+        },
+        {
+          "evidenceId": "docusign-docs-34",
+          "quote": "Reduce prep time by standardizing your most-used agreements."
         }
       ]
     }
@@ -2999,7 +3055,7 @@
     "verdict": "none",
     "quality": 0,
     "confidence": "medium",
-    "rationale": "Bulk sending is a fair question for an e-signature product, but nothing in the evidence pack documents sending one document to many recipients at once. Reusable templates, shared templates and general sending claims are adjacent features, not a bulk-send capability, so they earn no credit.",
+    "rationale": "The evidence pack has nothing documenting a bulk-send feature that sends one document to many recipients at once. Reusable templates (docs-6, docs-7) and the configurable workflows claim (docs-4) are adjacent features, not bulk send. The Agreement Manager bulk upload (docs-56) imports agreements for storage rather than sending them for signature, so it does not transfer to this story.",
     "evidenceIds": [],
     "support": {
       "relation": "absent",
@@ -3014,7 +3070,7 @@
     "verdict": "none",
     "quality": 0,
     "confidence": "medium",
-    "rationale": "A compliance-deadline calendar with reminders is a fair question for a legal and agreement-management platform, so the axis applies. However, the evidence shows no compliance calendar of filing deadlines and no reminders before them. The only related item, an MCP connector that can 'query agreement status and key dates' (docusign-docs-47), covers agreement data access rather than a filing-deadline calendar with reminders, so it earns no credit.",
+    "rationale": "Docusign is an agreement-management and e-signature platform aimed at legal-ops buyers, so a deadline calendar with reminders is a fair question to ask of it. The evidence, however, never shows a compliance calendar of filing deadlines or reminders before them. The closest item is MCP access to 'agreement status and key dates' (docusign-docs-47), which is an adjacent developer building block for agreement metadata, not a filing-deadline calendar or reminder feature.",
     "evidenceIds": [],
     "support": {
       "relation": "absent",
@@ -3029,11 +3085,12 @@
     "verdict": "partial",
     "quality": 5,
     "confidence": "medium",
-    "rationale": "Docusign's own CLM docs describe a drag-and-drop editor for designing contract processes, and its eSignature page cites configurable workflows, so configurable pre-signature routing is a first-party capability. However, no evidence explicitly describes approval steps, approver routing, or conditional approval gates before signature. The only 'approve' mention is a generic SDK tagline. Missing for 10: explicit documentation of approval steps/approver routing before signature, conditional or role-based approval rules, and independent or hands-on corroboration.",
+    "rationale": "Docusign's own docs describe configurable workflows and a CLM drag-and-drop editor for designing contract processes, with review of high-risk contracts. Nothing explicitly documents routing contracts to approvers as a gated step before signature. missing for 10: explicit documentation of pre-signature approval routing (approver steps, conditional or sequential approval rules), independent or hands-on corroboration.",
     "evidenceIds": [
-      "docusign-docs-17",
       "docusign-docs-4",
-      "docusign-docs-40"
+      "docusign-docs-17",
+      "docusign-docs-59",
+      "docusign-docs-54"
     ],
     "support": {
       "relation": "direct",
@@ -3049,8 +3106,12 @@
           "quote": "take advantage of configurable workflows to tackle your trickiest agreement challenges"
         },
         {
-          "evidenceId": "docusign-docs-40",
-          "quote": "Send, sign, and approve documents using this client."
+          "evidenceId": "docusign-docs-59",
+          "quote": "review high-risk contracts and clauses more easily"
+        },
+        {
+          "evidenceId": "docusign-docs-54",
+          "quote": "The Agreement Desk API enables you to create and manage Agreement Requests programmatically."
         }
       ]
     }
@@ -3061,14 +3122,15 @@
     "verdict": "partial",
     "quality": 6,
     "confidence": "medium",
-    "rationale": "Docusign CLM documents dynamic-template contract generation with AI clause drafting and a drag-and-drop editor for designing contract processes. AI-Assisted Review adds playbook-based suggested redlines inside MS Word, and real-time commenting supports internal collaboration. Negotiation with counterparties as a controlled, non-email workflow is not explicitly documented, and all evidence is vendor marketing. missing for 10: documented counterparty negotiation/exchange workflow, version control and redline history across negotiation rounds, approval routing details, independent or hands-on corroboration.",
+    "rationale": "Docusign CLM documents contract drafting with dynamic templates and AI clause drafting, plus a drag-and-drop designer for controlled contract processes. AI-Assisted Review adds playbook-based suggested redlines inside MS Word. However, counterparty negotiation is only thinly evidenced, by a real-time commenting line on the eSignature plan page. Missing for 10: documented counterparty negotiation and version-tracking workflow that replaces email exchange, and independent or hands-on corroboration of the CLM drafting/redlining flow.",
     "evidenceIds": [
       "docusign-docs-41",
       "docusign-docs-17",
-      "docusign-docs-28",
       "docusign-docs-25",
-      "docusign-docs-8",
-      "docusign-docs-20"
+      "docusign-docs-28",
+      "docusign-docs-20",
+      "docusign-docs-59",
+      "docusign-docs-8"
     ],
     "support": {
       "relation": "direct",
@@ -3084,12 +3146,12 @@
           "quote": "Use a drag-and-drop editor to design contract processes"
         },
         {
-          "evidenceId": "docusign-docs-28",
-          "quote": "Docusign AI-Assisted Review integrates into MS Word to analyze, redline, and draft language based on your playbooks."
-        },
-        {
           "evidenceId": "docusign-docs-25",
           "quote": "Review agreements against your playbooks and ready-to-deploy agents and get suggested redlines to align terms with your requirements."
+        },
+        {
+          "evidenceId": "docusign-docs-28",
+          "quote": "Docusign AI-Assisted Review integrates into MS Word to analyze, redline, and draft language based on your playbooks."
         },
         {
           "evidenceId": "docusign-docs-8",
@@ -3102,14 +3164,15 @@
     "productId": "docusign",
     "storyId": "contract-repository-search",
     "verdict": "partial",
-    "quality": 5,
+    "quality": 6,
     "confidence": "medium",
-    "rationale": "Docusign documents central storage of agreements and AI-powered finding and analysis of them on its IAM platform. Its MCP connector guide also describes retrieving agreement metadata and querying key dates, which implies metadata exists on stored agreements. However, no evidence explicitly describes automatic extraction of key terms from executed contracts or a searchable repository UI with metadata fields. Missing for 10: explicit documentation of automated key-term/metadata extraction on executed contracts, detail on repository search and filtering capabilities, independent or hands-on corroboration.",
+    "rationale": "Docusign's own docs say it can store all agreements in one place, bulk upload them into Agreement Manager, and 'find, analyze, and act on agreements powered by AI'. Its MCP documentation adds retrieval of agreement metadata and querying of key dates, so the repository core of the story is present. However, no evidence describes how search works or explicitly confirms that key terms are extracted automatically from executed contracts. missing for 10: explicit documentation of automated key-term/metadata extraction, detail on repository search capabilities, independent or hands-on corroboration.",
     "evidenceIds": [
       "docusign-docs-36",
       "docusign-docs-46",
+      "docusign-docs-56",
       "docusign-docs-47",
-      "docusign-docs-45"
+      "docusign-docs-59"
     ],
     "support": {
       "relation": "direct",
@@ -3125,8 +3188,16 @@
           "quote": "Find, analyze, and act on agreements powered by AI"
         },
         {
+          "evidenceId": "docusign-docs-56",
+          "quote": "Learn how to bulk upload your agreements into the Agreement Manager."
+        },
+        {
           "evidenceId": "docusign-docs-47",
           "quote": "Retrieve agreement context and metadata... Query agreement status and key dates"
+        },
+        {
+          "evidenceId": "docusign-docs-59",
+          "quote": "get visibility into all contracts"
         }
       ]
     }
@@ -3174,8 +3245,8 @@
     "storyId": "ein-tax-id",
     "verdict": "na",
     "quality": 0,
-    "confidence": "high",
-    "rationale": "Docusign is an e-signature and agreement-management platform. Obtaining a federal EIN is a business-formation and IRS filing service, which is outside this product category. Nothing in the evidence shows Docusign offers incorporation or EIN filing, so the axis does not apply.",
+    "confidence": "medium",
+    "rationale": "Docusign is an e-signature and agreement-management platform, not an incorporation or government-filing service, so obtaining a federal EIN is outside its product category. Nothing in the evidence shows it ships any company-formation or EIN-application capability that would make this axis apply.",
     "evidenceIds": [],
     "support": {
       "relation": "absent",
@@ -3295,8 +3366,8 @@
     "storyId": "incorporate-end-to-end",
     "verdict": "na",
     "quality": 0,
-    "confidence": "high",
-    "rationale": "Docusign is an e-signature and agreement-management platform, not an incorporation service. End-to-end Delaware incorporation, covering state filing, bylaws and initial board approvals, is outside its product category. Nothing in the evidence shows it ships incorporation filing. Generic signing and templates are at most adjacent tools for signing documents and do not make this axis applicable.",
+    "confidence": "medium",
+    "rationale": "Docusign is an e-signature and agreement-management platform. End-to-end Delaware incorporation, including the state filing, bylaws and initial board approvals, is a company-formation service, which is a different product category. Nothing in the evidence shows Docusign offers incorporation or state filing. Its signing, templates and workflows could at most carry documents a founder prepares elsewhere, and that does not make this axis apply.",
     "evidenceIds": [],
     "support": {
       "relation": "absent",
@@ -3311,7 +3382,7 @@
     "verdict": "none",
     "quality": 0,
     "confidence": "medium",
-    "rationale": "Docusign's documented templates are reusable templates that users build and share with their team, plus CLM dynamic templates for generating contracts. That is an adjacent capability, not a library of pre-vetted standard legal documents such as NDAs or policies that would replace counsel. The pack has no evidence of a vetted legal template library.",
+    "rationale": "The evidence covers reusable templates that users build and share themselves, such as \"Save hours of manual setup with reusable templates\" and \"Standardize agreements by sharing templates with your team.\" It also mentions user-defined pre-approved clauses in CLM. None of it shows Docusign providing a library of vetted, ready-made legal templates like NDAs or policies that a founder could use instead of counsel. Tools for reusing your own documents are an adjacent capability, not the story itself.",
     "evidenceIds": [],
     "support": {
       "relation": "adjacent",
@@ -3326,15 +3397,17 @@
     "verdict": "partial",
     "quality": 5,
     "confidence": "medium",
-    "rationale": "Docusign documents an eSignature REST API, published OpenAPI/Swagger specifications, and an official Node.js client to send, sign, and approve documents, so core agreement actions are reachable programmatically. Nothing in the evidence claims or shows parity with UI features such as the drag-and-drop CLM workflow designer, the web-forms builder, AI-Assisted Review, or Identify settings. Community reports conflict: one calls the API 'an afterthought' and one hit an embedded-flow problem that forced a move to a legacy API version, while others report thorough docs and smooth integrations. Missing for 10: documented API coverage of UI-only features (CLM drag-and-drop designer, web-forms builder, AI review), an explicit API–UI parity statement, and independent confirmation of breadth.",
+    "rationale": "Docusign documents a broad API surface: the full eSignature REST API v2.1 with a published OpenAPI spec, an Admin API for user management, Agreement Desk and Agreement Manager APIs, Connect webhooks, and an MCP server. No evidence claims or demonstrates parity with the UI, and several UI-centric capabilities have no documented API equivalent, including drag-and-drop web form building, the CLM workflow designer and AI-Assisted Review. Missing for 10: an explicit API/UI parity commitment, documented API coverage of form/CLM designers and AI review features, independent confirmation of parity.",
     "evidenceIds": [
       "docusign-docs-21",
-      "docusign-docs-40",
-      "docusign-gh-1",
+      "docusign-gh-4",
+      "docusign-docs-52",
+      "docusign-docs-53",
+      "docusign-docs-54",
+      "docusign-docs-56",
+      "docusign-docs-51",
+      "docusign-docs-55",
       "docusign-gh-2",
-      "docusign-docs-22",
-      "docusign-comm-3",
-      "docusign-comm-1",
       "docusign-comm-5"
     ],
     "support": {
@@ -3343,16 +3416,28 @@
       "subject": "As an AI-native user, I can do everything through the API that I can do in the UI",
       "citations": [
         {
-          "evidenceId": "docusign-docs-40",
-          "quote": "The Official Docusign Node.js Client Library used to interact with the eSign REST API. Send, sign, and approve documents using this client."
+          "evidenceId": "docusign-gh-4",
+          "quote": "`esignature.rest.swagger-v2.1.json` - the full swagger file for Docusign's eSignature REST API v2.1"
         },
         {
-          "evidenceId": "docusign-docs-21",
-          "quote": "Request Signatures & Automate Forms | REST API | Docusign"
+          "evidenceId": "docusign-docs-52",
+          "quote": "The Docusign Admin API enables you to automate user management with your existing systems while ensuring governance and compliance."
         },
         {
-          "evidenceId": "docusign-gh-2",
-          "quote": "allows both humans and computers to discover and understand the capabilities of the service"
+          "evidenceId": "docusign-docs-54",
+          "quote": "The Agreement Desk API enables you to create and manage Agreement Requests programmatically."
+        },
+        {
+          "evidenceId": "docusign-docs-53",
+          "quote": "Methods to import and export users and accounts."
+        },
+        {
+          "evidenceId": "docusign-docs-56",
+          "quote": "Learn how to bulk upload your agreements into the Agreement Manager."
+        },
+        {
+          "evidenceId": "docusign-docs-51",
+          "quote": "**Docusign Connect** is a [webhook](https://en.wikipedia.org/wiki/Webhook) service that enables you to receive updates when specific triggering events occur in your eSignature workflow"
         }
       ]
     }
@@ -3363,10 +3448,10 @@
     "verdict": "none",
     "quality": 0,
     "confidence": "medium",
-    "rationale": "Data export is a fair question for a SaaS agreement platform, so the axis applies. The pack documents no bulk export, no open-format download, and no account-exit capability. Agreement storage, REST API access and MCP metadata retrieval are building blocks a developer could use to construct an export, not a product export feature, so they earn no credit.",
+    "rationale": "The evidence pack has no documented bulk export of a user's agreements, envelopes, or account data in open formats for leaving the service. The only export mention is an Admin API method to import and export users and accounts. That is a user-management and provisioning feature, not a full data export. The REST API and OpenAPI specs are developer building blocks someone could use to build an export, not an export capability in themselves.",
     "evidenceIds": [],
     "support": {
-      "relation": "absent",
+      "relation": "adjacent",
       "coverage": "none",
       "subject": "As an AI-native user, I can export all of my data in open formats and leave",
       "citations": []
@@ -3378,10 +3463,10 @@
     "verdict": "none",
     "quality": 0,
     "confidence": "medium",
-    "rationale": "Whether a SaaS product's source is available under an open license is a fair openness question, so the axis applies. The evidence shows only GitHub-hosted client SDKs and OpenAPI specification files, which are developer building blocks rather than the product's own source, and no open license is mentioned anywhere. No evidence shows the Docusign product source is readable under an open license.",
+    "rationale": "Open-sourcing is a fair question for an e-signature SaaS, so the axis applies. The evidence shows only public client SDKs and OpenAPI specification files on GitHub, with no license stated. Those are developer building blocks around the API, not the Docusign product's own source code under an open license.",
     "evidenceIds": [],
     "support": {
-      "relation": "adjacent",
+      "relation": "absent",
       "coverage": "none",
       "subject": "As an AI-native user, I can read the product's source under an open license",
       "citations": []
@@ -3393,7 +3478,7 @@
     "verdict": "none",
     "quality": 0,
     "confidence": "medium",
-    "rationale": "Self-hosting is a fair question for an e-signature product, since self-hostable alternatives exist, so the axis applies. Nothing in the evidence shows Docusign can be deployed on user-controlled infrastructure. The evidence covers only the cloud service, client SDKs, OpenAPI specs and a vendor-run MCP server, none of which amount to self-hosting the core product.",
+    "rationale": "Self-hosting is a fair question for an e-signature product, since some products in this category offer self-hosted deployment, so the axis applies. The evidence pack documents only Docusign's cloud service, REST APIs, SDKs, webhooks and a hosted MCP server. Nothing shows the core product can be deployed on user-controlled infrastructure. Client libraries and OpenAPI specs are developer building blocks for calling the hosted service and earn no credit here.",
     "evidenceIds": [],
     "support": {
       "relation": "absent",
@@ -3408,7 +3493,7 @@
     "verdict": "none",
     "quality": 0,
     "confidence": "medium",
-    "rationale": "Docusign is an agreement and eSignature platform, so shipping standard formation paperwork is a fair question for it. However, the evidence shows only generic signing, reusable templates and contract generation. Nothing documents founder stock purchase agreements, IP assignment forms or 83(b) election paperwork. Generic templates are an adjacent feature, not the story's capability.",
+    "rationale": "An agreement-management and e-signature platform could plausibly offer standard founder-document templates, so this axis applies. The evidence shows only generic reusable templates, CLM clause tooling, and e-signing. Nothing addresses founder stock purchase agreements, IP assignment documents, or 83(b) election paperwork. Generic template features are an adjacent capability and earn no credit.",
     "evidenceIds": [],
     "support": {
       "relation": "absent",
@@ -3423,7 +3508,7 @@
     "verdict": "none",
     "quality": 0,
     "confidence": "medium",
-    "rationale": "Data residency and region selection is a fair question for a SaaS e-signature and agreement platform, but nothing in the evidence pack mentions choosing a storage region or data residency. The only storage claim is generic secure agreement storage, which is an adjacent feature, not a residency control.",
+    "rationale": "Choosing a data-storage region is a fair question for a cloud e-signature and agreement-management service, so the axis applies. Nothing in the evidence pack documents region selection or data residency. The only storage claim is generic secure storage ('all your agreements in one place'), which is adjacent and does not show region choice.",
     "evidenceIds": [],
     "support": {
       "relation": "absent",
@@ -3438,7 +3523,7 @@
     "verdict": "none",
     "quality": 0,
     "confidence": "medium",
-    "rationale": "Docusign ships AI features (Iris, AI-Assisted Review, summaries), so a training opt-out is a fair question for this product. However, nothing in the evidence pack documents an opt-out, a no-training commitment, or any data-use control for model training. The applicable axis is therefore unevidenced.",
+    "rationale": "Docusign ships many AI features (Iris, AI-Assisted Review, summaries), so an AI-training opt-out is a fair question for this product, and the axis applies. Nothing in the evidence pack documents a setting, policy, or contractual commitment that prevents customer data from being used to train AI models. The phishing and breach community posts concern a different topic and are ignored.",
     "evidenceIds": [],
     "support": {
       "relation": "absent",
@@ -3453,7 +3538,7 @@
     "verdict": "none",
     "quality": 0,
     "confidence": "medium",
-    "rationale": "Data retention and deletion controls are a fair question for an agreement-management SaaS, so the axis applies. However, the evidence pack contains nothing about configurable retention periods, purge policies, or deletion controls. The only nearby claim is generic secure agreement storage, which is an adjacent feature and not retention or deletion control.",
+    "rationale": "Data retention and deletion controls are a fair question for an agreement-storage SaaS like Docusign, so the axis applies. However, the evidence pack documents no retention policy, purge, or deletion capability. The only nearby items are agreement storage (\"Securely store and access all your agreements\") and the Admin API's general user-management governance. Both are adjacent features and do not show control over data retention or deletion.",
     "evidenceIds": [],
     "support": {
       "relation": "absent",
@@ -3468,7 +3553,7 @@
     "verdict": "none",
     "quality": 0,
     "confidence": "medium",
-    "rationale": "Opting out of telemetry or usage tracking is a fair privacy question for a SaaS agreement platform like Docusign, so the axis applies. However, nothing in the evidence pack documents any telemetry, analytics, cookie or usage-tracking opt-out control. The breach-related phishing reports concern a different issue and are not relevant to this story.",
+    "rationale": "Opting out of telemetry or usage tracking is a fair privacy-posture question for a SaaS e-signature platform, so the axis applies. Nothing in the evidence pack documents a telemetry, analytics, or usage-tracking opt-out control. The pack covers e-signature features, AI review, integrations, the MCP server and APIs, none of which address this story.",
     "evidenceIds": [],
     "support": {
       "relation": "absent",
@@ -3482,8 +3567,8 @@
     "storyId": "registered-agent-service",
     "verdict": "na",
     "quality": 0,
-    "confidence": "medium",
-    "rationale": "Docusign is an e-signature and agreement-management platform. Acting as a statutory registered agent, with a physical state address, mail scanning and service-of-process handling, is outside that product category. Nothing in the evidence shows Docusign offers a registered agent service, so the axis does not apply.",
+    "confidence": "high",
+    "rationale": "Docusign is an e-signature and agreement-management platform. Acting as a statutory registered agent and receiving scanned legal mail or service of process belongs to company-formation and compliance services, so this axis does not fit its product category. Nothing in the evidence shows Docusign offers registered-agent or mail-scanning services.",
     "evidenceIds": [],
     "support": {
       "relation": "absent",
@@ -3498,10 +3583,10 @@
     "verdict": "none",
     "quality": 0,
     "confidence": "medium",
-    "rationale": "Docusign's evidence covers agreement storage, AI clause review, CLM workflow design, and an MCP connector that can 'query agreement status and key dates'. None of it documents tracking renewals, expirations, or obligations, and nothing mentions automatic alerts. Querying key dates through the MCP connector is a developer building block, and central agreement storage is an adjacent feature, so neither delivers the story.",
+    "rationale": "The evidence does not document renewal, expiration, or obligation tracking with automatic alerts. The closest items are MCP-server tooling that lets an agent query agreement status and key dates, Agreement Manager bulk upload, and general CLM contract visibility. These are adjacent building blocks for an agent or developer, not a first-party renewal or obligation alerting capability, and no automatic alerts are evidenced.",
     "evidenceIds": [],
     "support": {
-      "relation": "absent",
+      "relation": "adjacent",
       "coverage": "none",
       "subject": "As a legal-ops lead, I can track contract renewals, expirations, and obligations with automatic alerts",
       "citations": []
@@ -3513,13 +3598,20 @@
     "verdict": "none",
     "quality": 0,
     "confidence": "medium",
-    "rationale": "Docusign documents generic e-signature, reusable templates, and CLM dynamic templates. Nothing in the evidence shows a built-in library of SAFE or convertible-note documents on standard terms. Its templates must be created or uploaded by the user, so they are an adjacent building block rather than the story's capability of generating standard fundraising instruments without drafting.",
-    "evidenceIds": [],
+    "rationale": "Docusign documents generic e-signature and reusable templates, but nothing in the evidence shows SAFE or convertible-note templates on standard terms. A founder would still have to source the instrument and build the template themselves, which is a user-side workaround rather than the product delivering the story.",
+    "evidenceIds": [
+      "docusign-docs-6"
+    ],
     "support": {
       "relation": "adjacent",
       "coverage": "none",
       "subject": "As a founder, I can generate and sign SAFEs or convertible notes on standard terms without drafting from scratch",
-      "citations": []
+      "citations": [
+        {
+          "evidenceId": "docusign-docs-6",
+          "quote": "Save hours of manual setup with reusable templates"
+        }
+      ]
     }
   },
   {
@@ -3528,13 +3620,13 @@
     "verdict": "partial",
     "quality": 5,
     "confidence": "medium",
-    "rationale": "Docusign's own docs show it sends documents for e-signature, offers 'configurable workflows' and delegated signing, and verifies recipient details before sending. The evidence never explicitly documents sending to multiple recipients, signing order or routing, or legal-bindingness, so routing is only implied. Missing for 10: explicit documentation of multi-recipient sequential/parallel routing order, explicit legal-validity claims, independent hands-on corroboration of routing.",
+    "rationale": "Docusign documents its core eSignature product for sending and signing agreements, with configurable workflows and delegated signing. However, the evidence never explicitly describes multiple recipients, signing order or routing, or legal bindingness. missing for 10: explicit multi-recipient support, documented sequential/parallel routing order, evidence of legal enforceability (e.g., ESIGN/eIDAS compliance), independent hands-on corroboration of routed multi-signer flows.",
     "evidenceIds": [
       "docusign-docs-1",
       "docusign-docs-4",
       "docusign-docs-9",
-      "docusign-docs-32",
-      "docusign-docs-40"
+      "docusign-docs-40",
+      "docusign-docs-21"
     ],
     "support": {
       "relation": "direct",
@@ -3554,8 +3646,8 @@
           "quote": "Avoid delays by enabling delegated signing"
         },
         {
-          "evidenceId": "docusign-docs-32",
-          "quote": "Pre-send verification confirms recipient details before your eSignature agreement goes out."
+          "evidenceId": "docusign-docs-40",
+          "quote": "Send, sign, and approve documents using this client."
         }
       ]
     }
@@ -3566,13 +3658,13 @@
     "verdict": "partial",
     "quality": 7,
     "confidence": "medium",
-    "rationale": "Docusign's own docs show it can require stronger signer verification: phone one-time passcodes, government ID upload with a biometric challenge, risk-based verification that adjusts the required check, and '5 identity verifications' on eSignature plans. Knowledge-based authentication, one of the three named methods, is not evidenced, so coverage of the story is incomplete. missing for 10: knowledge-based authentication evidence, documentation of applying verification requirements per sensitive document or envelope, independent or hands-on corroboration.",
+    "rationale": "Docusign's own identity products let senders require recipients to upload a government ID and complete a biometric challenge, verify identity with a one-time passcode sent to their phone, and use risk-based verification that adjusts how strictly signers are checked, alongside a plan-level claim of 5 identity verifications. Knowledge-based authentication is never documented, so coverage of the story as written is incomplete. missing for 10: evidence of knowledge-based authentication, documentation that the sender can require verification per envelope or document, independent or hands-on corroboration.",
     "evidenceIds": [
-      "docusign-docs-10",
-      "docusign-docs-14",
+      "docusign-docs-30",
       "docusign-docs-15",
+      "docusign-docs-14",
       "docusign-docs-26",
-      "docusign-docs-30"
+      "docusign-docs-10"
     ],
     "support": {
       "relation": "direct",
@@ -3594,10 +3686,6 @@
         {
           "evidenceId": "docusign-docs-10",
           "quote": "Reduce fraud risk with 5 identity verifications"
-        },
-        {
-          "evidenceId": "docusign-docs-14",
-          "quote": "Check the authenticity of government issue identity documents or verify recipient identities in less than a minute."
         }
       ]
     }
@@ -3608,7 +3696,7 @@
     "verdict": "none",
     "quality": 0,
     "confidence": "medium",
-    "rationale": "Signing order, reminders, and expirations are a fair question for an e-signature product, so the axis applies. However, no evidence item documents setting signing order, automatic reminders, or envelope expiration. Generic mentions of 'configurable workflows', delegated signing, and querying 'key dates' are adjacent features, not the named capabilities.",
+    "rationale": "Signing order, automatic reminders and expirations are a fair axis for an eSignature product, but nothing in the evidence pack documents any of them. The closest items are generic mentions of \"configurable workflows\", reusable templates and delegated signing, which are adjacent features and earn no credit.",
     "evidenceIds": [],
     "support": {
       "relation": "absent",
