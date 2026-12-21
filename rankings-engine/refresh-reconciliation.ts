@@ -215,23 +215,39 @@ export function verifyRetainedDecision(snapshot: Snapshot, row: Verdict, entry: 
  * state still agree; any tampering with the archive or the entry fails closed.
  */
 export function verifySettledRetention(snapshot: Snapshot, entry: z.infer<typeof SettledRetentionEntrySchema>,
-  main: string, context: ReturnType<typeof retentionContext>) {
-  const { git, load } = context
+  main: string, context: ReturnType<typeof retentionContext>, hasVerifiedRetention = false) {
+  const { git, load, ledgerPath, read } = context
   const row = snapshot.rows.find(item => key(item) === entry.cell)
-  if (!row || rowDigest(row) !== entry.rowSha256 || !validCache(snapshot, row)) {
+  if (!row || rowDigest(row) !== entry.rowSha256 || (!hasVerifiedRetention && !validCache(snapshot, row))) {
     throw new Error(`Settled retained entry does not match the current snapshot: ${entry.cell}`)
   }
   const cache = snapshot.caches[entry.cell] as { superseded?: unknown } | null
   const archive = cache && Array.isArray(cache.superseded) ? cache.superseded as Record<string, unknown>[] : []
-  if (!archive.some(record => judgeResponseDigest(record) === entry.rawSha256)) {
+  if (!archive.some(record => record.publishedState === entry.publishedState
+      && judgeResponseDigest(record) === entry.rawSha256)) {
     throw new Error(`Settled retained entry lost its archived raw response: ${entry.cell}`)
   }
-  git('merge-base', '--is-ancestor', entry.origin, entry.decisionBaseline)
-  git('merge-base', '--is-ancestor', entry.decisionBaseline, main)
   git('merge-base', '--is-ancestor', entry.publishedState, main)
-  if (!equal(load(entry.publishedState).rows.find(item => key(item) === entry.cell), row)) {
+  const published = load(entry.publishedState)
+  const publishedRow = published.rows.find(item => key(item) === entry.cell)
+  if (!publishedRow || !equal(publishedRow, row)) {
     throw new Error(`Settled retained entry does not match its published state: ${entry.cell}`)
   }
+  const historical = Ledger.parse(read(entry.publishedState, ledgerPath))
+  const retained = historical.retained.filter(item => item.cell === entry.cell)
+  if (retained.length !== 1 || retained[0].origin !== entry.origin
+      || retained[0].decisionBaseline !== entry.decisionBaseline) {
+    throw new Error(`Settled retained entry does not match its historical decision: ${entry.cell}`)
+  }
+  const raw = published.caches[entry.cell]
+  if (!Cache.safeParse(raw).success || judgeResponseDigest(raw as z.infer<typeof Cache>) !== entry.rawSha256) {
+    throw new Error(`Settled retained entry does not match its historical raw response: ${entry.cell}`)
+  }
+  const historicalArchive = (raw as z.infer<typeof Cache>).superseded ?? []
+  if (!equal(archive.slice(0, historicalArchive.length), historicalArchive)) {
+    throw new Error(`Settled retained entry changed its earlier archive: ${entry.cell}`)
+  }
+  verifyRetainedDecision(published, publishedRow, retained[0], entry.publishedState, context)
 }
 
 /** Authenticate the effective repair snapshot without writes or model calls. */
@@ -270,7 +286,6 @@ export function prepareRetainedRepair({ arena, main, candidate, targets, root = 
   if (new Set(settledEntries.map(entry => entry.cell)).size !== settledEntries.length) {
     throw new Error('Duplicate settled cells in the retention ledger')
   }
-  for (const entry of settledEntries) verifySettledRetention(snapshot, entry, main, context)
   const cells = new Set(ledger.retained.map(entry => entry.cell))
   if (targets.some(cell => cells.has(cell))) throw new Error('Retained review target needs human review')
   for (const entry of ledger.retained) {
@@ -278,6 +293,9 @@ export function prepareRetainedRepair({ arena, main, candidate, targets, root = 
     if (!row || validCache(snapshot, row)) throw new Error('Orphan retained repair entry')
     // Only trusted-main ancestry survives the repair commit, not arbitrary PR history.
     verifyRetainedDecision(snapshot, row, entry, main, context)
+  }
+  for (const entry of settledEntries) {
+    verifySettledRetention(snapshot, entry, main, context, cells.has(entry.cell))
   }
   for (const row of snapshot.rows) {
     if (!cells.has(key(row)) && !validCache(snapshot, row)) throw new Error(`Unproven repair cache: ${key(row)}`)

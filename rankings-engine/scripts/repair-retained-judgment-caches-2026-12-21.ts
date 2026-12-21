@@ -44,7 +44,7 @@ import { isDeepStrictEqual as equal } from 'node:util'
 import { z } from 'zod'
 import {
   JudgeCacheSchema, RetentionLedgerSchema, SettledRetentionEntrySchema,
-  judgeResponseDigest, retentionContext, rowDigest, snapshotIdentity, verifyRetainedDecision,
+  judgeResponseDigest, retentionContext, rowDigest, snapshotIdentity, verifyRetainedDecision, verifySettledRetention,
 } from '../refresh-reconciliation'
 import { CELL_HASH_VERSION, PROMPT_VERSION, cellHash } from '../stages/judge'
 
@@ -162,14 +162,20 @@ export function planRetainedCacheSettlement({ arena, root = process.cwd(), main 
     }
     const caches: Record<string, unknown> = {}
     for (const row of snapshot.rows) caches[key(row)] = patchedCaches.get(key(row)) ?? snapshot.caches[key(row)]
+    const nextSnapshot = { ...snapshot, caches }
+    for (const entry of newSettled) verifySettledRetention(nextSnapshot, entry, main, context)
     const nextLedger = {
-      version: 2 as const, arena, identity: snapshotIdentity({ ...snapshot, caches }),
+      version: 2 as const, arena, identity: snapshotIdentity(nextSnapshot),
       retained: keptRetained, ...(settled.length ? { settled } : {}),
     }
     report.ledgerRewritten = true
     writes.push({ file: ledgerPath, value: nextLedger })
   }
 
+  for (const { file } of writes) {
+    regularPath(file)
+    regularPath(`${file}.tmp`)
+  }
   const apply = () => {
     for (const { file, value } of writes) {
       const target = regularPath(file)

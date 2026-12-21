@@ -177,6 +177,16 @@ describe('retained judgment cache settlement', { timeout: 60000 }, () => {
     expect(f.bytes(f.ledger)).toBe(ledgerBefore)
   })
 
+  it('checks the ledger temporary path before replacing any caches', () => {
+    const f = fixture()
+    const head = f.commit('retention')
+    fs.mkdirSync(path.join(f.root, `${f.ledger}.tmp`))
+    const files = [f.cachePath('vendor'), f.ledger]
+    const before = files.map(f.bytes)
+    expect(() => f.run(head)).toThrow('Expected regular file and directory parents')
+    expect(files.map(f.bytes)).toEqual(before)
+  })
+
   it('preserves earlier archives across a repeat divergence and settlement', () => {
     const f = fixture()
     const head = f.commit('retention')
@@ -195,6 +205,8 @@ describe('retained judgment cache settlement', { timeout: 60000 }, () => {
     expect(carried.retained).toEqual([{ cell: 'vendor:story', origin: settledState, decisionBaseline: settledState }])
     expect(carried.settled.map((entry: { cell: string }) => entry.cell)).toEqual(['vendor:story'])
     const nextHead = f.commit('second retention')
+    const pending = prepareRetainedRepair({ arena: 'test', main: nextHead, candidate: f.candidate, targets: ['rival:story'], root: f.root })
+    expect(pending?.cells.has('vendor:story')).toBe(true)
     const report = f.run(nextHead)
     expect(report.settled).toEqual(['vendor:story'])
     const cache = f.read(f.cachePath('vendor'))
@@ -222,6 +234,11 @@ describe('retained judgment cache settlement', { timeout: 60000 }, () => {
     f.write(f.ledger, tamperedRow)
     expect(() => prepareRetainedRepair({ arena: 'test', main: head, candidate: f.candidate, targets: [], root: f.root }))
       .toThrow('does not match the current snapshot')
+    const wrongDecision = JSON.parse(intact)
+    wrongDecision.settled[0].decisionBaseline = head
+    f.write(f.ledger, wrongDecision)
+    expect(() => prepareRetainedRepair({ arena: 'test', main: head, candidate: f.candidate, targets: [], root: f.root }))
+      .toThrow('does not match its historical decision')
     fs.writeFileSync(path.join(f.root, f.ledger), intact)
     expect(() => prepareRetainedRepair({ arena: 'test', main: head, candidate: f.candidate, targets: [], root: f.root })).not.toThrow()
   })
