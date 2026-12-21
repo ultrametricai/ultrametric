@@ -7,12 +7,9 @@ limits.
 
 The issue carries the full 2026-12-03 queue forward, so twelve of its in-scope
 rows already hold wave-11 evidence rows on main; they are listed below as
-already-cited and nothing is appended for them. Eighteen cells were re-researched
-with fresh fetches. Two gained evidence: a full-introspection probe retrieved the
-complete Shopify Admin GraphQL type inventory (the capability the wave-11 probe
-could not demonstrate), and the GST Developer Portal's Taxpayer API overview
-fragment, served directly over HTTPS, publishes an explicit X.Y API versioning
-scheme. Missing paths, keyword absence and client-rendered pages leave the
+already-cited and nothing is appended for them. The GST Developer Portal's Taxpayer API overview fragment publishes an
+explicit X.Y API versioning scheme. The Shopify probe returned type names and kinds
+and leaves the machine-readable specification cell unresolved. Missing paths, keyword absence and client-rendered pages leave the
 remaining capabilities unverified; they do not establish product-wide absence.
 The ledger keeps inconclusive and withheld entries in `unresolvedCells`, outside
 the scheduler's completed `cells` coverage, so this wave does not remove them
@@ -20,8 +17,7 @@ from the research queue. The issue rows for convertio, libreoffice, cfo-ai,
 tx-comptroller, mastra-code, mastra-knowledge and quo are outside this lane's
 brief and stay in the queue untouched.
 
-The replay script checks its explicit markers, HTTP statuses, negative statuses
-and POST response. It does not revalidate every excerpt clause or every
+The replay script checks its explicit markers and HTTP statuses. It does not revalidate every excerpt clause or every
 historical observation. No judge or derive ran. The rejudge queue requires
 separate scoped approval and review of retained judgments before publication.
 
@@ -43,7 +39,7 @@ separate scoped approval and review of retained judgments before publication.
 | gst-india | government-services | api-interactive-docs | needs-research | portal content fragments tpoverview.html, tpapilist.html, tpauthentication.html, tpversionapidetails.html (200, static fragments with Angular placeholders, no console markup) |
 | gst-india | government-services | api-sandbox | needs-research | https://einv-apisandbox.nic.in/ (curl exit 28 again: unreachable from this vantage); https://devapi.gst.gov.in/ (resolves, bare 404); portal home shell (200: 'will also host sample code, public keys and sandbox information' is forward-looking, not a reachable sandbox) |
 | gst-india | government-services | api-versioning-policy | evidence-appended | gst-india-api-versioning-20261221 |
-| shopify-pos | mobile-payments | api-machine-spec | evidence-appended | shopify-pos-admin-graphql-introspection-20261221 |
+| shopify-pos | mobile-payments | api-machine-spec | withheld-insufficient-evidence | https://shopify.dev/admin-graphql-direct-proxy/2026-10 (200, type names and kinds plus root names only) |
 | shopify-pos | mobile-payments | api-interactive-docs | already-cited | shopify-pos-graphiql-20261208 (wave 11, on main) |
 | shopify-pos | mobile-payments | api-sandbox | already-cited | shopify-pos-dev-stores-20261208 (wave 11, on main) |
 | shopify-pos | mobile-payments | api-versioning-policy | already-cited | shopify-pos-versioning-20261208 (wave 11, on main) |
