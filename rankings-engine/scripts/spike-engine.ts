@@ -20,14 +20,27 @@
 //   rank     (default; keyless, never mutates open-rankings/<arena>/) — recompute the queue ranking,
 //            preserving each product's lastSpiked/lastRun history.
 //   process  (requires ANTHROPIC_API_KEY) — take the top due product (or an explicit
-//            --category/--product target), run one budget-capped exhaustive pass through the
-//            EXISTING pipeline stages (crawl → extract → probe → judge), apply the churn
-//            policy, then derive + refresh intervals and update the queue entry.
+//            --category/--product target, or with --category alone the whole arena), run one
+//            budget-capped exhaustive pass through the EXISTING pipeline stages
+//            (crawl → extract → probe → judge), apply the churn policy, then derive +
+//            refresh intervals and update the queue entry.
 //
 // The judge cache is respected by construction: the pass re-judges only cells whose cellHash
 // moved (evidence actually changed). Without the key, `process` refuses to run rather than
 // half-mutate an arena (appending evidence without a same-run re-judge would strand stale
 // judge caches).
+//
+// Category pass (--process --category <arena>, no --product): the same keyed stage sequence
+// run arena-wide, without --product scoping on the engine CLI calls. This is the pass that
+// clears arena-wide judge-cache staleness ("stale cached verdict; inputs or judge version
+// changed", seen across file-converters on 2026-12-21): a scoped run re-validates every
+// untouched product in the arena and fails closed on the first stale one, so it structurally
+// cannot clear staleness that spans the arena. The cellHash cache makes unchanged cells free,
+// so a category pass re-judges only genuinely stale or changed cells. llms.txt discovery
+// stays with product-scoped spikes (the category pass re-validates the existing crawl surface
+// rather than growing every product's surface at once); the churn policy settles each product
+// against its own pre-pass baseline; bring-up and its corroboration guard stay scoped
+// (--bring-up still requires --product).
 //
 // Honesty rules: discovered URLs are appended only after a live 200 fetch; excerpts are
 // verbatim from fetched content; nothing is ever invented; a vendor with no llms.txt simply
@@ -51,6 +64,7 @@
 //   pnpm tsx rankings-engine/scripts/spike-engine.ts                       # rank only (keyless)
 //   pnpm tsx rankings-engine/scripts/spike-engine.ts --process             # rank, then spike top due product
 //   pnpm tsx rankings-engine/scripts/spike-engine.ts --process --category payments --product adyen
+//   pnpm tsx rankings-engine/scripts/spike-engine.ts --process --category file-converters   # whole arena
 //   pnpm tsx rankings-engine/scripts/spike-engine.ts --process --bring-up --category payments --product newvendor
 //   pnpm tsx rankings-engine/scripts/spike-engine.ts --issue-body /tmp/spike-issue.md
 // Flags: --budget-urls N (default 12 new URLs per pass) · --dry-run (no writes) ·
@@ -631,6 +645,123 @@ async function spikeProduct(
 }
 
 // ---------------------------------------------------------------------------
+// The category pass
+// ---------------------------------------------------------------------------
+
+// The keyed stages a category pass runs before the churn settle, in order — the scoped
+// sequence without --product scoping (a category-wide `judge` both judges and reassembles
+// verdicts.json, so the scoped path's second judge call has no counterpart here). Exported
+// for the unit tests.
+export function categoryStagePlan(arena: string): string[][] {
+  return ['crawl', 'extract', 'probe', 'judge'].map((s) => [
+    'tsx',
+    'rankings-engine/cli.ts',
+    s,
+    '--category',
+    arena,
+  ])
+}
+
+// One keyed pass over the whole arena (see the contract comment at the top: this is the pass
+// that clears arena-wide judge-cache staleness, which a scoped run fails closed on). No
+// llms.txt discovery and no bring-up stages; the churn policy and its cache patching are the
+// same mechanics as spikeProduct, applied per product against each product's own pre-pass
+// baseline. `arenaDir`/`stage` are parameters for the unit tests only; callers use the
+// defaults.
+export async function spikeCategory(
+  arena: string,
+  dryRun: boolean,
+  arenaDir = path.join(DATA_DIR, arena),
+  stage: (args: string[]) => void = runStage,
+): Promise<PassResult> {
+  const productsFile = path.join(arenaDir, 'products.json')
+  if (!fs.existsSync(productsFile)) throw new Error(`spike-engine: no roster at ${productsFile}`)
+  const products = JSON.parse(fs.readFileSync(productsFile, 'utf8')) as Array<{ id: string }>
+  const verdictsFile = path.join(arenaDir, 'verdicts.json')
+
+  const oldEvidenceIds = new Map<string, Set<string>>()
+  for (const p of products) {
+    const ev = readJsonIf(EvidenceSchema.array(), path.join(arenaDir, 'evidence', `${p.id}.json`)) ?? []
+    oldEvidenceIds.set(p.id, new Set(ev.map((e) => e.id)))
+  }
+  const oldVerdicts: Verdict[] = fs.existsSync(verdictsFile)
+    ? (JSON.parse(fs.readFileSync(verdictsFile, 'utf8')) as Verdict[])
+    : []
+  const oldByCell = new Map(oldVerdicts.map((v) => [`${v.productId}/${v.storyId}`, v]))
+
+  if (dryRun) {
+    return {
+      urlsAdded: [],
+      evidenceAdded: 0,
+      cellsRejudged: 0,
+      flipsKept: 0,
+      flipsReverted: 0,
+      note: `dry run — would run the category-wide keyed pass over ${products.length} product(s) in ${arena}`,
+    }
+  }
+
+  for (const args of categoryStagePlan(arena)) stage(args)
+
+  // Churn policy over the fresh verdicts, per product.
+  const currentEvidenceIds = new Map<string, Set<string>>()
+  let evidenceAdded = 0
+  for (const p of products) {
+    const ev = readJsonIf(EvidenceSchema.array(), path.join(arenaDir, 'evidence', `${p.id}.json`)) ?? []
+    const ids = new Set(ev.map((e) => e.id))
+    currentEvidenceIds.set(p.id, ids)
+    const before = oldEvidenceIds.get(p.id) ?? new Set<string>()
+    for (const id of ids) if (!before.has(id)) evidenceAdded++
+  }
+  const rostered = new Set(products.map((p) => p.id))
+  const newVerdicts: Verdict[] = fs.existsSync(verdictsFile)
+    ? (JSON.parse(fs.readFileSync(verdictsFile, 'utf8')) as Verdict[])
+    : []
+  let flipsKept = 0
+  let flipsReverted = 0
+  let cellsRejudged = 0
+  const settled = newVerdicts.map((v) => {
+    if (!rostered.has(v.productId)) return v
+    const old = oldByCell.get(`${v.productId}/${v.storyId}`)
+    const decision = churnDecision(
+      old,
+      v,
+      oldEvidenceIds.get(v.productId) ?? new Set<string>(),
+      currentEvidenceIds.get(v.productId) ?? new Set<string>(),
+    )
+    if (decision === 'unchanged') return v
+    cellsRejudged++
+    if (decision === 'keep') {
+      flipsKept++
+      return v
+    }
+    flipsReverted++
+    console.log(`REVERT ${arena}/${v.productId}:${v.storyId} ${v.verdict}/q${v.quality} -> ${old!.verdict}/q${old!.quality} (no new citation)`)
+    // Patch the judge cache (same mechanics as spikeProduct): keep the current hash, restore
+    // the old verdict, so the next judge run doesn't resurrect the churn. This is how a
+    // category pass clears stale caches without moving settled verdicts.
+    const cacheFile = path.join(ROOT, 'rankings-engine', 'cache', 'judge', arena, v.productId, `${v.storyId}.json`)
+    if (fs.existsSync(cacheFile)) {
+      const cached = JSON.parse(fs.readFileSync(cacheFile, 'utf8')) as Record<string, unknown>
+      writeJson(cacheFile, { ...cached, verdict: old })
+    }
+    return old!
+  })
+  writeJson(verdictsFile, settled)
+
+  stage(['tsx', 'rankings-engine/cli.ts', 'derive', '--category', arena])
+  stage(['tsx', 'rankings-engine/scripts/compute-confidence-intervals.ts', '--category', arena])
+
+  return {
+    urlsAdded: [],
+    evidenceAdded,
+    cellsRejudged,
+    flipsKept,
+    flipsReverted,
+    note: `category-wide keyed pass over ${products.length} product(s); counts are arena totals; discovery stays with scoped spikes`,
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Issue body (work-queue markdown, same pattern as staleness-scan/yc-coverage)
 // ---------------------------------------------------------------------------
 
@@ -679,10 +810,10 @@ export function parseArgs(argv: string[]): Args {
     else throw new Error(`spike-engine: unknown arg ${a}`)
   }
   if (!Number.isFinite(args.budgetUrls) || args.budgetUrls < 0) throw new Error('spike-engine: bad --budget-urls')
-  if ((args.category && !args.product) || (!args.category && args.product))
-    throw new Error('spike-engine: --category and --product must be given together')
+  if (args.product && !args.category)
+    throw new Error('spike-engine: --product requires --category (--category alone runs the whole arena)')
   if (args.bringUp && !args.process) throw new Error('spike-engine: --bring-up requires --process')
-  if (args.bringUp && !args.category)
+  if (args.bringUp && (!args.category || !args.product))
     throw new Error('spike-engine: --bring-up requires an explicit --category and --product')
   return args
 }
@@ -716,44 +847,85 @@ async function run(): Promise<void> {
     if (!process.env.ANTHROPIC_API_KEY && !args.dryRun) {
       throw new Error('spike-engine: --process needs ANTHROPIC_API_KEY (a pass appends evidence and must re-judge in the same run)')
     }
-    const target = args.category
-      ? queue.queue.find((e) => e.arena === args.category && e.productId === args.product)
-      : queue.queue.find((e) => e.status === 'due')
-    if (!target) {
-      console.log('spike-engine: nothing due — done.')
-      return
-    }
-    console.log(`spike-engine: spiking ${target.arena}/${target.productId} (priority ${target.priority})`)
-    let result: PassResult
-    try {
-      result = await spikeProduct(target.arena, target.productId, args.budgetUrls, args.dryRun, args.bringUp)
-    } catch (err) {
+    if (args.category && !args.product) {
+      // Category pass: the whole arena in one keyed run (see the contract comment at the top).
+      const entries = queue.queue.filter((e) => e.arena === args.category)
+      if (entries.length === 0)
+        throw new Error(`spike-engine: no queue entries for arena ${args.category} — unknown or unjudged arena`)
+      console.log(`spike-engine: category pass over ${args.category} (${entries.length} products)`)
+      let result: PassResult
+      try {
+        result = await spikeCategory(args.category, args.dryRun)
+      } catch (err) {
+        if (!args.dryRun) {
+          for (const e of entries) {
+            e.status = 'error'
+            e.lastRun = {
+              at: now.toISOString(),
+              urlsAdded: [],
+              evidenceAdded: 0,
+              cellsRejudged: 0,
+              flipsKept: 0,
+              flipsReverted: 0,
+              note: `category pass failed: ${err instanceof Error ? err.message : String(err)}`,
+            }
+          }
+          writeJson(QUEUE_FILE, queue)
+        }
+        throw err
+      }
       if (!args.dryRun) {
-        target.status = 'error'
-        target.lastRun = {
-          at: now.toISOString(),
-          urlsAdded: [],
-          evidenceAdded: 0,
-          cellsRejudged: 0,
-          flipsKept: 0,
-          flipsReverted: 0,
-          note: `pass failed: ${err instanceof Error ? err.message : String(err)}`,
+        for (const e of entries) {
+          e.lastSpiked = now.toISOString()
+          e.status = 'spiked'
+          e.lastRun = { at: now.toISOString(), ...result }
         }
         writeJson(QUEUE_FILE, queue)
+        queue = rebuildQueue(new Date(), false)
       }
-      throw err
+      console.log(
+        `spike-engine: ${args.category} category pass — +${result.evidenceAdded} evidence, ${result.cellsRejudged} cells moved (${result.flipsKept} kept, ${result.flipsReverted} reverted)`,
+      )
+    } else {
+      const target = args.category
+        ? queue.queue.find((e) => e.arena === args.category && e.productId === args.product)
+        : queue.queue.find((e) => e.status === 'due')
+      if (!target) {
+        console.log('spike-engine: nothing due — done.')
+        return
+      }
+      console.log(`spike-engine: spiking ${target.arena}/${target.productId} (priority ${target.priority})`)
+      let result: PassResult
+      try {
+        result = await spikeProduct(target.arena, target.productId, args.budgetUrls, args.dryRun, args.bringUp)
+      } catch (err) {
+        if (!args.dryRun) {
+          target.status = 'error'
+          target.lastRun = {
+            at: now.toISOString(),
+            urlsAdded: [],
+            evidenceAdded: 0,
+            cellsRejudged: 0,
+            flipsKept: 0,
+            flipsReverted: 0,
+            note: `pass failed: ${err instanceof Error ? err.message : String(err)}`,
+          }
+          writeJson(QUEUE_FILE, queue)
+        }
+        throw err
+      }
+      if (!args.dryRun) {
+        // Re-rank with the pass recorded: staleness signals moved, so rebuild from disk.
+        target.lastSpiked = now.toISOString()
+        target.status = 'spiked'
+        target.lastRun = { at: now.toISOString(), ...result }
+        writeJson(QUEUE_FILE, queue)
+        queue = rebuildQueue(new Date(), false)
+      }
+      console.log(
+        `spike-engine: ${target.arena}/${target.productId} — +${result.urlsAdded.length} urls, +${result.evidenceAdded} evidence, ${result.cellsRejudged} cells moved (${result.flipsKept} kept, ${result.flipsReverted} reverted)`,
+      )
     }
-    if (!args.dryRun) {
-      // Re-rank with the pass recorded: staleness signals moved, so rebuild from disk.
-      target.lastSpiked = now.toISOString()
-      target.status = 'spiked'
-      target.lastRun = { at: now.toISOString(), ...result }
-      writeJson(QUEUE_FILE, queue)
-      queue = rebuildQueue(new Date(), false)
-    }
-    console.log(
-      `spike-engine: ${target.arena}/${target.productId} — +${result.urlsAdded.length} urls, +${result.evidenceAdded} evidence, ${result.cellsRejudged} cells moved (${result.flipsKept} kept, ${result.flipsReverted} reverted)`,
-    )
   }
 
   if (args.issueBody) {

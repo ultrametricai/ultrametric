@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest'
 import {
   bringupUncorroboratedCredits,
   buildIssueBody,
+  categoryStagePlan,
   churnDecision,
   discoverUrlsFromLlmsTxt,
   founderBoostFor,
@@ -16,10 +17,12 @@ import {
   priorityScore,
   registrableDomain,
   sortQueue,
+  spikeCategory,
   stalenessFromAge,
   statusFor,
   takeSeedRecord,
   SpikeQueueSchema,
+  SEEDS_FILE,
   SPIKE_INTERVAL_DAYS,
   type PendingSeedsDoc,
   type SpikeEntry,
@@ -222,7 +225,11 @@ describe('spike-engine cli + output', () => {
       budgetUrls: 5,
     })
     expect(() => parseArgs(['--nope'])).toThrow()
-    expect(() => parseArgs(['--category', 'payments'])).toThrow() // product required with category
+    // Category alone is the category-wide pass; product alone has nothing to scope to.
+    const categoryOnly = parseArgs(['--process', '--category', 'payments'])
+    expect(categoryOnly).toMatchObject({ process: true, category: 'payments' })
+    expect(categoryOnly.product).toBeUndefined()
+    expect(() => parseArgs(['--product', 'adyen'])).toThrow(/--category/)
     expect(() => parseArgs(['--budget-urls', 'NaN'])).toThrow()
   })
 
@@ -381,6 +388,8 @@ describe('spike-engine bring-up', () => {
     })
     expect(() => parseArgs(['--bring-up', '--category', 'payments', '--product', 'newvendor'])).toThrow(/--process/)
     expect(() => parseArgs(['--process', '--bring-up'])).toThrow(/--category/)
+    // A category-wide bring-up does not exist: the guard and the seed move are per-product.
+    expect(() => parseArgs(['--process', '--bring-up', '--category', 'payments'])).toThrow(/--product/)
   })
 
   it('the workflow detects new logos and stages them alongside seed and roster edits', () => {
@@ -422,5 +431,110 @@ describe('spike-engine bring-up', () => {
     } finally {
       fs.rmSync(cwd, { recursive: true, force: true })
     }
+  })
+})
+
+describe('spike-engine category mode', () => {
+  it('plans the keyed stages category-wide: no --product scoping, no bring-up-only stages', () => {
+    const plan = categoryStagePlan('file-converters')
+    expect(plan.map((args) => args[2])).toEqual(['crawl', 'extract', 'probe', 'judge'])
+    const flat = plan.flat()
+    expect(flat).not.toContain('--product')
+    expect(flat).not.toContain('collect-community')
+    expect(flat).not.toContain('claims')
+    expect(flat).not.toContain('logos')
+    for (const args of plan) expect(args.slice(-2)).toEqual(['--category', 'file-converters'])
+  })
+
+  const ev = (id: string) => ({
+    id,
+    tier: 'claimed-docs',
+    url: 'https://vendor.example/docs',
+    excerpt: 'x',
+    fetchedAt: '2026-09-01T00:00:00.000Z',
+  })
+  const verdict = (productId: string, storyId: string, v: Verdict['verdict'], quality: number, evidenceIds: string[]): Verdict => ({
+    productId,
+    storyId,
+    verdict: v,
+    quality,
+    confidence: 'high',
+    rationale: 'x',
+    evidenceIds,
+  })
+  const readJson = (file: string) => JSON.parse(fs.readFileSync(file, 'utf8'))
+
+  const setupArena = () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'spike-category-'))
+    fs.mkdirSync(path.join(dir, 'evidence'))
+    fs.writeFileSync(path.join(dir, 'products.json'), JSON.stringify([{ id: 'p1' }, { id: 'p2' }]))
+    fs.writeFileSync(path.join(dir, 'evidence', 'p1.json'), JSON.stringify([ev('p1-docs-1')]))
+    fs.writeFileSync(path.join(dir, 'evidence', 'p2.json'), JSON.stringify([ev('p2-docs-1')]))
+    fs.writeFileSync(
+      path.join(dir, 'verdicts.json'),
+      JSON.stringify([verdict('p1', 's1', 'full', 8, ['p1-docs-1']), verdict('p2', 's1', 'none', 0, ['p2-docs-1'])]),
+    )
+    return dir
+  }
+
+  it('runs the stages without --product and settles every product against its own baseline', async () => {
+    const dir = setupArena()
+    const seedsBefore = fs.readFileSync(SEEDS_FILE, 'utf8')
+    const calls: string[][] = []
+    const stage = (args: string[]) => {
+      calls.push(args)
+      if (args[2] !== 'judge') return
+      // Simulate the category-wide judge: p2 gains new evidence and flips citing it (kept);
+      // p1 flips citing only pre-existing evidence (reverted by the churn policy).
+      fs.writeFileSync(path.join(dir, 'evidence', 'p2.json'), JSON.stringify([ev('p2-docs-1'), ev('p2-docs-2')]))
+      fs.writeFileSync(
+        path.join(dir, 'verdicts.json'),
+        JSON.stringify([verdict('p1', 's1', 'partial', 4, ['p1-docs-1']), verdict('p2', 's1', 'partial', 5, ['p2-docs-2'])]),
+      )
+    }
+
+    const result = await spikeCategory('fake-arena', false, dir, stage)
+
+    expect(calls.map((args) => args[2])).toEqual(['crawl', 'extract', 'probe', 'judge', 'derive', '--category'])
+    expect(calls[5][1]).toContain('compute-confidence-intervals')
+    for (const args of calls) {
+      expect(args).not.toContain('--product')
+      expect(args).toContain('--category')
+      expect(args).toContain('fake-arena')
+    }
+    const settled = readJson(path.join(dir, 'verdicts.json')) as Verdict[]
+    expect(settled.find((v) => v.productId === 'p1')).toMatchObject({ verdict: 'full', quality: 8 })
+    expect(settled.find((v) => v.productId === 'p2')).toMatchObject({ verdict: 'partial', quality: 5 })
+    expect(result).toMatchObject({ urlsAdded: [], evidenceAdded: 1, cellsRejudged: 2, flipsKept: 1, flipsReverted: 1 })
+    // No bring-up machinery in a category pass: the seeds file is untouched.
+    expect(fs.readFileSync(SEEDS_FILE, 'utf8')).toBe(seedsBefore)
+    fs.rmSync(dir, { recursive: true, force: true })
+  })
+
+  it('dry run reads and reports without running any stage or writing any file', async () => {
+    const dir = setupArena()
+    const before = { verdicts: readJson(path.join(dir, 'verdicts.json')), p2: readJson(path.join(dir, 'evidence', 'p2.json')) }
+    const calls: string[][] = []
+    const result = await spikeCategory('fake-arena', true, dir, (args) => calls.push(args))
+    expect(calls).toEqual([])
+    expect(result.note).toContain('2 product(s)')
+    expect(readJson(path.join(dir, 'verdicts.json'))).toEqual(before.verdicts)
+    expect(readJson(path.join(dir, 'evidence', 'p2.json'))).toEqual(before.p2)
+    fs.rmSync(dir, { recursive: true, force: true })
+  })
+
+  it('throws on a missing roster instead of running stages', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'spike-category-'))
+    await expect(spikeCategory('ghost-arena', false, dir, () => {})).rejects.toThrow(/no roster/)
+    fs.rmSync(dir, { recursive: true, force: true })
+  })
+
+  it('the workflow dispatches category alone to a category-wide pass in the arena concurrency group', () => {
+    const workflow = fs.readFileSync(path.resolve(__dirname, '../../.github/workflows/spike-engine.yml'), 'utf8')
+    expect(workflow).toContain('elif [ -n "$INPUT_CATEGORY" ]; then')
+    expect(workflow).toContain('--process --category "$INPUT_CATEGORY" --issue-body')
+    // The group keys on the category input alone, so a category-only run (product unset)
+    // serializes with scoped runs on the same arena.
+    expect(workflow).toContain("group: spike-engine-${{ inputs.category || 'rotation' }}")
   })
 })

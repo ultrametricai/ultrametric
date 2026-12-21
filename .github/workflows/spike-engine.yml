@@ -13,6 +13,12 @@
 # and derived outputs land in one PR (lib/data.ts requires a verdict for every rostered cell,
 # which is why the roster append and the judge pass must land together).
 #
+# Dispatch with category alone (no product) runs one keyed pass over the whole arena: the
+# same stage sequence without --product scoping. This is the dispatch that clears arena-wide
+# judge-cache staleness ("stale cached verdict; inputs or judge version changed"), which a
+# product-scoped run fails closed on; the contract comment in
+# rankings-engine/scripts/spike-engine.ts has the full rationale.
+#
 # The judge's cellHash cache means an unchanged product costs no LLM calls — a spike on a quiet
 # vendor is nearly free, so the daily cadence is safe. Results land as a PR (never a direct
 # push) so ranking changes stay reviewable under the re-judge stability policy.
@@ -29,7 +35,7 @@ on:
   workflow_dispatch:
     inputs:
       category:
-        description: 'Arena id to spike (requires product too; default: top of queue)'
+        description: 'Arena id: with product, spike that one product; alone, run a category-wide keyed pass over the whole arena (default: top of queue)'
         required: false
       product:
         description: 'Product id to spike (requires category too)'
@@ -49,8 +55,10 @@ permissions:
 # and eight were cancelled. Dispatch runs are keyed per arena: runs on different arenas
 # commit to separate branches and each keyed pass is budget-capped, so they may run in
 # parallel. Two runs on the SAME arena share a group key and serialize, because both
-# reassemble that arena's verdicts.json and would open overlapping PRs. Default runs
-# (no category input, including any scheduled run) stay in the static 'rotation' group.
+# reassemble that arena's verdicts.json and would open overlapping PRs. A category-only
+# dispatch (no product) keys on the same arena, so it serializes with scoped runs there
+# too. Default runs (no category input, including any scheduled run) stay in the static
+# 'rotation' group.
 concurrency:
   group: spike-engine-${{ inputs.category || 'rotation' }}
   cancel-in-progress: false
@@ -105,6 +113,12 @@ jobs:
             pnpm tsx rankings-engine/scripts/spike-engine.ts --process --bring-up --category "$INPUT_CATEGORY" --product "$INPUT_PRODUCT" --issue-body /tmp/spike-issue.md
           elif [ -n "$INPUT_CATEGORY" ] && [ -n "$INPUT_PRODUCT" ]; then
             pnpm tsx rankings-engine/scripts/spike-engine.ts --process --category "$INPUT_CATEGORY" --product "$INPUT_PRODUCT" --issue-body /tmp/spike-issue.md
+          elif [ -n "$INPUT_CATEGORY" ]; then
+            # Category alone: one keyed pass over the whole arena. This clears arena-wide
+            # judge-cache staleness ("stale cached verdict; inputs or judge version changed"),
+            # which a product-scoped run fails closed on; the cellHash cache keeps unchanged
+            # cells free.
+            pnpm tsx rankings-engine/scripts/spike-engine.ts --process --category "$INPUT_CATEGORY" --issue-body /tmp/spike-issue.md
           else
             pnpm tsx rankings-engine/scripts/spike-engine.ts --process --issue-body /tmp/spike-issue.md
           fi
@@ -154,6 +168,10 @@ jobs:
             git commit -m "feat(spike-engine): bring up $INPUT_CATEGORY/$INPUT_PRODUCT from the approved-products seed file"
             TITLE="spike-engine: bring-up $INPUT_CATEGORY/$INPUT_PRODUCT"
             BODY="Bring-up of an approved product staged in rankings-engine/seeds/approved-products-pending.json: this PR moves the record into its arena's products.json and carries the evidence, verdicts, and derived outputs from the same scoped pass (crawl → extract → collect-community → probe → judge → claims → derive → logos → intervals); the claims pass corroborates every vendor-prose credit before the PR opens. A first pass has no churn baseline, so every cell is a fresh judgment; the staging contract and decision-record citations are in the seed file's description."
+          elif [ -n "$INPUT_CATEGORY" ] && [ -z "$INPUT_PRODUCT" ]; then
+            git commit -m "chore(spike-engine): category-wide keyed pass over $INPUT_CATEGORY"
+            TITLE="spike-engine: category pass $INPUT_CATEGORY"
+            BODY="Category-wide keyed pass over the $INPUT_CATEGORY arena (rankings-engine/scripts/spike-engine.ts): the full stage sequence without product scoping, the pass that clears arena-wide judge-cache staleness a product-scoped run fails closed on. The cellHash cache keeps unchanged cells free, so only stale or changed cells were re-judged, and any verdict flips already passed the churn policy (kept only when citing newly-added evidence ids)."
           else
             git commit -m "chore(spike-engine): queue re-rank + top-of-queue spike pass"
             TITLE="spike-engine: queue + spike pass"
