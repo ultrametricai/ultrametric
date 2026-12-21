@@ -5,7 +5,7 @@ candidate-approval policy. Products affiliated with the Ultrametric founders sta
 founder-only; none appears here. Every candidate was probed live and keylessly with curl
 and a plain browser user agent on 2026-12-21, with 2-second pacing between same-host
 requests; GitHub metadata came from the keyless REST API. The adjacent JSON carries the
-same rows with every fetched URL, HTTP status, byte size, and UTC timestamp. Each
+same rows with every fetched URL, HTTP status, byte size where recorded, and UTC timestamp. Each
 approved product is staged as a roster record in
 `rankings-engine/seeds/approved-products-pending.json` (the 2026-12-08 staging contract:
 no `products.json` entries, no verdicts, no scores); bring-up runs through the keyed CI
