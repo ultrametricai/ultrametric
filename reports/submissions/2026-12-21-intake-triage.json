@@ -1,0 +1,81 @@
+{
+  "_comment": "Intake triage of the three open product-submission issues, run 2026-12-21 under the published candidate-approval policy (founder-affiliated products stay founder-only). Every candidate was probed live and keylessly with curl on 2026-12-21; URLs, HTTP statuses, and downloaded byte sizes where recorded are recorded per disposition. Approvals are staged as roster records in rankings-engine/seeds/approved-products-pending.json under the 2026-12-08 staging contract: no products.json entries, and bring-up runs through the keyed CI spike-engine afterwards. No verdict, score, or roster changes.",
+  "generatedAt": "2026-12-21T18:55:00.000Z",
+  "policy": "policies/AGENT_POLICY.md#vendor-radar-candidate-approval",
+  "probe": "curl -sS -L with a plain browser user agent, 2 s pacing between same-host requests; GitHub metadata from the keyless REST API",
+  "dispositions": [
+    {
+      "key": "submission:moqx",
+      "name": "moqx",
+      "issue": 910,
+      "url": "https://github.com/openmoq/moqx",
+      "arena": "realtime-infra",
+      "status": "approve-for-staging",
+      "selfSubmission": "Disclosed self-submission: the submitter (gmarzot) is a maintainer of openmoq/moqx, developed by the OpenMOQ Software Consortium. Maintainer self-submission is not founder affiliation (AGENT_POLICY); the staged record carries the disclosure and the standard bias audit at bring-up.",
+      "reason": "An Apache-2.0 C++ relay server for Media over QUIC Transport (MoQT, an IETF draft standard), based on moxygen, over QUIC, WebTransport, and QMux over TCP, with object caching and relay-to-relay networking (MoQ Cluster, moq-fabric). The realtime-infra definition names media relays, and the roster already carries moq-relay and cloudflare-moq, so a MoQT relay is on-axis; the probes confirm the submitter's statement that moqx is a different project from moq-dev's rostered MoQ Relay (different org and codebase lineage, openmoq.org versus moq.dev). Shipping evidence: release v0.3.9 published 2026-12-01 with Linux and Debian-bookworm tarballs for amd64 and arm64. Agentic surface: repo AGENTS.md, a 106091-byte config JSON Schema, the validate-config subcommand, an admin HTTP API returning JSON, Prometheus metrics docs, and llms.txt on openmoq.org. It has no recording, telephony, or hosted service by the submitter's own statement; those stories judge from that absence at bring-up (Community Phone precedent). Not in any products.json roster; staged with site https://openmoq.org/ (the homepage the repo itself declares).",
+      "evidence": [
+        "https://github.com/openmoq/moqx — 200, 320848 bytes, fetched 2026-12-21T18:51:03Z.",
+        "https://raw.githubusercontent.com/openmoq/moqx/main/README.md — 200, 5860 bytes, fetched 2026-12-21T18:51:06Z; moxygen-based MoQT relay, MOQT drafts 16 / 18 / 22 badge, container quick start.",
+        "https://raw.githubusercontent.com/openmoq/moqx/main/RUNNING.md — 200, 6053 bytes, fetched 2026-12-21T18:51:08Z; serve, validate-config, and dump-config-schema subcommands.",
+        "https://raw.githubusercontent.com/openmoq/moqx/main/config.schema.json — 200, 106091 bytes, fetched 2026-12-21T18:51:10Z; valid JSON Schema with $ref and $defs.",
+        "https://raw.githubusercontent.com/openmoq/moqx/main/docs/config.md — 200, 75951 bytes, fetched 2026-12-21T18:53:31Z; configuration, admin HTTP API, authentication.",
+        "https://raw.githubusercontent.com/openmoq/moqx/main/docs/metrics.md — 200, 14967 bytes, fetched 2026-12-21T18:53:33Z.",
+        "https://api.github.com/repos/openmoq/moqx — 200, fetched 2026-12-21T18:51:13Z; created 2026-01-16, pushed 2026-12-21, stars=41, forks=17, open issues=126, Apache-2.0, homepage https://openmoq.org/.",
+        "https://api.github.com/repos/openmoq/moqx/releases/latest — 200, fetched 2026-12-21T18:51:15Z; v0.3.9 published 2026-12-01T01:47:54Z with moqx-bookworm-amd64/arm64 and moqx-linux-amd64/arm64 tarballs.",
+        "https://openmoq.org/ — 200, 117899 bytes, fetched 2026-12-21T18:53:29Z; OpenMOQ Software Consortium homepage linking moqx.",
+        "https://openmoq.org/moqx/ — 200, 35859 bytes, fetched 2026-12-21T18:51:17Z; moqx Performance Dashboard (nightly results).",
+        "https://openmoq.org/llms.txt — 200, 2537 bytes, fetched 2026-12-21T18:51:19Z; moqx docs index for agents."
+      ],
+      "dualArena": null,
+      "bringup": "realtime-infra"
+    },
+    {
+      "key": "submission:lizard-sandboxes",
+      "name": "Lizard Sandboxes",
+      "issue": 904,
+      "url": "https://lizard.build/sandboxes",
+      "arena": "agent-sandboxes",
+      "status": "approve-for-staging",
+      "selfSubmission": "Disclosed vendor self-submission: the submitter (yura-build, Yura Dubinin) works on Lizard and discloses AI assistance in writing the submission. The staged record carries the disclosure and the standard bias audit at bring-up.",
+      "reason": "Firecracker microVMs, each with its own kernel, created from the SDK, the CLI, or the MCP server, in six sizes from Nano (0.5 vCPU, 1 GB RAM) to Big (16 vCPU, 32 GB RAM, paid plans only), billed per second, with pause, file-only fork, and private HTTPS URLs per port. That is the agent-sandboxes definition (isolated cloud execution environments where AI agents safely run untrusted code; peers E2B, Daytona, Modal). Shipping evidence independent of the vendor site: lizard-sdk 1.0.37 on PyPI (114 released versions) and @lizard-build/sdk 1.0.37 on npm (107 versions), both updated 2026-12-19, plus active sdk, cli, and mcp repos under lizard-build. The submitted product URL redirects to the lizard.build homepage, so the staged site URL is the homepage. One vendor-doc inconsistency is recorded for bring-up: llms.txt says Pro runs 60 vCPU of sandboxes at once, the limits page says 40. Trial terms disclosed by the submitter (card required, $5 usage, 1-hour sandbox lifetime, US regions, small sizes only) are recorded for the probe plan. Not in any products.json roster.",
+      "evidence": [
+        "https://lizard.build/sandboxes — 200, 441073 bytes (final URL https://lizard.build/), fetched 2026-12-21T18:51:22Z; title \"Fastest AI agent sandboxes to run untrusted code · Lizard\".",
+        "https://lizard.build/docs/sandboxes/ — 200, 148910 bytes, fetched 2026-12-21T18:51:25Z; Firecracker microVMs with their own kernels; 228 ms median create-to-first-output claim dated 2026-10-12.",
+        "https://lizard.build/docs/platform/limits/ — 200, 168413 bytes, fetched 2026-12-21T18:51:27Z; Pro up to 40 vCPU of sandboxes at once, trial 1 Small / 2 Mini / 2 Nano with 1-hour deletion.",
+        "https://lizard.build/pricing — 200, 358731 bytes, fetched 2026-12-21T18:51:30Z.",
+        "https://lizard.build/llms.txt — 200, 49986 bytes, fetched 2026-12-21T18:51:32Z; sizes Nano to Big with hourly rates, Pro 60 vCPU of sandboxes claim, trial terms.",
+        "https://lizard.build/changelog — 200, 224733 bytes, fetched 2026-12-21T18:51:35Z.",
+        "https://api.github.com/repos/lizard-build/lizard-sdk — 200, fetched 2026-12-21T18:51:37Z; created 2026-06-21, pushed 2026-12-21, stars=3, Python.",
+        "https://api.github.com/repos/lizard-build/lizard-cli — 200, fetched 2026-12-21T18:51:40Z; created 2026-04-21, pushed 2026-12-21, stars=4, TypeScript.",
+        "https://api.github.com/repos/lizard-build/lizard-mcp — 200, fetched 2026-12-21T18:51:42Z; created 2026-08-20, pushed 2026-12-19, stars=3, TypeScript.",
+        "https://pypi.org/pypi/lizard-sdk/json — 200, fetched 2026-12-21T18:51:44Z; lizard-sdk 1.0.37 uploaded 2026-12-19T15:15:49Z, 114 releases.",
+        "https://registry.npmjs.org/@lizard-build/sdk — 200, fetched 2026-12-21T18:51:47Z; latest 1.0.37 published 2026-12-19T15:16:51Z, 107 versions."
+      ],
+      "dualArena": "The broader Lizard platform (app deploys, Managed Postgres, Managed Redis, Managed Object Storage per its llms.txt) is a possible cloud-platforms or backend-as-a-service surface; left for a separate pass rather than decided here.",
+      "bringup": "agent-sandboxes"
+    },
+    {
+      "key": "submission:kunavo",
+      "name": "Kunavo",
+      "issue": 901,
+      "url": "https://kunavo.com/",
+      "arena": "model-gateways",
+      "status": "approve-for-staging",
+      "selfSubmission": "Disclosed vendor self-submission: the submission comes from Kunavo's operator, DaoWorks Limited, which discloses AI assistance and states no model calls or MCP tests were performed for the submission. The filing GitHub account (cooldk) owns the kunavo-mcp repo, consistent with the disclosure. The staged record carries the disclosure and the standard bias audit at bring-up.",
+      "reason": "A hosted gateway: one API key and one prepaid balance in front of Claude, GPT, and media models through OpenAI-compatible Chat Completions and Anthropic Messages. That is the model-gateways definition (unified LLM gateways and routers that put one API in front of many model providers; peers OpenRouter, Requesty; Impact Relay was accepted on the same shape on 2026-12-08). The OpenAPI document is substantive: OpenAPI 3.1.0, title Kunavo API, version 1.4.0, 24 paths including /chat/completions, /messages, /responses, /usage, /management/keys, and /balance, server https://api.kunavo.com/v1. The keyless probe of /v1/models returned 401 with an OpenAI-style authentication-error JSON body: the API is deployed and auth-gated (the Scrapfly 401 precedent). The billing docs publish the pricing model as a formula (user_cost = max(catalog_cost, upstream_cost × markup_factor)), and the usage API plus the MCP adapter give agents a spend-check surface. The adapter repo's recency and 0 stars are context, not a policy test. Not in any products.json roster.",
+      "evidence": [
+        "https://kunavo.com/ — 200, 450534 bytes, fetched 2026-12-21T18:51:49Z; title \"Kunavo · Claude API Gateway · OpenAI-Compatible · Prepaid\".",
+        "https://kunavo.com/docs — 200, 178569 bytes, fetched 2026-12-21T18:51:52Z.",
+        "https://kunavo.com/docs/chat — 200, 321141 bytes, fetched 2026-12-21T18:51:54Z; OpenAI-compatible Chat Completions.",
+        "https://kunavo.com/docs/messages — 200, 202194 bytes, fetched 2026-12-21T18:51:56Z; Anthropic Messages.",
+        "https://kunavo.com/openapi.json — 200, 91248 bytes, fetched 2026-12-21T18:51:59Z; OpenAPI 3.1.0, title \"Kunavo API\", version 1.4.0, 24 paths, server https://api.kunavo.com/v1.",
+        "https://kunavo.com/docs/usage — 200, 286944 bytes, fetched 2026-12-21T18:52:01Z.",
+        "https://kunavo.com/docs/billing — 200, 189073 bytes, fetched 2026-12-21T18:52:03Z; user_cost = max(catalog_cost, upstream_cost × markup_factor), prepaid billing units by modality.",
+        "https://api.github.com/repos/cooldk/kunavo-mcp — 200, fetched 2026-12-21T18:52:06Z; created 2026-11-28, pushed 2026-12-19, stars=0, MIT, homepage https://kunavo.com.",
+        "https://api.kunavo.com/v1/models — 401, 123 bytes, fetched 2026-12-21T18:53:44Z, keyless; JSON authentication_error body from a live handler."
+      ],
+      "dualArena": null,
+      "bringup": "model-gateways"
+    }
+  ]
+}
