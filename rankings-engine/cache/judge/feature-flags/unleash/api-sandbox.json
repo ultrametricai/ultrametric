@@ -2,15 +2,16 @@
   "hash": "956f60c5dd5b5403ff1f0787fb42fb103e3ee9eae7a004cc477e84a013a80c0c",
   "keyVersion": "v2",
   "verdict": {
+    "productId": "unleash",
+    "storyId": "api-sandbox",
     "verdict": "partial",
-    "quality": 6,
+    "quality": 5,
     "confidence": "medium",
-    "rationale": "Unleash documents per-environment flag configurations, so a flag can be enabled in development or test without enabling it in production. Backend API tokens are scoped to a single environment, which keeps a test client from reaching production configuration. The environments share one instance and the same flag definitions, so this is configuration isolation rather than a fully isolated sandbox account with separate data. missing for 10: a dedicated sandbox instance or account isolated from production data, documentation of seeding or resetting sandbox data, and independent or hands-on confirmation of test-versus-production isolation.",
+    "rationale": "Unleash's own Environments feature gives each stage (development, test, production) a separate flag configuration, so you can enable and test a flag outside production. Backend tokens are scoped to a single environment, which keeps SDK and automation access isolated. However, environments separate flag configuration, not data. Nothing documents a true sandbox instance or tenant where an AI agent (via the Admin API or MCP server) can safely run mutations against isolated non-production data. missing for 10: documented sandbox/test instance with data isolation from production, guidance for agents/API/MCP to target a non-production environment, independent or hands-on corroboration.",
     "evidenceIds": [
-      "unleash-docs-40",
       "unleash-docs-10",
-      "unleash-docs-15",
-      "unleash-docs-21"
+      "unleash-docs-40",
+      "unleash-docs-15"
     ],
     "support": {
       "relation": "direct",
@@ -30,8 +31,49 @@
           "quote": "Backend tokens are scoped to one or more projects and a single environment."
         }
       ]
-    },
-    "productId": "unleash",
-    "storyId": "api-sandbox"
-  }
+    }
+  },
+  "superseded": [
+    {
+      "hash": "956f60c5dd5b5403ff1f0787fb42fb103e3ee9eae7a004cc477e84a013a80c0c",
+      "keyVersion": "v2",
+      "verdict": {
+        "verdict": "partial",
+        "quality": 6,
+        "confidence": "medium",
+        "rationale": "Unleash documents per-environment flag configurations, so a flag can be enabled in development or test without enabling it in production. Backend API tokens are scoped to a single environment, which keeps a test client from reaching production configuration. The environments share one instance and the same flag definitions, so this is configuration isolation rather than a fully isolated sandbox account with separate data. missing for 10: a dedicated sandbox instance or account isolated from production data, documentation of seeding or resetting sandbox data, and independent or hands-on confirmation of test-versus-production isolation.",
+        "evidenceIds": [
+          "unleash-docs-40",
+          "unleash-docs-10",
+          "unleash-docs-15",
+          "unleash-docs-21"
+        ],
+        "support": {
+          "relation": "direct",
+          "coverage": "partial",
+          "subject": "As an AI-native user, I can test against a sandbox environment without touching production data",
+          "citations": [
+            {
+              "evidenceId": "unleash-docs-40",
+              "quote": "each environment has different feature flag configurations. This allows you to enable a flag in development or test without enabling it in production."
+            },
+            {
+              "evidenceId": "unleash-docs-10",
+              "quote": "Environments represent different stages in your development lifecycle. They allow you to manage your product releases from local development to production."
+            },
+            {
+              "evidenceId": "unleash-docs-15",
+              "quote": "Backend tokens are scoped to one or more projects and a single environment."
+            }
+          ]
+        },
+        "productId": "unleash",
+        "storyId": "api-sandbox"
+      },
+      "supersededOn": "2026-12-21",
+      "supersededBy": "repair-retained-judgment-caches-2026-12-21",
+      "reason": "refresh-retention: rejected re-roll proposal displaced by the retained published row",
+      "publishedState": "91643dae9eb8a1c2bba42b1b65a2951955cd3c76"
+    }
+  ]
 }

@@ -2,14 +2,15 @@
   "hash": "865e0829ffbee7be45506578d3befcc655135016b34116cb0cf15b3fb70e7c5b",
   "keyVersion": "v2",
   "verdict": {
+    "productId": "flagsmith",
+    "storyId": "edge-evaluation",
     "verdict": "partial",
-    "quality": 6,
+    "quality": 5,
     "confidence": "medium",
-    "rationale": "Flagsmith documents a self-hosted Edge Proxy that runs the Flagsmith Engine close to your servers and serves requests at low latency near infrastructure and users. That covers the relay-layer half of the story. The docs only describe connecting server-side SDKs to it, it must be hosted yourself, and nothing shows flags evaluated inside CDN workers. Missing for 10: CDN/edge-worker evaluation support, a vendor-managed edge network, documented client-side SDK use through the proxy, and independent or hands-on corroboration of the Edge Proxy.",
+    "rationale": "Flagsmith documents a self-hosted Edge Proxy that runs an instance of the Flagsmith Engine in your own infrastructure, which is a first-party relay layer for flag evaluation. However, the docs describe it as running close to your servers and being reached from server-side SDKs, not close to end users, and nothing shows CDN-worker evaluation. The community remark about primarily server-side evaluation does not concretely contradict the Edge Proxy, so it creates no dispute. Missing for 10: CDN/edge-worker evaluation support (e.g., Cloudflare Workers or similar), evidence of deployment close to end users rather than servers, client-side SDK use of the relay, and independent or hands-on corroboration of Edge Proxy performance.",
     "evidenceIds": [
       "flagsmith-docs-14",
-      "flagsmith-docs-28",
-      "flagsmith-docs-69"
+      "flagsmith-docs-28"
     ],
     "support": {
       "relation": "direct",
@@ -23,14 +24,50 @@
         {
           "evidenceId": "flagsmith-docs-28",
           "quote": "Run the Edge Proxy within in your own infrastructure and connect to it from your server-side SDKs"
-        },
-        {
-          "evidenceId": "flagsmith-docs-69",
-          "quote": "This means you can serve a very large number of requests close to your infrastructure and users, at very low latency."
         }
       ]
-    },
-    "productId": "flagsmith",
-    "storyId": "edge-evaluation"
-  }
+    }
+  },
+  "superseded": [
+    {
+      "hash": "865e0829ffbee7be45506578d3befcc655135016b34116cb0cf15b3fb70e7c5b",
+      "keyVersion": "v2",
+      "verdict": {
+        "verdict": "partial",
+        "quality": 6,
+        "confidence": "medium",
+        "rationale": "Flagsmith documents a self-hosted Edge Proxy that runs the Flagsmith Engine close to your servers and serves requests at low latency near infrastructure and users. That covers the relay-layer half of the story. The docs only describe connecting server-side SDKs to it, it must be hosted yourself, and nothing shows flags evaluated inside CDN workers. Missing for 10: CDN/edge-worker evaluation support, a vendor-managed edge network, documented client-side SDK use through the proxy, and independent or hands-on corroboration of the Edge Proxy.",
+        "evidenceIds": [
+          "flagsmith-docs-14",
+          "flagsmith-docs-28",
+          "flagsmith-docs-69"
+        ],
+        "support": {
+          "relation": "direct",
+          "coverage": "partial",
+          "subject": "As a platform engineer, I can evaluate flags at the edge (CDN workers or an edge/relay layer) close to users",
+          "citations": [
+            {
+              "evidenceId": "flagsmith-docs-14",
+              "quote": "The Flagsmith Edge Proxy is a service that you host yourself, that allows you to run an instance of the Flagsmith Engine close to your servers."
+            },
+            {
+              "evidenceId": "flagsmith-docs-28",
+              "quote": "Run the Edge Proxy within in your own infrastructure and connect to it from your server-side SDKs"
+            },
+            {
+              "evidenceId": "flagsmith-docs-69",
+              "quote": "This means you can serve a very large number of requests close to your infrastructure and users, at very low latency."
+            }
+          ]
+        },
+        "productId": "flagsmith",
+        "storyId": "edge-evaluation"
+      },
+      "supersededOn": "2026-12-21",
+      "supersededBy": "repair-retained-judgment-caches-2026-12-21",
+      "reason": "refresh-retention: rejected re-roll proposal displaced by the retained published row",
+      "publishedState": "91643dae9eb8a1c2bba42b1b65a2951955cd3c76"
+    }
+  ]
 }

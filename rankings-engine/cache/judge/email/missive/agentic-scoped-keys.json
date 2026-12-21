@@ -2,13 +2,16 @@
   "hash": "51a1e6f861d0fbf7961fb5eb77116fa2ec0cf03abc0135f597f4b1e3bf18a3c5",
   "keyVersion": "v2",
   "verdict": {
+    "productId": "missive",
+    "storyId": "agentic-scoped-keys",
     "verdict": "partial",
-    "quality": 4,
+    "quality": 3,
     "confidence": "low",
-    "rationale": "Missive documents an official MCP server that external AI apps like Claude, ChatGPT, or Cursor can connect to and act on conversations, contacts, calendar, and drafts \"with the permissions you choose.\" That is a first-party permission-scoping capability for agent access, but the evidence never describes how the credentials are issued, which scopes exist, or whether REST API tokens can be restricted. The custom-scopes option for Missive's own outbound MCP client connections is a different capability and gets no credit here. missing for 10: documented scope/permission model for API tokens, per-agent credential issuance and revocation details, read-only or resource-level granularity, independent or hands-on corroboration.",
+    "rationale": "Missive's changelog says external AI apps (Claude, ChatGPT, Cursor) can connect through its MCP server and act on conversations, contacts, calendar and drafts \"with the permissions you choose\". That is a first-party but thin indication of permission-scoped agent access. The OAuth custom-scopes evidence (docs-68) concerns Missive authenticating outbound to third-party MCP servers, and the credential-swap note concerns AI provider keys, so neither counts toward issuing scoped credentials. Missing for 10: documentation of how API tokens are issued and scoped, the granular permission model (read/write, per-resource or per-account), token revocation and expiry, and independent or hands-on corroboration.",
     "evidenceIds": [
       "missive-docs-20",
-      "missive-probe-4"
+      "missive-probe-4",
+      "missive-docs-47"
     ],
     "support": {
       "relation": "direct",
@@ -17,15 +20,46 @@
       "citations": [
         {
           "evidenceId": "missive-docs-20",
-          "quote": "act on your conversations, contacts, calendar, and drafts, with the permissions you choose"
-        },
-        {
-          "evidenceId": "missive-probe-4",
-          "quote": "official MCP server documented at https://missiveapp.com/docs/ai/mcp/server"
+          "quote": "External AI apps like Claude, ChatGPT, or Cursor can now connect to Missive through the Model Context Protocol and act on your conversations, contacts, calendar, and drafts, with the permissions you choose."
         }
       ]
-    },
-    "productId": "missive",
-    "storyId": "agentic-scoped-keys"
-  }
+    }
+  },
+  "superseded": [
+    {
+      "hash": "51a1e6f861d0fbf7961fb5eb77116fa2ec0cf03abc0135f597f4b1e3bf18a3c5",
+      "keyVersion": "v2",
+      "verdict": {
+        "verdict": "partial",
+        "quality": 4,
+        "confidence": "low",
+        "rationale": "Missive documents an official MCP server that external AI apps like Claude, ChatGPT, or Cursor can connect to and act on conversations, contacts, calendar, and drafts \"with the permissions you choose.\" That is a first-party permission-scoping capability for agent access, but the evidence never describes how the credentials are issued, which scopes exist, or whether REST API tokens can be restricted. The custom-scopes option for Missive's own outbound MCP client connections is a different capability and gets no credit here. missing for 10: documented scope/permission model for API tokens, per-agent credential issuance and revocation details, read-only or resource-level granularity, independent or hands-on corroboration.",
+        "evidenceIds": [
+          "missive-docs-20",
+          "missive-probe-4"
+        ],
+        "support": {
+          "relation": "direct",
+          "coverage": "partial",
+          "subject": "As an AI-native user, I can issue scoped/least-privilege API credentials for an agent",
+          "citations": [
+            {
+              "evidenceId": "missive-docs-20",
+              "quote": "act on your conversations, contacts, calendar, and drafts, with the permissions you choose"
+            },
+            {
+              "evidenceId": "missive-probe-4",
+              "quote": "official MCP server documented at https://missiveapp.com/docs/ai/mcp/server"
+            }
+          ]
+        },
+        "productId": "missive",
+        "storyId": "agentic-scoped-keys"
+      },
+      "supersededOn": "2026-12-21",
+      "supersededBy": "repair-retained-judgment-caches-2026-12-21",
+      "reason": "refresh-retention: rejected re-roll proposal displaced by the retained published row",
+      "publishedState": "91643dae9eb8a1c2bba42b1b65a2951955cd3c76"
+    }
+  ]
 }

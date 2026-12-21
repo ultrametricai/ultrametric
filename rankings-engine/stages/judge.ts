@@ -217,7 +217,14 @@ export async function resolveCellVerdict(cell: JudgeCell, initialRaw?: RawVerdic
 }
 
 function writeCellCache(cell: JudgeCell, verdict: Verdict): void {
-  writeJson(cell.cacheFile, { hash: cell.hash, keyVersion: CELL_HASH_VERSION, verdict })
+  // A fresh judgment replaces the live entry; archived superseded responses riding in
+  // the prior cache file are preserved (raw responses are kept, not deleted).
+  let superseded: unknown
+  if (fs.existsSync(cell.cacheFile)) {
+    try { superseded = (JSON.parse(fs.readFileSync(cell.cacheFile, 'utf8')) as { superseded?: unknown }).superseded } catch { /* unreadable prior cache carries no archive */ }
+  }
+  writeJson(cell.cacheFile, { hash: cell.hash, keyVersion: CELL_HASH_VERSION, verdict,
+    ...(Array.isArray(superseded) && superseded.length ? { superseded } : {}) })
   console.log(`judge: ${cell.catId}/${cell.productId}:${cell.story.id} → ${verdict.verdict} q${verdict.quality}`)
 }
 
