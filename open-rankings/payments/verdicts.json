@@ -17538,7 +17538,7 @@
     "verdict": "partial",
     "quality": 5,
     "confidence": "medium",
-    "rationale": "PayPal documents accepting debit and credit cards online and offers no-code Payment Links that can be shared on a website, so a founder could plausibly take a card payment quickly. However, nothing in the evidence documents signup or onboarding time, account verification steps, or that the first card payment can be taken within a day. Missing for 10: documented signup-to-first-payment timeline, onboarding/verification flow evidence, hands-on corroboration of same-day card acceptance.",
+    "rationale": "PayPal documents its own online card acceptance: buyers can pay with debit and credit cards, and a no-code Payment Link can be shared quickly. That supports getting to a first card payment fast. Nothing in the evidence states how long signup or approval takes before a new merchant can take a live card payment, so the 'within a day' part is unproven. Missing for 10: documented onboarding or activation time to the first live card payment, and independent or hands-on corroboration of same-day acceptance.",
     "evidenceIds": [
       "paypal-docs-29",
       "paypal-docs-31",
@@ -17570,13 +17570,12 @@
     "verdict": "partial",
     "quality": 5,
     "confidence": "medium",
-    "rationale": "PayPal documents a Disputes API for automating dispute management. Its agent toolkit and MCP server expose `list_disputes` and `get_dispute` for retrieval, and `accept_dispute_claim` as the only documented response action, which resolves the dispute in the buyer's favor. The evidence documents no agent tool or API endpoint for assembling and submitting evidence to contest a dispute, so the end-to-end flow is only half covered. Missing for 10: a documented evidence-upload/submit-response endpoint or agent tool, any way to contest (not just accept) a claim, and hands-on corroboration of an agent completing a dispute.",
+    "rationale": "PayPal's agent toolkit and MCP server ship dispute tools: `list_disputes` and `get_dispute` cover retrieval, and `accept_dispute_claim` resolves a dispute in the buyer's favor. The Disputes API is documented as automating dispute management actions in general. However, nothing in the evidence documents an agent or API path for assembling and uploading evidence or submitting a contesting response, so the end-to-end flow is only half evidenced. missing for 10: documented evidence-upload/provide-evidence endpoint or agent tool, documented submission of a contesting dispute response, independent or hands-on corroboration of an agent completing a dispute end-to-end.",
     "evidenceIds": [
       "paypal-supp-agent-tools-inventory",
-      "paypal-docs-26",
-      "paypal-docs-7",
+      "paypal-docs-77",
       "paypal-docs-64",
-      "paypal-supp-remote-mcp"
+      "paypal-docs-7"
     ],
     "support": {
       "relation": "direct",
@@ -17585,11 +17584,11 @@
       "citations": [
         {
           "evidenceId": "paypal-supp-agent-tools-inventory",
-          "quote": "disputes (`list_disputes`, `get_dispute`, `accept_dispute_claim` — \"Accept a dispute claim, resolving it in favor of the buyer\")"
+          "quote": "disputes (`list_disputes`, `get_dispute`, `accept_dispute_claim`"
         },
         {
-          "evidenceId": "paypal-docs-26",
-          "quote": "Disputes API: A programmatic interface that enables you to automate dispute management actions directly from your systems."
+          "evidenceId": "paypal-docs-77",
+          "quote": "A programmatic interface that enables you to automate dispute management actions directly from your systems."
         },
         {
           "evidenceId": "paypal-docs-64",
@@ -17604,12 +17603,13 @@
     "verdict": "partial",
     "quality": 5,
     "confidence": "medium",
-    "rationale": "PayPal documents registrable webhooks (HTTPS posts to a subscribed listening URL), automated payment recovery for failed subscription payments, and agent-toolkit tools such as send_invoice_reminder, list_transaction and subscription management. Together these cover monitoring, retries and dunning-style outreach in principle. However, the evidence never names failed-payment webhook event types, and recovery is a built-in automation rather than something an agent is shown to drive via API. missing for 10: documented failed-payment webhook events, an API or agent tool for triggering or configuring payment retries, subscription dunning outreach controls, hands-on corroboration.",
+    "rationale": "PayPal documents the building blocks here as its own features. Webhooks can be registered to listening URLs, with per-event or wildcard subscriptions. Subscriptions include built-in automated payment recovery for failed payments. The agent toolkit exposes invoice reminder, subscription, and transaction-listing tools an agent can call. However, nothing shows a specific failed-payment webhook event, an API an agent can use to trigger a payment retry, or subscription-level dunning outreach. Missing for 10: documented failed-payment webhook event types, an agent-callable retry endpoint, configurable dunning/outreach for subscriptions, and independent hands-on corroboration.",
     "evidenceIds": [
       "paypal-docs-9",
       "paypal-docs-28",
+      "paypal-docs-78",
       "paypal-docs-40",
-      "paypal-docs-57",
+      "paypal-docs-74",
       "paypal-docs-50",
       "paypal-supp-agent-tools-inventory",
       "paypal-docs-64"
@@ -17632,12 +17632,16 @@
           "quote": "Automate payment recovery for failed payments."
         },
         {
-          "evidenceId": "paypal-docs-50",
-          "quote": "configure automatic payment reminders"
+          "evidenceId": "paypal-docs-74",
+          "quote": "Subscriptions are built for merchants who need recurring billing with built-in trial periods, plan changes, and payment recovery"
         },
         {
           "evidenceId": "paypal-supp-agent-tools-inventory",
-          "quote": "`send_invoice_reminder`"
+          "quote": "invoices (`create_invoice`, `list_invoices`, `get_invoice`, `send_invoice`, `send_invoice_reminder`, `cancel_sent_invoice`, `generate_invoice_qr_code`)"
+        },
+        {
+          "evidenceId": "paypal-docs-50",
+          "quote": "configure automatic payment reminders"
         }
       ]
     }
@@ -17646,12 +17650,13 @@
     "productId": "paypal",
     "storyId": "agent-provisions-payment-link",
     "verdict": "partial",
-    "quality": 4,
+    "quality": 5,
     "confidence": "medium",
-    "rationale": "PayPal's agent toolkit and MCP server document agent-callable tools for `create_product` and for creating subscription plans, which give a product plus recurring pricing. Payment Links are documented only as a no-code dashboard feature, so an agent cannot evidently create one via the API. Invoices and orders offer shareable payment URLs, but they are a different feature and are not credited here. Missing for 10: an API or agent tool for creating Payment Links, a standalone one-time price object, and evidence of the full product→price→link flow working in one agent session.",
+    "rationale": "PayPal's agent toolkit and MCP server document an agent-callable `create_product` tool and subscription plan creation, so an agent can provision a catalog product and a recurring price programmatically in one session. The only documented Payment Link feature is a no-code dashboard flow, and invoice payment pages are a different capability. missing for 10: documented API/agent tool for creating a shareable payment link, one-time (non-subscription) price objects, end-to-end single-session product→price→link walkthrough or hands-on corroboration.",
     "evidenceIds": [
       "paypal-docs-45",
       "paypal-supp-agent-tools-inventory",
+      "paypal-docs-73",
       "paypal-supp-remote-mcp",
       "paypal-docs-31"
     ],
@@ -17665,12 +17670,12 @@
           "quote": "create_product: Create a new product in the PayPal catalog."
         },
         {
-          "evidenceId": "paypal-supp-agent-tools-inventory",
-          "quote": "subscriptions (create/update/cancel subscription, create/list plans, show details)"
+          "evidenceId": "paypal-docs-73",
+          "quote": "The Subscriptions API lets you create, update, and manage subscription products, plans, and billing programmatically from your backend systems."
         },
         {
-          "evidenceId": "paypal-supp-remote-mcp",
-          "quote": "PayPal ships BOTH deployment modes of its MCP server"
+          "evidenceId": "paypal-supp-agent-tools-inventory",
+          "quote": "subscriptions (create/update/cancel subscription, create/list plans, show details)"
         }
       ]
     }
@@ -17681,11 +17686,10 @@
     "verdict": "partial",
     "quality": 3,
     "confidence": "low",
-    "rationale": "PayPal's agent toolkit and MCP server document a reporting tool (`list_transaction`) and access to \"transaction details\" through pre-built functions, so an agent can pull transaction data. Nothing documents payout or settlement data for bank deposits, or a way to map each bank deposit to its underlying charges. The Payouts API covers sending money to recipients, not settlement deposits. missing for 10: documented bank-deposit/settlement payout data via API, deposit-to-charge reconciliation linkage, balance-transaction fields documentation, and hands-on corroboration.",
+    "rationale": "PayPal's agent toolkit and MCP server document a `list_transaction` reporting tool and access to transaction details through pre-built functions, so an agent can pull transaction data. Nothing documents settlement or bank-withdrawal (payout-to-bank) data, or linking each deposit to its underlying charges. PayPal's 'Payouts' product is about sending money to recipients, which is a different capability. Missing for 10: API or agent access to bank deposit/settlement records, per-deposit linkage to the underlying charges and fees, any documented reconciliation workflow, and independent or hands-on corroboration.",
     "evidenceIds": [
       "paypal-supp-agent-tools-inventory",
-      "paypal-docs-64",
-      "paypal-supp-remote-mcp"
+      "paypal-docs-64"
     ],
     "support": {
       "relation": "direct",
@@ -17709,7 +17713,7 @@
     "verdict": "full",
     "quality": 9,
     "confidence": "high",
-    "rationale": "A live probe confirms PayPal serves an llms.txt at developer.paypal.com/llms.txt (HTTP 200). A second probe confirms agent-friendly markdown versions of its docs pages (e.g. /api/rest.md), and the many .md doc URLs in the pack corroborate that machine-readable docs are served broadly. missing for 10: independent or hands-on corroboration of agents successfully consuming the llms.txt/markdown docs, and documentation describing the llms.txt structure or coverage.",
+    "rationale": "Hands-on probes confirm PayPal serves an llms.txt at developer.paypal.com/llms.txt titled 'PayPal Developer Documentation'. They also confirm markdown renditions of doc pages (e.g. /api/rest.md), so an agent can be pointed directly at machine-readable docs. missing for 10: first-party documentation describing or promoting the llms.txt / .md docs for agent use, and verification of the llms.txt content's depth and completeness (probe output is truncated).",
     "evidenceIds": [
       "paypal-probe-1",
       "paypal-probe-2"
@@ -17721,11 +17725,11 @@
       "citations": [
         {
           "evidenceId": "paypal-probe-1",
-          "quote": "PROBE llms.txt: HTTP 200 at https://developer.paypal.com/llms.txt # PayPal Developer Documentation"
+          "quote": "HTTP 200 at https://developer.paypal.com/llms.txt # PayPal Developer Documentation"
         },
         {
           "evidenceId": "paypal-probe-2",
-          "quote": "PROBE docs-md: HTTP 200 at https://developer.paypal.com/api/rest.md # Get started with PayPal REST APIs (/api/rest)"
+          "quote": "HTTP 200 at https://developer.paypal.com/api/rest.md"
         }
       ]
     }
@@ -17762,16 +17766,38 @@
   {
     "productId": "paypal",
     "storyId": "agentic-autonomous-automation",
-    "verdict": "none",
-    "quality": 0,
+    "verdict": "partial",
+    "quality": 4,
     "confidence": "medium",
-    "rationale": "The pack documents no first-party way to define general automations or agent workflows that PayPal runs autonomously in the background. The agent toolkit, MCP server, webhooks and Disputes API are developer building blocks for constructing such automations. Recurring subscription billing and automatic invoice reminders are narrow, adjacent product features rather than a configurable automation capability, so none of this earns credit for the story.",
-    "evidenceIds": [],
+    "rationale": "PayPal itself runs some recurring background jobs once configured: recurring invoice series that generate and send invoices on a schedule, automatic invoice payment reminders, and subscription billing with automated payment recovery. These are narrow, domain-specific schedules rather than a general automation builder. The agent toolkit, MCP server and webhooks are only developer building blocks for constructing automations, so they earn no credit here. Missing for 10: a general-purpose user-configurable automation or workflow engine, autonomous agent runs or triggers hosted by PayPal, and independent or hands-on corroboration.",
+    "evidenceIds": [
+      "paypal-gh-3",
+      "paypal-docs-50",
+      "paypal-docs-40",
+      "paypal-docs-20"
+    ],
     "support": {
-      "relation": "adjacent",
-      "coverage": "none",
+      "relation": "direct",
+      "coverage": "partial",
       "subject": "As an AI-native user, I can set up automations that run autonomously in the background",
-      "citations": []
+      "citations": [
+        {
+          "evidenceId": "paypal-gh-3",
+          "quote": "Create a recurring invoice series that automatically generates and sends invoices on a schedule"
+        },
+        {
+          "evidenceId": "paypal-docs-50",
+          "quote": "configure automatic payment reminders"
+        },
+        {
+          "evidenceId": "paypal-docs-40",
+          "quote": "Automate payment recovery for failed payments."
+        },
+        {
+          "evidenceId": "paypal-docs-20",
+          "quote": "Create plans that charge users a fixed amount at regular intervals"
+        }
+      ]
     }
   },
   {
@@ -17780,10 +17806,10 @@
     "verdict": "none",
     "quality": 0,
     "confidence": "medium",
-    "rationale": "The evidence documents an MCP server, an agent toolkit, and agentic commerce protocols. These let external AI clients and custom-built agents call PayPal APIs. Nothing in the pack shows an AI assistant built into PayPal's own dashboard or app that users can delegate tasks to. These are developer building blocks and external-client integrations, not an in-product assistant, so they earn no credit.",
+    "rationale": "PayPal documents an MCP server, an agent toolkit, and agentic-commerce services. These let external AI clients or custom-built agents call PayPal APIs. None of the evidence shows an AI assistant built into the PayPal product UI or dashboard that a user can delegate tasks to, so this is a developer building block and external-client capability rather than the story's built-in assistant.",
     "evidenceIds": [],
     "support": {
-      "relation": "adjacent",
+      "relation": "absent",
       "coverage": "none",
       "subject": "As an AI-native user, I can delegate tasks to a built-in AI assistant inside the product",
       "citations": []
@@ -17795,14 +17821,17 @@
     "verdict": "partial",
     "quality": 6,
     "confidence": "medium",
-    "rationale": "PayPal's own docs show non-interactive, headless operation: a client ID and secret are exchanged for an access token to call the REST APIs, and the MCP server runs locally via npx using only environment variables. A self-contained sandbox supports automated testing without real transactions. However, nothing in the evidence documents CI pipeline usage, and there is no official CLI, so the CI part of the story is only implied. missing for 10: explicit CI/CD integration documentation or examples, an official headless CLI, independent or hands-on corroboration of automated CI runs",
+    "rationale": "PayPal can be driven headlessly: apps authenticate non-interactively by exchanging a client ID and secret for an access token, backend REST APIs cover invoices, subscriptions and disputes, and the MCP server runs locally via npx using environment variables. A self-contained sandbox supports automated testing without real accounts, but nothing documents CI-pipeline usage specifically. Missing for 10: CI-specific documentation or examples (pipeline setup, secrets handling in CI), an official headless CLI, independent or hands-on corroboration of CI automation.",
     "evidenceIds": [
       "paypal-docs-1",
-      "paypal-supp-remote-mcp",
-      "paypal-docs-11",
       "paypal-docs-4",
-      "paypal-docs-26",
-      "paypal-supp-toolkit-frameworks"
+      "paypal-docs-73",
+      "paypal-docs-77",
+      "paypal-docs-11",
+      "paypal-docs-81",
+      "paypal-supp-remote-mcp",
+      "paypal-docs-80",
+      "paypal-docs-54"
     ],
     "support": {
       "relation": "direct",
@@ -17814,20 +17843,20 @@
           "quote": "Exchange your client ID and client secret for an access token. The access token authenticates your app when calling PayPal REST APIs."
         },
         {
-          "evidenceId": "paypal-supp-remote-mcp",
-          "quote": "local via `npx -y @paypal/mcp --tools=all` (PAYPAL_ACCESS_TOKEN + PAYPAL_ENVIRONMENT=SANDBOX|PRODUCTION)"
+          "evidenceId": "paypal-docs-4",
+          "quote": "The Invoicing REST API helps you create, update, send, and manage invoices programmatically from your backend systems."
+        },
+        {
+          "evidenceId": "paypal-docs-77",
+          "quote": "**Disputes API**: A programmatic interface that enables you to automate dispute management actions directly from your systems."
         },
         {
           "evidenceId": "paypal-docs-11",
           "quote": "The PayPal sandbox is a self-contained, virtual testing environment that simulates the live PayPal production environment."
         },
         {
-          "evidenceId": "paypal-docs-4",
-          "quote": "The Invoicing REST API helps you create, update, send, and manage invoices programmatically from your backend systems."
-        },
-        {
-          "evidenceId": "paypal-docs-26",
-          "quote": "Disputes API: A programmatic interface that enables you to automate dispute management actions directly from your systems."
+          "evidenceId": "paypal-docs-80",
+          "quote": "This option enables developers to download, install, and run the MCP server locally."
         }
       ]
     }
@@ -17838,7 +17867,7 @@
     "verdict": "na",
     "quality": 0,
     "confidence": "medium",
-    "rationale": "PayPal is a payments platform, not an AI agent or MCP host, so being an MCP client that consumes other servers' tools is outside its product role. The evidence shows only the opposite role: PayPal publishes its own MCP server (local and remote) and an agent toolkit that exposes PayPal APIs to external agent frameworks. Nothing shows PayPal itself plugging in third-party MCP servers.",
+    "rationale": "PayPal is a payments platform, not an AI agent or assistant host, so consuming third-party MCP servers (the MCP-client role) is outside its product category. The evidence shows only the server role: PayPal publishes its own local and remote MCP server and an agent toolkit that exposes PayPal APIs to other agents. Nothing shows PayPal itself connecting to external MCP servers to use their tools, so the exception does not apply.",
     "evidenceIds": [],
     "support": {
       "relation": "absent",
@@ -17853,13 +17882,15 @@
     "verdict": "full",
     "quality": 9,
     "confidence": "high",
-    "rationale": "PayPal publishes an official MCP server in two forms. One runs locally via npx @paypal/mcp. The other is remotely hosted, with documented sandbox and production endpoints, SSE and Streamable HTTP transports, and token auth. It is backed by a documented tool inventory and LLM quickstarts. missing for 10: independent or hands-on corroboration that agents connect successfully in practice.",
+    "rationale": "PayPal is a payments platform, not an agent, so the MCP-server axis applies. First-party docs describe an official MCP server that runs locally via `npx -y @paypal/mcp` or remotely at mcp.paypal.com and mcp.sandbox.paypal.com over SSE and Streamable HTTP with token auth, a probe confirms the documentation page, and the docs back it with an LLM quickstart and a broad tool inventory. Missing for 10: independent or hands-on corroboration that agents connect and work reliably in practice.",
     "evidenceIds": [
       "paypal-docs-10",
       "paypal-supp-remote-mcp",
+      "paypal-docs-80",
+      "paypal-docs-60",
       "paypal-supp-llm-support",
-      "paypal-probe-3",
       "paypal-supp-agent-tools-inventory",
+      "paypal-probe-4",
       "paypal-gh-2"
     ],
     "support": {
@@ -17873,15 +17904,15 @@
         },
         {
           "evidenceId": "paypal-supp-remote-mcp",
-          "quote": "PayPal ships BOTH deployment modes of its MCP server: local via `npx -y @paypal/mcp --tools=all`"
+          "quote": "With remote MCP server, users can continue their tasks across devices with a single login after authentication."
         },
         {
-          "evidenceId": "paypal-supp-llm-support",
-          "quote": "PayPal's remote MCP server now supports large language models (LLMs) from Anthropic and OpenAI"
+          "evidenceId": "paypal-docs-80",
+          "quote": "This option enables developers to download, install, and run the MCP server locally."
         },
         {
-          "evidenceId": "paypal-probe-3",
-          "quote": "official MCP server documented at https://developer.paypal.com/ai-tools/mcp-server"
+          "evidenceId": "paypal-docs-60",
+          "quote": "PayPal recently launched a Model Context Protocol (MCP) server that customers can use to access the power of PayPal using natural language with any AI agent."
         }
       ]
     }
@@ -17891,8 +17922,8 @@
     "storyId": "agentic-nl-commands",
     "verdict": "full",
     "quality": 8,
-    "confidence": "high",
-    "rationale": "PayPal documents its own MCP server, available both locally and as remote hosted endpoints, that \"lets merchants use natural language with their favorite MCP clients.\" It is backed by an agent-tool inventory covering catalog, invoices, payments, refunds, disputes, subscriptions, shipment tracking and reporting, with a sample natural-language prompt for each tool. Natural-language operation does require bringing an external MCP client or LLM, and it is scoped to merchant back-office tasks. missing for 10: independent or hands-on corroboration that the natural-language commands work reliably, coverage of consumer-account operations, a first-party built-in conversational interface not dependent on third-party agent clients.",
+    "confidence": "medium",
+    "rationale": "PayPal ships a first-party MCP server, both local and remotely hosted, that its docs say lets merchants 'use natural language with their favorite MCP clients'. It backs this with a documented tool inventory covering catalog, invoices, payments, disputes, subscriptions, shipping and reporting, and each tool comes with a sample prompt. The quickstart shows wiring the remote server to Anthropic and OpenAI LLMs. Missing for 10: a native natural-language interface inside PayPal itself (it relies on an external MCP client or LLM), and independent or hands-on corroboration that natural-language operation works reliably in practice.",
     "evidenceIds": [
       "paypal-docs-10",
       "paypal-docs-60",
@@ -17900,7 +17931,7 @@
       "paypal-supp-agent-tools-inventory",
       "paypal-supp-insights-tool",
       "paypal-supp-llm-support",
-      "paypal-probe-3"
+      "paypal-docs-64"
     ],
     "support": {
       "relation": "direct",
@@ -17920,8 +17951,8 @@
           "quote": "Each tool documents parameters and a sample prompt."
         },
         {
-          "evidenceId": "paypal-supp-insights-tool",
-          "quote": "sample prompt \"Give me insights on my sales data from 01/01/2025 to 02/01/2025 using daily time intervals\""
+          "evidenceId": "paypal-docs-64",
+          "quote": "Integrate with PayPal APIs to access orders, invoices, subscriptions, shipment tracking, transaction details, and dispute management through pre-built functions."
         }
       ]
     }
@@ -17932,7 +17963,7 @@
     "verdict": "none",
     "quality": 0,
     "confidence": "medium",
-    "rationale": "An official CLI is a fair question for a payments platform with developer APIs, so the axis applies. The pack documents no official PayPal CLI. The `npx @paypal/mcp` command launches an MCP server, a different capability, and the `npm run codegen-java` script in the specs repo is a developer code-generation building block, not a user-facing CLI.",
+    "rationale": "An official CLI is a fair axis for a payments platform, but the evidence pack never documents a PayPal command-line tool for working with the platform. The `npx -y @paypal/mcp` launcher starts an MCP server, and `npm run codegen-java` is a code-generation script in the OpenAPI spec repo. These are adjacent developer building blocks, not an official CLI, so they earn no credit.",
     "evidenceIds": [],
     "support": {
       "relation": "absent",
@@ -17947,16 +17978,17 @@
     "verdict": "full",
     "quality": 9,
     "confidence": "high",
-    "rationale": "PayPal documents public REST APIs with OAuth client-credentials auth, published OpenAPI specifications for code generation, and programmatic APIs covering invoicing, disputes, payouts and subscriptions. A sandbox environment, an llms.txt file and markdown docs make these APIs accessible to agents. missing for 10: independent hands-on corroboration that agents can drive the API end-to-end.",
+    "rationale": "PayPal documents public REST APIs authenticated with client ID/secret OAuth tokens. Its API descriptions are published as OpenAPI documents for client code generation and can be tried in Postman. The docs explicitly cover programmatic Invoicing, Subscriptions and Disputes APIs, and a probe confirmed the REST docs are live at developer.paypal.com/api/rest.md. Missing for 10: independent or hands-on evidence of actually driving the API end-to-end, and an OpenAPI spec at a standard discoverable URL (well-known paths returned 404, though specs are published on GitHub).",
     "evidenceIds": [
       "paypal-docs-1",
       "paypal-docs-54",
       "paypal-docs-16",
+      "paypal-docs-68",
       "paypal-docs-4",
+      "paypal-docs-73",
       "paypal-docs-26",
-      "paypal-docs-11",
-      "paypal-probe-1",
-      "paypal-probe-2"
+      "paypal-probe-2",
+      "paypal-probe-3"
     ],
     "support": {
       "relation": "direct",
@@ -17976,8 +18008,12 @@
           "quote": "The Invoicing REST API helps you create, update, send, and manage invoices programmatically from your backend systems."
         },
         {
-          "evidenceId": "paypal-docs-26",
-          "quote": "Disputes API: A programmatic interface that enables you to automate dispute management actions directly from your systems."
+          "evidenceId": "paypal-docs-73",
+          "quote": "The Subscriptions API lets you create, update, and manage subscription products, plans, and billing programmatically from your backend systems."
+        },
+        {
+          "evidenceId": "paypal-docs-68",
+          "quote": "You can try our REST APIs in Postman without a PayPal Developer account."
         }
       ]
     }
@@ -17988,7 +18024,7 @@
     "verdict": "none",
     "quality": 0,
     "confidence": "medium",
-    "rationale": "The evidence shows only standard client-credentials authentication: a client ID and secret are exchanged for an access token, and the same token authorizes the MCP server. Nothing documents issuing scoped, permission-restricted or least-privilege credentials for an agent. The MCP `--tools=` flag limits which tools are exposed, not what the credential itself can do, so it is an adjacent control and earns no credit.",
+    "rationale": "The evidence documents only exchanging an app's client ID and secret for an access token, with no documented way to issue scoped or least-privilege credentials for an agent. The MCP server's `--tools` flag and the advice to control agents through system prompts are adjacent tool-selection controls, not credential scoping, so they earn no credit.",
     "evidenceIds": [],
     "support": {
       "relation": "absent",
@@ -18003,14 +18039,14 @@
     "verdict": "partial",
     "quality": 5,
     "confidence": "medium",
-    "rationale": "PayPal ships an official Agent Toolkit library on its own GitHub, in TypeScript and Python, that wraps PayPal APIs as pre-built functions for agent frameworks. It also publishes OpenAPI specs with a codegen workflow for generating API clients, but the pack never documents official general-purpose server or client SDKs; generating your own client from specs is a building block, not an SDK. Missing for 10: documented official language SDKs for the core REST APIs (orders, payments, subscriptions), SDK versioning and reference docs, independent or hands-on corroboration of SDK quality.",
+    "rationale": "PayPal ships an official Agent Toolkit library in TypeScript and Python (github.com/paypal/agent-toolkit) that wraps PayPal APIs as pre-built functions for major agent frameworks. It also publishes official OpenAPI specifications with codegen tooling (e.g. codegen-java) for generating API clients. However, no general-purpose official server SDKs for its REST APIs are documented, and the client codegen is a building block rather than a shipped SDK. Missing for 10: documented official general-purpose REST SDKs across languages, SDK reference docs and versioning, independent hands-on corroboration of SDK quality.",
     "evidenceIds": [
-      "paypal-gh-2",
       "paypal-supp-toolkit-frameworks",
+      "paypal-docs-44",
+      "paypal-gh-2",
       "paypal-docs-64",
-      "paypal-docs-43",
-      "paypal-docs-54",
-      "paypal-docs-16"
+      "paypal-docs-16",
+      "paypal-docs-54"
     ],
     "support": {
       "relation": "direct",
@@ -18018,12 +18054,16 @@
       "subject": "As an AI-native user, I can build against official SDKs",
       "citations": [
         {
-          "evidenceId": "paypal-gh-2",
-          "quote": "The PayPal Agent Toolkit enables popular agent frameworks including OpenAI's Agent SDK, LangChain, Vercel's AI SDK, and Model Context Protocol (MCP) to integrate with PayPal APIs through function calling."
+          "evidenceId": "paypal-docs-44",
+          "quote": "PayPal's agent toolkit supports the integration of PayPal APIs into AI agent workflows using Amazon Bedrock, CrewAI, LangChain, Model Context Protocol (MCP), OpenAI's Agents SDK, and Vercel's AI SDK."
         },
         {
           "evidenceId": "paypal-docs-64",
           "quote": "Integrate with PayPal APIs to access orders, invoices, subscriptions, shipment tracking, transaction details, and dispute management through pre-built functions."
+        },
+        {
+          "evidenceId": "paypal-docs-16",
+          "quote": "npm run codegen-java -- openapi/checkout_orders_v2.json --artifact-id orders"
         },
         {
           "evidenceId": "paypal-docs-54",
@@ -18036,12 +18076,14 @@
     "productId": "paypal",
     "storyId": "agentic-webhooks",
     "verdict": "full",
-    "quality": 7,
+    "quality": 9,
     "confidence": "high",
-    "rationale": "PayPal's first-party docs describe webhooks as HTTPS POSTs from PayPal to your server endpoint whenever a subscribed event type occurs. Setup is done by subscribing a listening URL to an app, which is a registrable outbound HTTP callback a programmatic consumer can receive. The evidence is brief, though. missing for 10: event-type catalog detail, signature verification and retry/delivery semantics documentation, independent or hands-on corroboration.",
+    "rationale": "PayPal's own docs describe webhooks as HTTPS posts to your server endpoint whenever an event occurs. You register a listening URL per app and subscribe it to specific event types or to all events with `*`. Delivery is retried for up to 3 days, and failed deliveries can be resent manually from the Webhook Events dashboard. Missing for 10: independent or hands-on corroboration of webhook delivery, and documentation in the pack of payload signature verification.",
     "evidenceIds": [
       "paypal-docs-9",
-      "paypal-docs-28"
+      "paypal-docs-28",
+      "paypal-docs-78",
+      "paypal-docs-79"
     ],
     "support": {
       "relation": "direct",
@@ -18055,6 +18097,14 @@
         {
           "evidenceId": "paypal-docs-28",
           "quote": "The initial setup for receiving webhooks is to subscribe a listening URL for a specific app"
+        },
+        {
+          "evidenceId": "paypal-docs-78",
+          "quote": "Specific webhook event types may be subscribed for each URL, or alternatively use `*` to subscribe a URL to all event types."
+        },
+        {
+          "evidenceId": "paypal-docs-79",
+          "quote": "If unsuccessful after 3 days, delivery will be marked as Failed (but can be resent again manually from the Webhook Events dashboard)."
         }
       ]
     }
@@ -18063,12 +18113,14 @@
     "productId": "paypal",
     "storyId": "api-interactive-docs",
     "verdict": "partial",
-    "quality": 4,
+    "quality": 5,
     "confidence": "medium",
-    "rationale": "PayPal's developer hub documents an in-browser API Explorer for testing queries, but only for Braintree's GraphQL API. For the core PayPal REST APIs, the evidence shows only browsable API descriptions and OpenAPI documents to import into third-party tools, which is a user-side workaround and earns no credit. missing for 10: an interactive, runnable reference for the PayPal REST APIs themselves, documented runnable code samples in the reference, and independent or hands-on corroboration of the explorer experience.",
+    "rationale": "PayPal documents ways to explore and run its APIs. Its REST APIs can be tried in Postman without a developer account, the API descriptions can be explored and imported as OpenAPI documents, and Braintree's GraphQL hub includes an in-browser API Explorer for testing queries. However, the evidence shows no interactive, runnable 'try-it' reference built into the core REST API docs themselves; running REST calls depends on Postman or other third-party tools. Missing for 10: a first-party in-browser interactive reference for the PayPal REST APIs, documented runnable examples inside the reference pages, and independent or hands-on corroboration of the explorer experience.",
     "evidenceIds": [
+      "paypal-docs-68",
+      "paypal-docs-69",
       "paypal-supp-braintree-graphql",
-      "paypal-docs-54"
+      "paypal-docs-16"
     ],
     "support": {
       "relation": "direct",
@@ -18076,12 +18128,16 @@
       "subject": "As an AI-native user, I can explore an interactive API reference with runnable examples",
       "citations": [
         {
-          "evidenceId": "paypal-supp-braintree-graphql",
-          "quote": "an in-browser API Explorer for testing queries, and an end-to-end example integration"
+          "evidenceId": "paypal-docs-68",
+          "quote": "You can try our REST APIs in Postman without a PayPal Developer account."
         },
         {
-          "evidenceId": "paypal-docs-54",
-          "quote": "Explore our REST API descriptions, generate code for your API clients"
+          "evidenceId": "paypal-docs-69",
+          "quote": "Explore our REST API descriptions, generate code for your API clients, and import OpenAPI documents into compatible [third-party tools](https://tools.openapis.org/)."
+        },
+        {
+          "evidenceId": "paypal-supp-braintree-graphql",
+          "quote": "an in-browser API Explorer for testing queries, and an end-to-end example integration"
         }
       ]
     }
@@ -18092,10 +18148,12 @@
     "verdict": "full",
     "quality": 8,
     "confidence": "high",
-    "rationale": "PayPal's own REST docs invite developers to 'import OpenAPI documents into compatible third-party tools'. Its official paypal-rest-api-specifications repo hosts OpenAPI JSON files such as openapi/checkout_orders_v2.json, used directly for codegen. Together these show a downloadable, machine-readable spec. Missing for 10: an explicit inventory showing which PayPal APIs have published specs, and independent or hands-on corroboration that the specs are complete and current.",
+    "rationale": "PayPal's REST docs invite developers to explore its API descriptions and import OpenAPI documents into third-party tools. The paypal-rest-api-specifications GitHub repo ships per-API OpenAPI JSON files, such as openapi/checkout_orders_v2.json, used for code generation. The probe found no spec at well-known website paths, but that shows only where the files live, not that they are missing, since they are published in the GitHub repo. Missing for 10: a spec discoverable at a standard/well-known docs URL, an enumerated list confirming coverage of every REST API, independent hands-on corroboration.",
     "evidenceIds": [
+      "paypal-docs-69",
       "paypal-docs-54",
-      "paypal-docs-16"
+      "paypal-docs-16",
+      "paypal-probe-3"
     ],
     "support": {
       "relation": "direct",
@@ -18103,8 +18161,8 @@
       "subject": "As an AI-native user, I can download a machine-readable API spec (OpenAPI or equivalent)",
       "citations": [
         {
-          "evidenceId": "paypal-docs-54",
-          "quote": "Explore our REST API descriptions, generate code for your API clients, and import OpenAPI documents into compatible third-party tools."
+          "evidenceId": "paypal-docs-69",
+          "quote": "Explore our REST API descriptions, generate code for your API clients, and import OpenAPI documents into compatible [third-party tools](https://tools.openapis.org/)."
         },
         {
           "evidenceId": "paypal-docs-16",
@@ -18119,11 +18177,13 @@
     "verdict": "full",
     "quality": 9,
     "confidence": "high",
-    "rationale": "PayPal documents a real isolated sandbox, not merely a dry-run mode: a self-contained virtual environment that simulates production. The AI-native path is also covered: the MCP server ships a dedicated sandbox endpoint and a PAYPAL_ENVIRONMENT=SANDBOX switch, and the agent toolkit docs recommend using the sandbox for initial testing to avoid real transactions. Missing for 10: independent or hands-on corroboration of sandbox behavior, and documentation detail on sandbox test accounts and data separation.",
+    "rationale": "PayPal documents a self-contained sandbox environment that simulates production without touching real users or live accounts. The sandbox also extends to the agentic surface: the MCP server has a dedicated sandbox endpoint, a PAYPAL_ENVIRONMENT=SANDBOX switch, and toolkit guidance to always test agents in sandbox first. missing for 10: independent or hands-on corroboration that agent workflows run reliably in sandbox.",
     "evidenceIds": [
       "paypal-docs-11",
+      "paypal-docs-81",
       "paypal-supp-remote-mcp",
-      "paypal-supp-toolkit-frameworks"
+      "paypal-supp-toolkit-frameworks",
+      "paypal-docs-70"
     ],
     "support": {
       "relation": "direct",
@@ -18133,6 +18193,10 @@
         {
           "evidenceId": "paypal-docs-11",
           "quote": "The PayPal sandbox is a self-contained, virtual testing environment that simulates the live PayPal production environment."
+        },
+        {
+          "evidenceId": "paypal-docs-81",
+          "quote": "you can test and debug your apps without referencing any real PayPal users or live PayPal accounts."
         },
         {
           "evidenceId": "paypal-supp-remote-mcp",
@@ -18151,7 +18215,7 @@
     "verdict": "partial",
     "quality": 3,
     "confidence": "low",
-    "rationale": "The evidence shows PayPal's REST APIs are versioned. The OpenAPI spec is named checkout_orders_v2, Store Sync requires an 'Orders v2' integration, and the token endpoint is /v1/oauth2/token. Nothing in the pack documents a deprecation policy, sunset timelines, or versioning guarantees, which is the core of what a user would rely on. missing for 10: a documented deprecation/sunset policy, a versioning and compatibility guarantee, changelog or migration guidance, and independent corroboration.",
+    "rationale": "The evidence shows PayPal's REST APIs carry version identifiers, such as the Orders v2 OpenAPI spec and the /v1/oauth2/token endpoint. That versioning is only implied by naming and paths, and nothing in the pack documents a deprecation policy, sunset timelines, or version-migration guidance. missing for 10: a documented deprecation/sunset policy, an explicit API versioning scheme and lifecycle documentation, deprecation notices or headers, and independent corroboration.",
     "evidenceIds": [
       "paypal-docs-16",
       "paypal-supp-store-sync",
@@ -18183,7 +18247,7 @@
     "verdict": "none",
     "quality": 0,
     "confidence": "medium",
-    "rationale": "Automatic sales tax, VAT or GST calculation is a fair question for a payments platform, but the evidence pack has no documentation of PayPal calculating or collecting tax on transactions. The nearest items cover other things: itemized invoicing, ISO-4217 currency codes, and seller-onboarding compliance rules on the platforms product. None of these is a tax-calculation capability.",
+    "rationale": "Automatic tax calculation is a fair question for a payments platform, but nothing in the evidence documents PayPal calculating or collecting sales tax, VAT, or GST on transactions. The nearby items are adjacent features that earn no credit: itemized invoicing, currency conversion, and applying local regulations when onboarding sellers.",
     "evidenceIds": [],
     "support": {
       "relation": "absent",
@@ -18198,7 +18262,7 @@
     "verdict": "partial",
     "quality": 5,
     "confidence": "medium",
-    "rationale": "PayPal documents a first-party bulk capability in Payouts, which sends batch payments to thousands of recipients at once. That bulk support is documented only for disbursements, not for the other item types PayPal manages. The agent toolkit's inventory covers single-item tools (create_invoice, create_refund, accept_dispute_claim, etc.) with no documented batch or bulk variants, so AI-driven bulk work across invoices, disputes, products or subscriptions is unevidenced. Missing for 10: bulk operations beyond payouts (invoices, refunds, disputes, catalog, subscriptions), bulk actions exposed through the MCP server or agent toolkit, and hands-on or independent corroboration of batch behavior.",
+    "rationale": "PayPal documents its own bulk capability in the Payouts API, which sends batch payments to thousands of recipients at once. That bulk support is evidenced only for payouts, not for invoices, refunds, disputes, subscriptions or catalog items. It is also not shown in the agent toolkit or MCP tool inventory that an AI-native user would rely on. Missing for 10: batch/bulk endpoints beyond payouts (invoices, refunds, disputes, catalog), bulk operations exposed via agent toolkit/MCP tools, documented batch limits and error handling, independent or hands-on corroboration.",
     "evidenceIds": [
       "paypal-docs-24",
       "paypal-docs-41",
@@ -18231,10 +18295,12 @@
     "verdict": "partial",
     "quality": 3,
     "confidence": "medium",
-    "rationale": "PayPal documents narrow, built-in event-driven automations of its own: merchants can configure automatic invoice payment reminders, and subscriptions can automate payment recovery for failed payments. There is no general user-defined rules engine. Webhooks only notify the merchant's server, so they are a developer building block and earn no credit here. missing for 10: a general configurable rule/trigger-action builder, user-defined conditions across event types, documentation of rule configuration depth, independent or hands-on corroboration.",
+    "rationale": "PayPal has a few narrow, built-in automations that fire on events: payment-receiving preferences can automatically convert or block certain incoming payment types, subscriptions can automatically recover failed payments, and invoices can send automatic payment reminders. It has no documented general-purpose rule builder. Webhooks only deliver events to the user's own server, which is a developer building block, so they earn no credit here. Missing for 10: a user-definable rules engine with configurable event triggers and actions, documented rule conditions and management, an AI-native way to author rules, and independent corroboration.",
     "evidenceIds": [
-      "paypal-docs-50",
-      "paypal-docs-40"
+      "paypal-docs-75",
+      "paypal-docs-33",
+      "paypal-docs-40",
+      "paypal-docs-50"
     ],
     "support": {
       "relation": "direct",
@@ -18242,12 +18308,16 @@
       "subject": "As an AI-native user, I can define rules that trigger actions automatically on events",
       "citations": [
         {
-          "evidenceId": "paypal-docs-50",
-          "quote": "configure automatic payment reminders"
+          "evidenceId": "paypal-docs-75",
+          "quote": "You can convert any payment into your primary currency or block certain types of payments."
         },
         {
           "evidenceId": "paypal-docs-40",
           "quote": "Automate payment recovery for failed payments."
+        },
+        {
+          "evidenceId": "paypal-docs-50",
+          "quote": "configure automatic payment reminders"
         }
       ]
     }
@@ -18255,16 +18325,39 @@
   {
     "productId": "paypal",
     "storyId": "automation-scheduled-jobs",
-    "verdict": "none",
-    "quality": 0,
+    "verdict": "partial",
+    "quality": 5,
     "confidence": "medium",
-    "rationale": "The evidence shows no PayPal capability for users or agents to schedule arbitrary recurring jobs or workflows, such as scheduled payouts, reports, or agent runs. Subscription plans that charge 'at regular intervals' and automatic invoice payment reminders are recurring billing features. They are adjacent to the story, not a general job or workflow scheduler, so they earn no credit. Payouts are sent immediately, a one-off action rather than a recurring schedule, and the agent toolkit and MCP tools are invoked on demand with no scheduling primitive.",
-    "evidenceIds": [],
+    "rationale": "PayPal itself schedules recurring payment workflows: Subscriptions bill at regular intervals, and the agent toolkit exposes `create_recurring_series`, which automatically generates and sends invoices on a schedule. An AI agent can therefore set up recurring jobs, but only these billing and invoicing ones, not arbitrary workflows. Missing for 10: general-purpose scheduling of arbitrary jobs or workflows, first-party docs for the recurring invoice series tool beyond a single GitHub mention, and independent or hands-on corroboration.",
+    "evidenceIds": [
+      "paypal-gh-3",
+      "paypal-docs-20",
+      "paypal-docs-73",
+      "paypal-docs-50",
+      "paypal-supp-agent-tools-inventory"
+    ],
     "support": {
-      "relation": "adjacent",
-      "coverage": "none",
+      "relation": "direct",
+      "coverage": "partial",
       "subject": "As an AI-native user, I can schedule recurring jobs or workflows",
-      "citations": []
+      "citations": [
+        {
+          "evidenceId": "paypal-gh-3",
+          "quote": "`create_recurring_series`: Create a recurring invoice series that automatically generates and sends invoices on a schedule"
+        },
+        {
+          "evidenceId": "paypal-docs-20",
+          "quote": "Create plans that charge users a fixed amount at regular intervals or a variable amount based on the number of users subscribed."
+        },
+        {
+          "evidenceId": "paypal-docs-73",
+          "quote": "The Subscriptions API lets you create, update, and manage subscription products, plans, and billing programmatically from your backend systems."
+        },
+        {
+          "evidenceId": "paypal-docs-50",
+          "quote": "configure automatic payment reminders"
+        }
+      ]
     }
   },
   {
@@ -18273,7 +18366,7 @@
     "verdict": "none",
     "quality": 0,
     "confidence": "medium",
-    "rationale": "PayPal documents programmatic automation surfaces: the Disputes API, automatic invoice reminders, subscription payment recovery, and the agent toolkit and MCP server. None of the evidence shows versioning, change review, or rollback of automations, which is a fair question for a payments platform. Void and refund endpoints act on transactions, not on automation configurations, so they don't count.",
+    "rationale": "PayPal does ship automations, including recurring invoice series, automatic payment reminders, subscription billing, and webhook subscriptions, so asking whether they can be versioned, reviewed and rolled back is a fair question. However, the evidence pack documents no versioning, change review, or rollback for any of these. Manually resending failed webhook deliveries and voiding or refunding payments are adjacent transaction actions, not rollback of automation configurations.",
     "evidenceIds": [],
     "support": {
       "relation": "absent",
@@ -18286,12 +18379,13 @@
     "productId": "paypal",
     "storyId": "dunning-failed-payment-recovery",
     "verdict": "partial",
-    "quality": 5,
+    "quality": 4,
     "confidence": "medium",
-    "rationale": "PayPal Subscriptions documents a first-party capability to \"Automate payment recovery for failed payments\" as part of subscription plans, which covers the automatic-retry core of the story. Nothing in the evidence describes retry scheduling, smart dunning logic, or subscriber recovery emails; the automatic payment reminders that are documented belong to Invoicing, not subscriptions. Missing for 10: details of retry schedule and configuration, smart dunning logic, subscription recovery/dunning emails, independent or hands-on corroboration.",
+    "rationale": "PayPal Subscriptions documents automated payment recovery for failed payments, which covers the core of automatically retrying failed subscription charges. The evidence is a single-line feature mention with no detail on retry schedules, 'smart' dunning logic, or customer-facing recovery emails. Invoice payment reminders are a separate Invoicing feature and are not credited here. Missing for 10: documented retry schedule/configuration, smart dunning logic, recovery/dunning emails to subscribers, independent or hands-on corroboration.",
     "evidenceIds": [
       "paypal-docs-40",
-      "paypal-docs-57"
+      "paypal-docs-57",
+      "paypal-docs-74"
     ],
     "support": {
       "relation": "direct",
@@ -18305,6 +18399,10 @@
         {
           "evidenceId": "paypal-docs-57",
           "quote": "Create customizable PayPal subscription plans for regular billing, offering trials, upgrades, and automated payment recovery for flexible customer management."
+        },
+        {
+          "evidenceId": "paypal-docs-74",
+          "quote": "Subscriptions are built for merchants who need recurring billing with built-in trial periods, plan changes, and payment recovery, rather than a single upfront transaction."
         }
       ]
     }
@@ -18315,11 +18413,12 @@
     "verdict": "full",
     "quality": 7,
     "confidence": "medium",
-    "rationale": "PayPal's docs place the PayPal button directly on the merchant's site. Expanded Checkout adds card fields that can be customized with the business's branding, which covers embedded, customizable payment components. Missing for 10: explicit documentation of how the components embed or render inline without a redirect, details on the depth of styling and customization options, and independent or hands-on corroboration.",
+    "rationale": "PayPal documents a PayPal button that sits on the merchant's own site, where customers pay with any linked funding source. Its Expanded Checkout adds card field customization with your business branding, which covers the core of embedding customizable payment components rather than sending customers to a hosted page. Missing for 10: detailed documentation of the embeddable components (SDK, styling and layout options, mobile/in-app components), explicit confirmation that the flow avoids a redirect or popup, and independent or hands-on corroboration.",
     "evidenceIds": [
       "paypal-docs-37",
+      "paypal-docs-2",
       "paypal-docs-27",
-      "paypal-docs-2"
+      "paypal-docs-30"
     ],
     "support": {
       "relation": "direct",
@@ -18333,6 +18432,10 @@
         {
           "evidenceId": "paypal-docs-27",
           "quote": "Expanded Checkout includes all offerings from PayPal Checkout and card field customization with your business branding."
+        },
+        {
+          "evidenceId": "paypal-docs-30",
+          "quote": "Automatically recognize guest shoppers with Fastlane by PayPal. Next time they shop, we’ll autofill their checkout credentials."
         }
       ]
     }
@@ -18343,7 +18446,7 @@
     "verdict": "none",
     "quality": 0,
     "confidence": "medium",
-    "rationale": "Fraud screening is a fair question for a payments processor like PayPal, so the axis applies. However, the evidence pack documents no machine-learning fraud scores and no custom block, review, or allow rule engine. The only nearby item is a currency-based block/unblock toggle, which is an adjacent setting, not a fraud-rules capability.",
+    "rationale": "Fraud screening with ML risk scores and custom block/review/allow rules is a fair question for a payments processor, so the axis applies. The pack contains no evidence of fraud scoring or a rules engine. The only nearby item is a setting to block payments in currencies the merchant doesn't hold, which is a different control and earns no credit.",
     "evidenceIds": [],
     "support": {
       "relation": "absent",
@@ -18358,11 +18461,10 @@
     "verdict": "partial",
     "quality": 5,
     "confidence": "medium",
-    "rationale": "PayPal documents its own no-code hosted payment surfaces: shareable Payment Links, a secure PayPal payment page for invoices \"without building their own payment flow,\" and a PayPal button that lets customers pay with their linked funding sources. Conversion features such as Fastlane autofill and access to 400M users are also claimed. However, the evidence never explicitly describes redirecting customers from your site to a PayPal-hosted checkout session as a general checkout flow. missing for 10: explicit documentation of a redirect-to-hosted-checkout flow for site orders, evidence of conversion optimization on the hosted page itself, independent or hands-on corroboration.",
+    "rationale": "PayPal documents ready-made checkout surfaces that spare merchants from building a payment UI. The PayPal button lets customers pay with funding sources linked to their PayPal account, no-code Payment Links can be shared on a site, and Fastlane autofills returning guests' checkout credentials as a conversion aid. However, the evidence never explicitly describes a developer-driven redirect to a PayPal-hosted checkout page, and the conversion-optimization support is marketing-level only. Missing for 10: explicit documentation of a programmatic redirect to a hosted checkout page, detail on the hosted page's conversion features, independent or hands-on corroboration.",
     "evidenceIds": [
-      "paypal-docs-31",
-      "paypal-docs-22",
       "paypal-docs-37",
+      "paypal-docs-31",
       "paypal-docs-30",
       "paypal-docs-29"
     ],
@@ -18372,16 +18474,12 @@
       "subject": "As a developer, I can redirect customers to a vendor-hosted, conversion-optimized checkout page without building my own payment UI",
       "citations": [
         {
-          "evidenceId": "paypal-docs-31",
-          "quote": "Swiftly create a Payment Link to share on your website, via email, on social media, or through text. No coding skills required."
-        },
-        {
-          "evidenceId": "paypal-docs-22",
-          "quote": "get paid through a secure PayPal payment page, without building their own payment flow"
-        },
-        {
           "evidenceId": "paypal-docs-37",
           "quote": "Customers can select the PayPal button on your site and pay with any funding source linked to their PayPal account."
+        },
+        {
+          "evidenceId": "paypal-docs-31",
+          "quote": "Swiftly create a Payment Link to share on your website, via email, on social media, or through text. No coding skills required."
         },
         {
           "evidenceId": "paypal-docs-30",
@@ -18396,7 +18494,7 @@
     "verdict": "none",
     "quality": 0,
     "confidence": "medium",
-    "rationale": "Idempotent retries are a fair question for a payments REST API, so the axis applies. However, nothing in the evidence pack documents idempotency keys, request-ID headers, or safe-retry semantics for PayPal's APIs. The REST, checkout, webhooks and agent-toolkit docs cover other capabilities only.",
+    "rationale": "Idempotent retries are a fair question for a payments REST API, so the axis applies. However, nothing in the evidence pack documents idempotency keys, request-ID headers or safe-retry semantics for PayPal API requests. The pack covers access tokens, checkout, subscriptions, webhooks (including manual webhook resend, which is a different capability), the sandbox and MCP tooling, but nothing about deduplicating retried requests.",
     "evidenceIds": [],
     "support": {
       "relation": "absent",
@@ -18411,13 +18509,13 @@
     "verdict": "partial",
     "quality": 5,
     "confidence": "medium",
-    "rationale": "PayPal documents a payment flow (PayPal button checkout, token auth, sandbox testing), OpenAPI-based client code generation, and Braintree guides including 'Create a transaction' and an end-to-end example integration. That makes a docs-driven integration plausible, but nothing in the pack shows copy-paste payment code in multiple languages or the under-a-day timeline. Missing for 10: copy-paste checkout snippets in multiple languages, evidence of time-to-first-payment, independent or hands-on corroboration that developers integrate quickly from docs alone.",
+    "rationale": "PayPal documents the core pieces of a payment flow: access-token exchange, a PayPal button checkout, a sandbox for testing, trying the REST APIs in Postman, OpenAPI descriptions for generating client code, and Braintree guides to create a transaction with an end-to-end example integration. Nothing in the evidence shows copy-paste checkout examples in several languages or corroborates the under-a-day time-to-integrate. missing for 10: multi-language copy-paste checkout code samples, evidence of time-to-first-payment, independent or hands-on corroboration of integration ease.",
     "evidenceIds": [
       "paypal-docs-37",
       "paypal-docs-1",
-      "paypal-docs-54",
-      "paypal-docs-16",
       "paypal-docs-11",
+      "paypal-docs-68",
+      "paypal-docs-69",
       "paypal-supp-braintree-graphql"
     ],
     "support": {
@@ -18427,23 +18525,27 @@
       "citations": [
         {
           "evidenceId": "paypal-docs-37",
-          "quote": "Accept PayPal payments on your website."
+          "quote": "Accept PayPal payments on your website. Customers can select the PayPal button on your site and pay with any funding source linked to their PayPal account."
         },
         {
           "evidenceId": "paypal-docs-1",
-          "quote": "Exchange your client ID and client secret for an access token."
-        },
-        {
-          "evidenceId": "paypal-docs-54",
-          "quote": "Explore our REST API descriptions, generate code for your API clients, and import OpenAPI documents into compatible third-party tools."
+          "quote": "Exchange your client ID and client secret for an access token. The access token authenticates your app when calling PayPal REST APIs."
         },
         {
           "evidenceId": "paypal-docs-11",
           "quote": "The PayPal sandbox is a self-contained, virtual testing environment that simulates the live PayPal production environment."
         },
         {
+          "evidenceId": "paypal-docs-68",
+          "quote": "You can try our REST APIs in Postman without a PayPal Developer account."
+        },
+        {
+          "evidenceId": "paypal-docs-69",
+          "quote": "Explore our REST API descriptions, generate code for your API clients, and import OpenAPI documents into compatible [third-party tools](https://tools.openapis.org/)."
+        },
+        {
           "evidenceId": "paypal-supp-braintree-graphql",
-          "quote": "an in-browser API Explorer for testing queries, and an end-to-end example integration"
+          "quote": "Resources and tools to integrate with Braintree's GraphQL API"
         }
       ]
     }
@@ -18454,12 +18556,11 @@
     "verdict": "partial",
     "quality": 6,
     "confidence": "medium",
-    "rationale": "PayPal documents Complete Payments Platform as a multiparty payment processing solution for marketplaces and platforms that onboards global sellers under local compliance rules. Its Payouts API can disburse money to many recipients at once. However, the evidence never explicitly describes splitting a single payment between parties or platform fees, and payouts are shown as a generic batch tool rather than per-seller marketplace settlement. Missing for 10: explicit split-payment or platform-fee mechanics, a documented seller onboarding flow (e.g., referral or KYC APIs), marketplace-specific per-seller settlement, and independent hands-on corroboration.",
+    "rationale": "PayPal Complete Payments is documented as offering multiparty payment processing for marketplaces and platforms, including onboarding global sellers under local regulations, and Payouts can send money to many recipients at once. However, the evidence never explicitly describes splitting a single payment between parties, so that part rests only on the general 'multiparty' wording. Missing for 10: explicit payment-split mechanics (platform fees, per-seller allocation), details of the seller onboarding flow, documentation tying payouts to marketplace sellers, and independent or hands-on corroboration.",
     "evidenceIds": [
       "paypal-docs-42",
-      "paypal-docs-8",
+      "paypal-docs-83",
       "paypal-docs-24",
-      "paypal-docs-41",
       "paypal-docs-5"
     ],
     "support": {
@@ -18472,12 +18573,12 @@
           "quote": "PayPal Complete Payments Platform offers multiparty payment processing solutions for marketplaces and platforms. With these solutions, you can onboard global sellers by applying local regulations and compliance rules."
         },
         {
-          "evidenceId": "paypal-docs-24",
-          "quote": "Send money to thousands of recipients at once for vendors and disbursements in various currencies."
+          "evidenceId": "paypal-docs-83",
+          "quote": "Use PayPal Complete Payments to process multiparty payments for your marketplace or platform and to onboard global sellers in line with local regulations and compliance rules."
         },
         {
-          "evidenceId": "paypal-docs-5",
-          "quote": "Send money immediately to multiple recipients with their emails, phone numbers, or PayPal IDs."
+          "evidenceId": "paypal-docs-24",
+          "quote": "Send money to thousands of recipients at once for vendors and disbursements in various currencies."
         }
       ]
     }
@@ -18486,11 +18587,12 @@
     "productId": "paypal",
     "storyId": "multi-currency-charge-settle",
     "verdict": "partial",
-    "quality": 3,
-    "confidence": "low",
-    "rationale": "PayPal's own API docs show it accepts per-request currencies using ISO-4217 codes, so you can price charges in multiple currencies. It also documents a control to block or unblock incoming payments in a currency you don't hold, which implies multi-currency balance handling. Nothing in the pack covers converting and settling to the merchant's bank in their home currency, or how FX rates and fees are disclosed. missing for 10: documented settlement to the merchant's bank in their home currency, transparent FX rate and conversion-fee disclosure, list of supported presentment currencies, independent or hands-on corroboration.",
+    "quality": 5,
+    "confidence": "medium",
+    "rationale": "PayPal's currency docs show API requests can specify transaction currencies via ISO-4217 codes. Merchants receiving foreign-currency payments can convert any payment into their primary currency or block currencies they don't hold, which covers multi-currency charging and conversion to a home currency. The evidence does not cover the transparent-FX part of the story (rates, conversion fees, disclosure) or settlement withdrawals to the founder's bank. Missing for 10: documented FX rate/fee transparency, bank settlement/withdrawal in home currency, any list of supported presentment currencies, independent or hands-on corroboration.",
     "evidenceIds": [
       "paypal-docs-17",
+      "paypal-docs-75",
       "paypal-docs-33"
     ],
     "support": {
@@ -18501,6 +18603,10 @@
         {
           "evidenceId": "paypal-docs-17",
           "quote": "To specify currencies in request URI and body parameters, use three-character ISO-4217 codes."
+        },
+        {
+          "evidenceId": "paypal-docs-75",
+          "quote": "You can convert any payment into your primary currency or block certain types of payments."
         },
         {
           "evidenceId": "paypal-docs-33",
@@ -18543,19 +18649,18 @@
     "verdict": "partial",
     "quality": 6,
     "confidence": "medium",
-    "rationale": "PayPal documents REST APIs that mirror many merchant dashboard functions. Disputes have both the Resolution Center UI and a Disputes API. Subscriptions can be managed on the dashboard or by API, and invoicing, refunds, payouts and webhooks are covered by APIs, OpenAPI specs and an agent-toolkit inventory. However, nothing states full UI/API parity, and several UI features have no API evidence. missing for 10: an explicit API-parity commitment, API coverage for consumer UI features (Savings, Pay in 4, money pooling, debit card) and no-code Payment Links, independent corroboration of parity.",
+    "rationale": "PayPal documents REST APIs that mirror many of its merchant UI surfaces. Disputes has both the Resolution Center dashboard and a Disputes API, subscriptions and invoicing have both dashboard and API paths, and checkout actions such as refunds, captures and voids are exposed server-side, all backed by published OpenAPI specs. However, nothing documents full UI-to-API parity, and many UI features (Payment Links, consumer savings, Pay in 4, pooling money, manual webhook resend) have no evidenced API equivalent. Missing for 10: an explicit API-parity commitment, API coverage evidence for Payment Links, consumer wallet features and dashboard-only operations, and independent verification of parity.",
     "evidenceIds": [
-      "paypal-docs-54",
-      "paypal-docs-7",
-      "paypal-docs-25",
-      "paypal-docs-26",
+      "paypal-docs-76",
+      "paypal-docs-77",
+      "paypal-docs-73",
+      "paypal-docs-65",
       "paypal-docs-4",
       "paypal-docs-19",
       "paypal-docs-66",
-      "paypal-docs-65",
-      "paypal-docs-64",
-      "paypal-supp-agent-tools-inventory",
-      "paypal-docs-5"
+      "paypal-docs-54",
+      "paypal-docs-31",
+      "paypal-docs-79"
     ],
     "support": {
       "relation": "direct",
@@ -18563,12 +18668,16 @@
       "subject": "As an AI-native user, I can do everything through the API that I can do in the UI",
       "citations": [
         {
-          "evidenceId": "paypal-docs-54",
-          "quote": "Explore our REST API descriptions, generate code for your API clients, and import OpenAPI documents into compatible third-party tools."
+          "evidenceId": "paypal-docs-77",
+          "quote": "**Disputes API**: A programmatic interface that enables you to automate dispute management actions directly from your systems."
         },
         {
-          "evidenceId": "paypal-docs-26",
-          "quote": "Disputes API: A programmatic interface that enables you to automate dispute management actions directly from your systems."
+          "evidenceId": "paypal-docs-76",
+          "quote": "**Resolution Center**: A web-based dashboard where you can view, monitor, and manually respond to disputes."
+        },
+        {
+          "evidenceId": "paypal-docs-73",
+          "quote": "The Subscriptions API lets you create, update, and manage subscription products, plans, and billing programmatically from your backend systems."
         },
         {
           "evidenceId": "paypal-docs-4",
@@ -18579,8 +18688,8 @@
           "quote": "Add server-side endpoints to handle refunds, voids, delayed captures, and specialized checkout flows."
         },
         {
-          "evidenceId": "paypal-docs-64",
-          "quote": "Integrate with PayPal APIs to access orders, invoices, subscriptions, shipment tracking, transaction details, and dispute management through pre-built functions."
+          "evidenceId": "paypal-docs-54",
+          "quote": "Explore our REST API descriptions, generate code for your API clients, and import OpenAPI documents into compatible third-party tools."
         }
       ]
     }
@@ -18591,7 +18700,7 @@
     "verdict": "none",
     "quality": 0,
     "confidence": "medium",
-    "rationale": "Data export is a fair question for a payments platform. The pack does not document a full account data export in open formats (CSV/JSON download or bulk archive), and it says nothing about closing an account or migrating away. API and agent tools that list transactions or invoices are developer building blocks for building an export, not the export capability itself. Exporting OpenAPI specs concerns API descriptions, not user data.",
+    "rationale": "Data export and portability is a fair question for a payments and account platform, so the axis applies. However, the evidence pack documents no account-wide export feature, no open-format downloads (CSV/JSON), and no account-closure or migration path. API endpoints and agent tools such as `list_transaction` and `list_invoices` are developer building blocks for constructing an export, not the export capability itself, so they earn no credit.",
     "evidenceIds": [],
     "support": {
       "relation": "absent",
@@ -18606,7 +18715,7 @@
     "verdict": "none",
     "quality": 0,
     "confidence": "medium",
-    "rationale": "Open-source availability is a fair question for a payments platform, so the axis applies, but nothing in the evidence shows PayPal's own product source published under an open license. The GitHub repos for the agent toolkit and the REST API OpenAPI specifications are peripheral developer assets, and no license is stated for them, so they do not count as the product's source under an open license.",
+    "rationale": "Whether a product's source is available under an open license is a fair question for any software product, including a hosted payments service, so this axis applies. The evidence shows public GitHub repos for the Agent Toolkit and the REST API OpenAPI specifications, but these are adjacent integration artifacts, not the PayPal product's own source. No open license is cited for any of them, so the story is not supported.",
     "evidenceIds": [],
     "support": {
       "relation": "absent",
@@ -18620,8 +18729,8 @@
     "storyId": "openness-self-host",
     "verdict": "none",
     "quality": 0,
-    "confidence": "medium",
-    "rationale": "Self-hosting is a fair question for a payments product, since self-hostable payment platforms exist, so the axis applies. Nothing in the evidence shows PayPal's core payment service can be self-hosted: it is consumed as hosted REST APIs and dashboards. The locally runnable MCP server (`npx @paypal/mcp`) is only a thin client wrapper around PayPal's hosted APIs, not the core product, so it earns no credit here.",
+    "confidence": "high",
+    "rationale": "Self-hosting is a fair openness question for a payments product, since self-hostable payment platforms exist, so the axis applies. The evidence describes PayPal only as a hosted service reached through its REST APIs, and nothing shows the core payment platform can be self-hosted. The locally runnable MCP server and the sandbox are adjacent tooling around the hosted service, not the core product, so they earn no credit.",
     "evidenceIds": [],
     "support": {
       "relation": "absent",
@@ -18636,7 +18745,7 @@
     "verdict": "none",
     "quality": 0,
     "confidence": "medium",
-    "rationale": "The evidence pack has no documentation of a merchant settlement or payout schedule the user can configure, and no per-payout breakdown of the charges, fees, and refunds in each payout. PayPal's 'Payouts' product is about sending batch payments to recipients, a different capability. The `list_transaction` reporting tool and the transaction-details API listing are adjacent, but neither is documented as reconciling individual payouts. Payout schedule control and payout composition are fair questions for a payments platform, so the axis applies and the verdict is none rather than na.",
+    "rationale": "Nothing in the evidence shows merchant-side control over when settlement payouts happen, or a per-payout breakdown of the charges, fees, and refunds inside each payout. PayPal's Payouts product sends money out to recipients, which is a different capability. The agent toolkit's `list_transaction` and `get_merchant_insights` tools provide general transaction and analytics reporting, not payout reconciliation, so they are adjacent only and earn no credit.",
     "evidenceIds": [],
     "support": {
       "relation": "absent",
@@ -18651,12 +18760,12 @@
     "verdict": "partial",
     "quality": 3,
     "confidence": "low",
-    "rationale": "The evidence only indirectly supports this story. PayPal documents hosted flows where buyers pay on PayPal's own secure page or button (\"without building their own payment flow\"). It also documents tokenized and delegated payment credentials processed by Braintree, which implies card data can stay with PayPal. However, nothing in the pack mentions PCI DSS scope reduction or states that raw card data never reaches merchant servers. Missing for 10: explicit PCI DSS scope or SAQ-eligibility documentation, docs on hosted card fields or tokenization for direct card payments (Expanded Checkout card fields are mentioned only for branding), and independent or hands-on corroboration.",
+    "rationale": "The evidence shows PayPal handles payment data on its side: merchants can get paid through a PayPal-hosted secure payment page, and Braintree processes delegated payment tokens and tokenized credentials. However, it never explicitly addresses PCI DSS scope or general-purpose card tokenization for a developer's own checkout. The tokenization mentions also sit mainly in the agentic-commerce (ACP/UCP) context. missing for 10: explicit PCI DSS scope-reduction documentation (e.g. SAQ A eligibility), hosted card fields/tokenization docs for standard checkout, a statement that raw card data never touches merchant servers, independent corroboration.",
     "evidenceIds": [
       "paypal-docs-22",
-      "paypal-docs-2",
+      "paypal-supp-agent-ready-protocols",
       "paypal-supp-acp-ucp-guides",
-      "paypal-supp-agent-ready-protocols"
+      "paypal-docs-2"
     ],
     "support": {
       "relation": "direct",
@@ -18668,12 +18777,12 @@
           "quote": "get paid through a secure PayPal payment page, without building their own payment flow"
         },
         {
-          "evidenceId": "paypal-supp-acp-ucp-guides",
-          "quote": "where Google Pay returns a tokenized credential that Braintree can process"
-        },
-        {
           "evidenceId": "paypal-supp-agent-ready-protocols",
           "quote": "Enable instant checkout in ChatGPT Apps using delegated payment tokens through Braintree"
+        },
+        {
+          "evidenceId": "paypal-supp-acp-ucp-guides",
+          "quote": "Google Pay returns a tokenized credential that Braintree can process"
         }
       ]
     }
@@ -18684,7 +18793,7 @@
     "verdict": "none",
     "quality": 0,
     "confidence": "medium",
-    "rationale": "Data residency is a fair question for a SaaS payments platform, so the axis applies. Nothing in the evidence pack documents a way for a user to choose the region where their data is stored. The 'local regulations and compliance rules' for onboarding sellers is a different compliance feature, and the sandbox/production endpoints are environments, not storage regions.",
+    "rationale": "Data residency is a fair question for a payments SaaS, so the axis applies. However, the evidence pack contains no documentation of letting users choose a storage region. References to onboarding global sellers under 'local regulations and compliance rules' concern seller compliance, not data residency, and do not count as support.",
     "evidenceIds": [],
     "support": {
       "relation": "absent",
@@ -18699,7 +18808,7 @@
     "verdict": "none",
     "quality": 0,
     "confidence": "medium",
-    "rationale": "PayPal handles customer data and ships AI-facing services such as its MCP server, agent toolkit and agentic commerce, so an AI-training opt-out is a fair question to ask of it. Nothing in the evidence pack documents a setting, policy or control that keeps user data out of AI model training. The community items cover account limits, disputes and security responses, not AI training, so they do not bear on this story.",
+    "rationale": "PayPal holds customer and merchant data, so whether it offers an opt-out from AI model training is a fair privacy question and the axis applies. Nothing in the evidence pack documents an AI-training opt-out, a data-usage control, or a policy commitment. The pack covers payments, the agent toolkit, the MCP server, and agentic commerce, none of which address training on user data.",
     "evidenceIds": [],
     "support": {
       "relation": "absent",
@@ -18714,7 +18823,7 @@
     "verdict": "none",
     "quality": 0,
     "confidence": "medium",
-    "rationale": "Controlling data retention and deletion is a fair privacy question for a payments platform, so the axis applies. However, the evidence pack documents no retention settings, data-deletion APIs, or account or data-erasure controls. Features like voiding authorizations or cancelling sent invoices are transaction operations, not data retention or deletion controls, so they earn no credit.",
+    "rationale": "Data retention and deletion controls are a fair privacy question for a payments platform, so the axis applies. However, nothing in the evidence documents retention settings, data-deletion requests, or account-data erasure. Features like voiding authorizations or cancelling invoices are transaction operations, not data-retention controls, so they earn no credit.",
     "evidenceIds": [],
     "support": {
       "relation": "absent",
@@ -18729,7 +18838,7 @@
     "verdict": "none",
     "quality": 0,
     "confidence": "medium",
-    "rationale": "Opting out of telemetry or usage tracking is a fair privacy question for a payments platform with SDKs, an MCP server, and an agent toolkit, so the axis applies. However, nothing in the evidence pack documents a telemetry, analytics, or tracking opt-out for PayPal's products, SDKs, MCP server, or agent toolkit.",
+    "rationale": "Opting out of telemetry is a fair question for a payments platform that ships SDKs, an agent toolkit, and local and remote MCP servers, so the axis applies. However, nothing in the evidence pack documents a telemetry or usage-tracking opt-out for any PayPal surface, whether the website, developer tools, agent toolkit, or MCP server.",
     "evidenceIds": [],
     "support": {
       "relation": "absent",
@@ -18744,12 +18853,13 @@
     "verdict": "partial",
     "quality": 7,
     "confidence": "medium",
-    "rationale": "PayPal's first-party Subscriptions docs cover recurring plans (fixed-interval or per-user variable pricing), free or discounted trials, and plan upgrades and downgrades, which is the core of the story. Proration on plan changes is never mentioned, so coverage is incomplete. missing for 10: documented proration behavior on upgrades/downgrades, independent or hands-on corroboration of the subscription APIs.",
+    "rationale": "PayPal's first-party Subscriptions API documents programmatic plan creation (fixed or per-user pricing at regular intervals), free or discounted trials, and plan upgrades and downgrades. Nothing in the evidence documents proration when plans change, so coverage is partial. Missing for 10: documented proration behavior on upgrades/downgrades, and independent or hands-on corroboration of the subscription flows.",
     "evidenceIds": [
+      "paypal-docs-73",
       "paypal-docs-20",
       "paypal-docs-21",
       "paypal-docs-3",
-      "paypal-docs-40",
+      "paypal-docs-74",
       "paypal-docs-57"
     ],
     "support": {
@@ -18757,6 +18867,10 @@
       "coverage": "partial",
       "subject": "As a developer, I can set up recurring subscription billing with plans, trials, upgrades, and proration",
       "citations": [
+        {
+          "evidenceId": "paypal-docs-73",
+          "quote": "The Subscriptions API lets you create, update, and manage subscription products, plans, and billing programmatically from your backend systems."
+        },
         {
           "evidenceId": "paypal-docs-20",
           "quote": "Create plans that charge users a fixed amount at regular intervals or a variable amount based on the number of users subscribed."
@@ -18770,8 +18884,8 @@
           "quote": "Enable subscribers to upgrade or downgrade their plans."
         },
         {
-          "evidenceId": "paypal-docs-57",
-          "quote": "Create customizable PayPal subscription plans for regular billing, offering trials, upgrades, and automated payment recovery for flexible customer management."
+          "evidenceId": "paypal-docs-74",
+          "quote": "Subscriptions are built for merchants who need recurring billing with built-in trial periods, plan changes, and payment recovery"
         }
       ]
     }
@@ -18782,7 +18896,7 @@
     "verdict": "partial",
     "quality": 6,
     "confidence": "medium",
-    "rationale": "PayPal's docs show refunds issued directly in the business dashboard and handled through server-side API endpoints, and the agent toolkit includes a create_refund/get_refund tool, so both surfaces are covered. Nothing in the evidence shows that a partial amount can be refunded instead of the full payment, so only the full-refund half of the story is backed. missing for 10: documented partial-amount refund support (dashboard and API), refund API reference detail, independent or hands-on corroboration.",
+    "rationale": "PayPal's docs show refunds can be issued directly in the business dashboard and through server-side API endpoints, and the agent toolkit exposes `create_refund` and `get_refund` tools. Nothing in the evidence shows refunds for partial amounts versus full amounts, which is a core part of the story. Missing for 10: documented partial-amount refund support on either surface, API refund endpoint parameter details, independent or hands-on corroboration.",
     "evidenceIds": [
       "paypal-docs-66",
       "paypal-docs-19",
@@ -18814,12 +18928,11 @@
     "verdict": "partial",
     "quality": 5,
     "confidence": "medium",
-    "rationale": "PayPal documents its own dispute tooling: Resolution Center lets merchants view, monitor and manually respond to disputes, and the Disputes API automates dispute actions, with list_disputes and get_dispute supporting lifecycle tracking. The pack never documents submitting structured evidence (documents, tracking proof) against a chargeback, so the core 'respond with structured evidence' part is unproven. Missing for 10: documented structured evidence-submission endpoint or fields, documented dispute status lifecycle and stages through to resolution, independent or hands-on corroboration.",
+    "rationale": "PayPal documents a first-party Resolution Center where merchants can view, monitor, and manually respond to disputes, plus a Disputes API and agent tools (list_disputes, get_dispute, accept_dispute_claim) for programmatic dispute management. The evidence never documents submitting structured evidence (documents, tracking proof, categorized fields) or the dispute stages and statuses through to resolution, so only the respond-and-monitor core is shown. Missing for 10: documented structured evidence submission for chargebacks, explicit lifecycle stages/status tracking to resolution, dispute-specific webhook events, independent or hands-on corroboration.",
     "evidenceIds": [
       "paypal-docs-25",
       "paypal-docs-26",
       "paypal-docs-7",
-      "paypal-docs-6",
       "paypal-supp-agent-tools-inventory",
       "paypal-docs-64"
     ],
@@ -18849,9 +18962,11 @@
     "verdict": "partial",
     "quality": 5,
     "confidence": "medium",
-    "rationale": "PayPal documents a first-party sandbox: a self-contained virtual testing environment that simulates live production, with sandbox endpoints and guidance to test there before going live. The pack has no evidence of test cards or of simulating declines and disputes, so only the environment half of the story is shown. Missing for 10: documented test card numbers, decline-scenario simulation, dispute/chargeback simulation in sandbox, and independent hands-on corroboration of sandbox-to-production parity.",
+    "rationale": "PayPal documents a self-contained sandbox that simulates production and lets developers test without real accounts, with sandbox endpoints carried through to its tooling. The evidence never mentions test card numbers or scenario simulation for declines or disputes, so only the environment half of the story is shown. Missing for 10: documented test cards, decline/error scenario simulation, dispute simulation in sandbox, independent hands-on corroboration.",
     "evidenceIds": [
       "paypal-docs-11",
+      "paypal-docs-81",
+      "paypal-docs-70",
       "paypal-supp-toolkit-frameworks",
       "paypal-supp-remote-mcp"
     ],
@@ -18865,8 +18980,12 @@
           "quote": "The PayPal sandbox is a self-contained, virtual testing environment that simulates the live PayPal production environment."
         },
         {
-          "evidenceId": "paypal-supp-toolkit-frameworks",
-          "quote": "Always use the sandbox environment for initial testing to avoid real transactions"
+          "evidenceId": "paypal-docs-81",
+          "quote": "you can test and debug your apps without referencing any real PayPal users or live PayPal accounts."
+        },
+        {
+          "evidenceId": "paypal-docs-70",
+          "quote": "You can test US integrations with a PayPal Developer account."
         }
       ]
     }
@@ -18911,10 +19030,10 @@
     "verdict": "none",
     "quality": 0,
     "confidence": "medium",
-    "rationale": "Nothing in the evidence documents settlement or reconciliation reports that match payouts to bank deposits, or that itemize fees, refunds, and chargebacks. The only related items are adjacent: an agent `list_transaction` tool, `get_merchant_insights` limited to ORDERS/SALES metrics, and separate refund and dispute APIs. None of these is a reconciliation capability, so the verdict stays at none.",
+    "rationale": "The evidence shows no PayPal settlement or reconciliation reports, nothing that matches settlements to bank deposits, and no itemized breakdown of fees, refunds and chargebacks. The closest items are agent-toolkit tools (`list_transaction`, `get_merchant_insights` limited to ORDERS/SALES analytics), the Disputes API and refund endpoints. These are adjacent building blocks, not the reconciliation-reporting capability itself, so they earn no credit.",
     "evidenceIds": [],
     "support": {
-      "relation": "absent",
+      "relation": "adjacent",
       "coverage": "none",
       "subject": "As a finance-ops user, I can reconcile settlements to bank deposits with itemized reports covering fees, refunds, and chargebacks",
       "citations": []
@@ -18926,11 +19045,11 @@
     "verdict": "partial",
     "quality": 5,
     "confidence": "medium",
-    "rationale": "PayPal's checkout lets merchants offer PayPal, Venmo, Pay Later (BNPL, e.g. Pay in 4) and cards through one integration. Apple Pay and Google Pay are documented only for in-person contactless acceptance via the PayPal app and for a Braintree agentic-commerce handler, not as online checkout options in the same integration. Bank redirects / local payment methods are not evidenced at all. missing for 10: Apple Pay/Google Pay in the online checkout integration, bank-redirect/local payment methods, independent corroboration that all methods work from one integration",
+    "rationale": "PayPal's online checkout documents PayPal wallet, Venmo, Pay Later (BNPL), and cards as buyer options, with Expanded Checkout building on the same PayPal Checkout offering. Apple Pay and Google Pay appear only for in-person tap-to-pay through the PayPal app and a Braintree agentic-commerce Google Pay handler, not as methods in the same web checkout integration. Missing for 10: documented Apple Pay/Google Pay acceptance within the online checkout integration, bank-redirect/local payment methods, and independent or hands-on corroboration.",
     "evidenceIds": [
       "paypal-docs-29",
-      "paypal-docs-15",
       "paypal-docs-27",
+      "paypal-docs-37",
       "paypal-docs-32"
     ],
     "support": {
@@ -18943,16 +19062,12 @@
           "quote": "Offer up to 400M users1 the choice to pay with PayPal, Venmo, Pay Later, debit and credit cards, and more."
         },
         {
-          "evidenceId": "paypal-docs-15",
-          "quote": "Pay in 4 interest-free payments. Paid every two weeks."
-        },
-        {
           "evidenceId": "paypal-docs-27",
           "quote": "Expanded Checkout includes all offerings from PayPal Checkout and card field customization with your business branding."
         },
         {
-          "evidenceId": "paypal-docs-32",
-          "quote": "Use your phone and our PayPal app to take contactless cards and digital wallet payments including Apple Pay®, Google Pay, and Samsung Pay."
+          "evidenceId": "paypal-docs-37",
+          "quote": "Customers can select the PayPal button on your site and pay with any funding source linked to their PayPal account."
         }
       ]
     }
@@ -18961,12 +19076,14 @@
     "productId": "paypal",
     "storyId": "webhook-delivery-reliability",
     "verdict": "partial",
-    "quality": 3,
+    "quality": 6,
     "confidence": "medium",
-    "rationale": "PayPal documents registrable webhooks: HTTPS posts from PayPal to a listening URL you subscribe for your app whenever an event type occurs. That covers the core outbound-callback mechanism, but the pack says nothing about the reliability features this story centres on. missing for 10: signature verification of deliveries, automatic retry behavior, event/delivery logs, event replay/resend, independent corroboration.",
+    "rationale": "PayPal documents registrable HTTPS webhooks with per-URL event-type subscriptions. It also documents a delivery lifecycle: deliveries are marked Failed after 3 days of being unsuccessful and can then be resent manually from a Webhook Events dashboard. That covers implied automatic retries, an event log, and manual replay. Nothing in the evidence covers signed deliveries or signature verification, which is a core part of the story. missing for 10: signed delivery/signature verification evidence, explicit retry schedule details, programmatic (API) replay and event-log access, independent corroboration",
     "evidenceIds": [
       "paypal-docs-9",
-      "paypal-docs-28"
+      "paypal-docs-28",
+      "paypal-docs-78",
+      "paypal-docs-79"
     ],
     "support": {
       "relation": "direct",
@@ -18980,6 +19097,10 @@
         {
           "evidenceId": "paypal-docs-28",
           "quote": "The initial setup for receiving webhooks is to subscribe a listening URL for a specific app"
+        },
+        {
+          "evidenceId": "paypal-docs-79",
+          "quote": "If unsuccessful after 3 days, delivery will be marked as Failed (but can be resent again manually from the Webhook Events dashboard)."
         }
       ]
     }

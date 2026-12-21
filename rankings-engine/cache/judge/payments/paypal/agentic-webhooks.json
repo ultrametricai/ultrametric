@@ -1,14 +1,16 @@
 {
-  "hash": "4af8b5acfa2c0dac970b3c10c0c81da172eba6d2d74ac289f4ab6ba4ff9c2924",
+  "hash": "12822f7d5c2d56513adda0c4c4f326cda087fe185d0a207a8b483d248d4505d6",
   "keyVersion": "v2",
   "verdict": {
     "verdict": "full",
-    "quality": 7,
+    "quality": 9,
     "confidence": "high",
-    "rationale": "PayPal's first-party docs describe webhooks as HTTPS POSTs from PayPal to your server endpoint whenever a subscribed event type occurs. Setup is done by subscribing a listening URL to an app, which is a registrable outbound HTTP callback a programmatic consumer can receive. The evidence is brief, though. missing for 10: event-type catalog detail, signature verification and retry/delivery semantics documentation, independent or hands-on corroboration.",
+    "rationale": "PayPal's own docs describe webhooks as HTTPS posts to your server endpoint whenever an event occurs. You register a listening URL per app and subscribe it to specific event types or to all events with `*`. Delivery is retried for up to 3 days, and failed deliveries can be resent manually from the Webhook Events dashboard. Missing for 10: independent or hands-on corroboration of webhook delivery, and documentation in the pack of payload signature verification.",
     "evidenceIds": [
       "paypal-docs-9",
-      "paypal-docs-28"
+      "paypal-docs-28",
+      "paypal-docs-78",
+      "paypal-docs-79"
     ],
     "support": {
       "relation": "direct",
@@ -22,6 +24,14 @@
         {
           "evidenceId": "paypal-docs-28",
           "quote": "The initial setup for receiving webhooks is to subscribe a listening URL for a specific app"
+        },
+        {
+          "evidenceId": "paypal-docs-78",
+          "quote": "Specific webhook event types may be subscribed for each URL, or alternatively use `*` to subscribe a URL to all event types."
+        },
+        {
+          "evidenceId": "paypal-docs-79",
+          "quote": "If unsuccessful after 3 days, delivery will be marked as Failed (but can be resent again manually from the Webhook Events dashboard)."
         }
       ]
     },
