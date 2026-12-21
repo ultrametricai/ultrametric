@@ -46,7 +46,12 @@ export const RetentionLedgerSchema = z.object({
   settled: SettledRetentionEntrySchema.array().optional(),
 }).strict()
 const Ledger = RetentionLedgerSchema
-type Snapshot = {
+/** Digest of the judge-written portion of a live or archived cache record. */
+export const judgeResponseDigest = (record: { hash?: unknown; keyVersion?: unknown; verdict?: unknown }) =>
+  digest({ hash: record.hash, keyVersion: record.keyVersion, verdict: record.verdict })
+/** Digest of a published verdict row, as pinned by a settled retention entry. */
+export const rowDigest = (row: Verdict) => digest(row)
+export type Snapshot = {
   products: z.infer<typeof ProductSchema>[], stories: z.infer<typeof StorySchema>[],
   rows: Verdict[], packs: Record<string, Evidence[]>, caches: Record<string, unknown>,
 }
@@ -63,6 +68,7 @@ export class ReconciliationError extends Error {
 // This identity includes the full evidence (including source digests), catalog, canonical
 // decisions and raw caches. A ledger is never authority alone: origin Git data is checked too.
 const identity = (snapshot: Snapshot) => digest(snapshot)
+export { identity as snapshotIdentity }
 const supportIntact = (row: Verdict, before: Evidence[], after: Evidence[]) => row.evidenceIds.every(id => {
   const old = before.find(item => item.id === id), current = after.find(item => item.id === id)
   return old && current && sameEvidence(old, current)
@@ -75,7 +81,7 @@ function validCache(snapshot: Snapshot, row: Verdict): boolean {
     && equal(cache.data.verdict, row))
 }
 
-function retentionContext(arena: string, root: string) {
+export function retentionContext(arena: string, root: string) {
   const git = (...args: string[]) => execFileSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 128 * 1024 * 1024 }).trim()
   const dir = `open-rankings/${arena}`
   const ledgerPath = `rankings-engine/cache/refresh-retention/${arena}/decisions.json`
@@ -174,7 +180,7 @@ function retentionContext(arena: string, root: string) {
 
 // Shared proof for producer baselines and repair candidates. The decision baseline
 // records which support was known when the raw model proposal was rejected.
-function verifyRetainedDecision(snapshot: Snapshot, row: Verdict, entry: z.infer<typeof Ledger>['retained'][number],
+export function verifyRetainedDecision(snapshot: Snapshot, row: Verdict, entry: z.infer<typeof Ledger>['retained'][number],
   ancestor: string, context: ReturnType<typeof retentionContext>) {
   const { git, load } = context
   git('merge-base', '--is-ancestor', entry.decisionBaseline, ancestor)
@@ -200,6 +206,32 @@ function verifyRetainedDecision(snapshot: Snapshot, row: Verdict, entry: z.infer
   }
   const violation = validateVerdictRules(row, snapshot.packs[row.productId], snapshot.stories.find(item => item.id === row.storyId))
   if (violation) throw new Error(`Invalid retained decision: ${violation}`)
+}
+
+/**
+ * A settled entry records a reviewed alignment of a retained cell: the published row is
+ * the live cache entry and the displaced raw proposal is archived in the same file.
+ * Verification proves the row, the live cache, the archive and the named published
+ * state still agree; any tampering with the archive or the entry fails closed.
+ */
+export function verifySettledRetention(snapshot: Snapshot, entry: z.infer<typeof SettledRetentionEntrySchema>,
+  main: string, context: ReturnType<typeof retentionContext>) {
+  const { git, load } = context
+  const row = snapshot.rows.find(item => key(item) === entry.cell)
+  if (!row || rowDigest(row) !== entry.rowSha256 || !validCache(snapshot, row)) {
+    throw new Error(`Settled retained entry does not match the current snapshot: ${entry.cell}`)
+  }
+  const cache = snapshot.caches[entry.cell] as { superseded?: unknown } | null
+  const archive = cache && Array.isArray(cache.superseded) ? cache.superseded as Record<string, unknown>[] : []
+  if (!archive.some(record => judgeResponseDigest(record) === entry.rawSha256)) {
+    throw new Error(`Settled retained entry lost its archived raw response: ${entry.cell}`)
+  }
+  git('merge-base', '--is-ancestor', entry.origin, entry.decisionBaseline)
+  git('merge-base', '--is-ancestor', entry.decisionBaseline, main)
+  git('merge-base', '--is-ancestor', entry.publishedState, main)
+  if (!equal(load(entry.publishedState).rows.find(item => key(item) === entry.cell), row)) {
+    throw new Error(`Settled retained entry does not match its published state: ${entry.cell}`)
+  }
 }
 
 /** Authenticate the effective repair snapshot without writes or model calls. */
@@ -234,6 +266,11 @@ export function prepareRetainedRepair({ arena, main, candidate, targets, root = 
       || new Set(ledger.retained.map(item => item.cell)).size !== ledger.retained.length) {
     throw new Error('Retained repair identity mismatch')
   }
+  const settledEntries = ledger.settled ?? []
+  if (new Set(settledEntries.map(entry => entry.cell)).size !== settledEntries.length) {
+    throw new Error('Duplicate settled cells in the retention ledger')
+  }
+  for (const entry of settledEntries) verifySettledRetention(snapshot, entry, main, context)
   const cells = new Set(ledger.retained.map(entry => entry.cell))
   if (targets.some(cell => cells.has(cell))) throw new Error('Retained review target needs human review')
   for (const entry of ledger.retained) {
@@ -396,7 +433,24 @@ export function reconcileRefresh({ arena, baseline, root = process.cwd() }: { ar
     report.blocked.push({ cell: `${arena}/*`, reason: String(error) })
   }
   if (report.blocked.length) throw new ReconciliationError(report)
-  const ledger: z.infer<typeof Ledger> = { version: 2, arena, identity: identity({ ...current, rows }), retained }
+  // Settled entries are archival: carry forward the ones that still describe the outcome
+  // (same published row, archived raw response intact). An entry whose cell was since
+  // re-judged or re-catalogued no longer describes the live state and drops out here;
+  // its record remains in Git history and the archive stays in the cache file.
+  const settled = (() => {
+    try {
+      const prior = read(null, ledgerPath, true)
+      return prior === null ? [] : Ledger.parse(prior).settled ?? []
+    } catch { return [] }
+  })().filter(entry => {
+    const row = rows.find(item => key(item) === entry.cell)
+    if (!row || rowDigest(row) !== entry.rowSha256) return false
+    const cache = current.caches[entry.cell] as { superseded?: unknown } | null
+    const archive = cache && Array.isArray(cache.superseded) ? cache.superseded as Record<string, unknown>[] : []
+    return archive.some(record => judgeResponseDigest(record) === entry.rawSha256)
+  })
+  const ledger: z.infer<typeof Ledger> = { version: 2, arena, identity: identity({ ...current, rows }), retained,
+    ...(settled.length ? { settled } : {}) }
   // All cells are planned and validated before either canonical output is touched.
   // A crash between writes leaves an identity mismatch, which fails closed next run.
   const write = (file: string, value: unknown) => {
