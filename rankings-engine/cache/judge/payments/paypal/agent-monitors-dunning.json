@@ -1,16 +1,17 @@
 {
-  "hash": "8801d56b7b135f330ee6baa5239e69eb80693d3cca4b33efe815810f8b40b1b8",
+  "hash": "85e6e46c1d1f26b472ef2869608f8a6df4b210b419d4870a66026b4ad90cf80a",
   "keyVersion": "v2",
   "verdict": {
     "verdict": "partial",
     "quality": 5,
     "confidence": "medium",
-    "rationale": "PayPal documents registrable webhooks (HTTPS posts to a subscribed listening URL), automated payment recovery for failed subscription payments, and agent-toolkit tools such as send_invoice_reminder, list_transaction and subscription management. Together these cover monitoring, retries and dunning-style outreach in principle. However, the evidence never names failed-payment webhook event types, and recovery is a built-in automation rather than something an agent is shown to drive via API. missing for 10: documented failed-payment webhook events, an API or agent tool for triggering or configuring payment retries, subscription dunning outreach controls, hands-on corroboration.",
+    "rationale": "PayPal documents the building blocks here as its own features. Webhooks can be registered to listening URLs, with per-event or wildcard subscriptions. Subscriptions include built-in automated payment recovery for failed payments. The agent toolkit exposes invoice reminder, subscription, and transaction-listing tools an agent can call. However, nothing shows a specific failed-payment webhook event, an API an agent can use to trigger a payment retry, or subscription-level dunning outreach. Missing for 10: documented failed-payment webhook event types, an agent-callable retry endpoint, configurable dunning/outreach for subscriptions, and independent hands-on corroboration.",
     "evidenceIds": [
       "paypal-docs-9",
       "paypal-docs-28",
+      "paypal-docs-78",
       "paypal-docs-40",
-      "paypal-docs-57",
+      "paypal-docs-74",
       "paypal-docs-50",
       "paypal-supp-agent-tools-inventory",
       "paypal-docs-64"
@@ -33,12 +34,16 @@
           "quote": "Automate payment recovery for failed payments."
         },
         {
-          "evidenceId": "paypal-docs-50",
-          "quote": "configure automatic payment reminders"
+          "evidenceId": "paypal-docs-74",
+          "quote": "Subscriptions are built for merchants who need recurring billing with built-in trial periods, plan changes, and payment recovery"
         },
         {
           "evidenceId": "paypal-supp-agent-tools-inventory",
-          "quote": "`send_invoice_reminder`"
+          "quote": "invoices (`create_invoice`, `list_invoices`, `get_invoice`, `send_invoice`, `send_invoice_reminder`, `cancel_sent_invoice`, `generate_invoice_qr_code`)"
+        },
+        {
+          "evidenceId": "paypal-docs-50",
+          "quote": "configure automatic payment reminders"
         }
       ]
     },

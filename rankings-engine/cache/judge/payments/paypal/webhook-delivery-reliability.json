@@ -1,14 +1,16 @@
 {
-  "hash": "e042ad1c3d6a76f4f4f652b145b8eed953c79921235fb1df1ec18d0f741a5861",
+  "hash": "08b2bb1c74ff5edc20eeb3f842cc3f4464ed5dbb9ccbcb29455475f86a159ff1",
   "keyVersion": "v2",
   "verdict": {
     "verdict": "partial",
-    "quality": 3,
+    "quality": 6,
     "confidence": "medium",
-    "rationale": "PayPal documents registrable webhooks: HTTPS posts from PayPal to a listening URL you subscribe for your app whenever an event type occurs. That covers the core outbound-callback mechanism, but the pack says nothing about the reliability features this story centres on. missing for 10: signature verification of deliveries, automatic retry behavior, event/delivery logs, event replay/resend, independent corroboration.",
+    "rationale": "PayPal documents registrable HTTPS webhooks with per-URL event-type subscriptions. It also documents a delivery lifecycle: deliveries are marked Failed after 3 days of being unsuccessful and can then be resent manually from a Webhook Events dashboard. That covers implied automatic retries, an event log, and manual replay. Nothing in the evidence covers signed deliveries or signature verification, which is a core part of the story. missing for 10: signed delivery/signature verification evidence, explicit retry schedule details, programmatic (API) replay and event-log access, independent corroboration",
     "evidenceIds": [
       "paypal-docs-9",
-      "paypal-docs-28"
+      "paypal-docs-28",
+      "paypal-docs-78",
+      "paypal-docs-79"
     ],
     "support": {
       "relation": "direct",
@@ -22,6 +24,10 @@
         {
           "evidenceId": "paypal-docs-28",
           "quote": "The initial setup for receiving webhooks is to subscribe a listening URL for a specific app"
+        },
+        {
+          "evidenceId": "paypal-docs-79",
+          "quote": "If unsuccessful after 3 days, delivery will be marked as Failed (but can be resent again manually from the Webhook Events dashboard)."
         }
       ]
     },

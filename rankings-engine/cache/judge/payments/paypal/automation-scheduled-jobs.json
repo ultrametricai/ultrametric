@@ -1,17 +1,40 @@
 {
-  "hash": "c2eb17d1d8c3d9848c1cc2b22e8845fed16c77cc26b0bf4a6bf5ebe5609a9f48",
+  "hash": "dbf970fcfaab76ba2e631c19be9d778a24dd764f5d2bfa9bbc2f28b8320277dd",
   "keyVersion": "v2",
   "verdict": {
-    "verdict": "none",
-    "quality": 0,
+    "verdict": "partial",
+    "quality": 5,
     "confidence": "medium",
-    "rationale": "The evidence shows no PayPal capability for users or agents to schedule arbitrary recurring jobs or workflows, such as scheduled payouts, reports, or agent runs. Subscription plans that charge 'at regular intervals' and automatic invoice payment reminders are recurring billing features. They are adjacent to the story, not a general job or workflow scheduler, so they earn no credit. Payouts are sent immediately, a one-off action rather than a recurring schedule, and the agent toolkit and MCP tools are invoked on demand with no scheduling primitive.",
-    "evidenceIds": [],
+    "rationale": "PayPal itself schedules recurring payment workflows: Subscriptions bill at regular intervals, and the agent toolkit exposes `create_recurring_series`, which automatically generates and sends invoices on a schedule. An AI agent can therefore set up recurring jobs, but only these billing and invoicing ones, not arbitrary workflows. Missing for 10: general-purpose scheduling of arbitrary jobs or workflows, first-party docs for the recurring invoice series tool beyond a single GitHub mention, and independent or hands-on corroboration.",
+    "evidenceIds": [
+      "paypal-gh-3",
+      "paypal-docs-20",
+      "paypal-docs-73",
+      "paypal-docs-50",
+      "paypal-supp-agent-tools-inventory"
+    ],
     "support": {
-      "relation": "adjacent",
-      "coverage": "none",
+      "relation": "direct",
+      "coverage": "partial",
       "subject": "As an AI-native user, I can schedule recurring jobs or workflows",
-      "citations": []
+      "citations": [
+        {
+          "evidenceId": "paypal-gh-3",
+          "quote": "`create_recurring_series`: Create a recurring invoice series that automatically generates and sends invoices on a schedule"
+        },
+        {
+          "evidenceId": "paypal-docs-20",
+          "quote": "Create plans that charge users a fixed amount at regular intervals or a variable amount based on the number of users subscribed."
+        },
+        {
+          "evidenceId": "paypal-docs-73",
+          "quote": "The Subscriptions API lets you create, update, and manage subscription products, plans, and billing programmatically from your backend systems."
+        },
+        {
+          "evidenceId": "paypal-docs-50",
+          "quote": "configure automatic payment reminders"
+        }
+      ]
     },
     "productId": "paypal",
     "storyId": "automation-scheduled-jobs"
