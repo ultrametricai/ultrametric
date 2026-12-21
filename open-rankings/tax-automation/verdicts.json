@@ -6505,15 +6505,13 @@
     "verdict": "partial",
     "quality": 3,
     "confidence": "medium",
-    "rationale": "TaxJar's own API, authenticated by API key, exposes a nexus-regions listing and lets you push order transactions, so an agent could read part of the tax posture and act on transaction data. Registrations, accrued liability and upcoming filings are documented only as dashboard and AutoFile features, not as API reads. There is no MCP surface, and the evidence shows only a single API key with no scoping. missing for 10: API access to registrations, accrued liability and upcoming-filing data, scoped or least-privilege credentials, an MCP server, machine-readable agent docs (llms.txt and OpenAPI both 404), and independent corroboration.",
+    "rationale": "TaxJar's API, authenticated with an API key, exposes a `nexusRegions` endpoint, so an agent can read the nexus regions configured on the account. It can also act by creating order transactions. Economic-nexus threshold tracking and AutoFile filing are documented only as product or dashboard features, not as API-readable data, and there is no evidence of an MCP surface or scoped credentials. Missing for 10: API access to registrations, accrued liability, and upcoming filing deadlines; API access to economic-nexus threshold status; an MCP server; scoped or least-privilege credentials beyond a single API token; independent corroboration.",
     "evidenceIds": [
       "taxjar-gh-6",
+      "taxjar-gh-3",
       "taxjar-docs-2",
       "taxjar-docs-11",
-      "taxjar-gh-3",
-      "taxjar-docs-1",
-      "taxjar-probe-1",
-      "taxjar-probe-2"
+      "taxjar-docs-1"
     ],
     "support": {
       "relation": "direct",
@@ -6525,16 +6523,12 @@
           "quote": "[`nexusRegions` - List nexus regions](#list-nexus-regions-api-docs)"
         },
         {
-          "evidenceId": "taxjar-docs-2",
-          "quote": "TaxJar uses API keys to allow access to the API."
-        },
-        {
           "evidenceId": "taxjar-gh-3",
           "quote": "[`createOrder` - Create order transaction](#create-order-transaction-api-docs)"
         },
         {
-          "evidenceId": "taxjar-docs-1",
-          "quote": "You can use our API to get information on sales tax rates, categories or upload transactions."
+          "evidenceId": "taxjar-docs-2",
+          "quote": "TaxJar uses API keys to allow access to the API."
         }
       ]
     }
@@ -6560,7 +6554,7 @@
     "verdict": "none",
     "quality": 0,
     "confidence": "medium",
-    "rationale": "An AI-insights feature is a fair question for a SaaS sales-tax platform, so the axis applies, but nothing in the evidence describes AI-generated insights or suggestions. The economic nexus tracking tool is a rule-based threshold report, an adjacent feature rather than AI-generated insight, so it earns no credit.",
+    "rationale": "An in-app AI insights feature is a fair thing to ask of a SaaS sales-tax platform, so the axis applies. However, nothing in the evidence describes AI-generated insights or suggestions. The closest item is a nexus-threshold tracking tool that pinpoints states where thresholds are met, but that is a rule-based threshold report, not an AI capability, so it earns no credit.",
     "evidenceIds": [],
     "support": {
       "relation": "absent",
@@ -6575,12 +6569,12 @@
     "verdict": "partial",
     "quality": 4,
     "confidence": "medium",
-    "rationale": "TaxJar's own AutoFile feature is a documented background automation: once enabled, it files state tax returns and remits payments on the user's behalf by each deadline, which implies a recurring schedule. Economic nexus tracking also monitors thresholds automatically. However, these are fixed, vendor-defined automations rather than general automations a user can define and configure. missing for 10: user-definable automation/workflow builder, configurable triggers or schedules, documentation of setup and control for background jobs, independent corroboration.",
+    "rationale": "TaxJar ships its own autonomous background automation: AutoFile files state tax returns and remittances on the user's behalf on a recurring, deadline-driven basis, and the platform claims to automate the sales tax lifecycle from calculation to filing. These are fixed, vendor-defined automations, not a general facility for users to build their own. Missing for 10: user-configurable custom automations or workflows, user-defined triggers or schedules, run monitoring and logs, and independent or hands-on corroboration that AutoFile runs unattended.",
     "evidenceIds": [
       "taxjar-docs-6",
       "taxjar-docs-17",
-      "taxjar-docs-24",
-      "taxjar-docs-8"
+      "taxjar-docs-35",
+      "taxjar-docs-24"
     ],
     "support": {
       "relation": "direct",
@@ -6593,11 +6587,11 @@
         },
         {
           "evidenceId": "taxjar-docs-17",
-          "quote": "TaxJar electronically migrates your state report to your sales tax return, eliminating manual searches and errors – ensuring accurate, on-time filings."
+          "quote": "TaxJar electronically migrates your state report to your sales tax return, eliminating manual searches and errors"
         },
         {
-          "evidenceId": "taxjar-docs-24",
-          "quote": "Ideal for businesses that only need automated filing and remittance in the US"
+          "evidenceId": "taxjar-docs-35",
+          "quote": "Our platform automates the entire sales tax lifecycle, from calculations to filing, across all sales channels."
         }
       ]
     }
@@ -6608,7 +6602,7 @@
     "verdict": "none",
     "quality": 0,
     "confidence": "medium",
-    "rationale": "A built-in AI assistant is a fair question for a SaaS sales-tax compliance product, so the axis applies. Nothing in the evidence mentions an AI assistant or any way to delegate tasks to one. AutoFile and the nexus-tracking tool are rule-based automation features, not an AI assistant, and earn no credit.",
+    "rationale": "A built-in AI assistant is a fair question for a SaaS sales-tax platform like TaxJar, so the axis applies. The evidence shows no such assistant. It documents rule-based automation (AutoFile filing, nexus tracking), a REST API, an llms.txt file and an OpenAPI spec for external consumers. None of these is an in-product AI assistant that users can delegate tasks to.",
     "evidenceIds": [],
     "support": {
       "relation": "absent",
@@ -6623,15 +6617,14 @@
     "verdict": "partial",
     "quality": 6,
     "confidence": "medium",
-    "rationale": "TaxJar offers its own REST API with API-key token authentication and official client libraries in seven languages, so calculations and transaction uploads can be scripted without a UI. A separate sandbox endpoint suits automated testing. There is no documented CLI, CI-specific guidance, or machine-readable OpenAPI spec (the probes returned 404), so CI use is implied rather than documented. Missing for 10: official CLI or CI/pipeline documentation, a published OpenAPI spec, and independent hands-on corroboration of headless/CI usage.",
+    "rationale": "TaxJar's own Sales Tax API can run headlessly. It uses non-interactive API-token auth in a request header, ships official client libraries in seven languages, and provides a separate sandbox endpoint and sandbox token suited to automated testing. Nothing documents CI pipelines or a CLI, and much of the product (AutoFile, nexus tracking) is presented through the app. Missing for 10: explicit CI/headless automation guidance, a CLI or headless runner, coverage of filing and reporting workflows via automation, independent hands-on corroboration.",
     "evidenceIds": [
       "taxjar-docs-1",
-      "taxjar-docs-2",
-      "taxjar-docs-3",
       "taxjar-docs-11",
-      "taxjar-docs-15",
+      "taxjar-docs-3",
       "taxjar-docs-23",
-      "taxjar-gh-3",
+      "taxjar-docs-28",
+      "taxjar-docs-15",
       "taxjar-probe-2"
     ],
     "support": {
@@ -6644,16 +6637,20 @@
           "quote": "You can use our API to get information on sales tax rates, categories or upload transactions."
         },
         {
-          "evidenceId": "taxjar-docs-2",
-          "quote": "TaxJar uses API keys to allow access to the API."
-        },
-        {
-          "evidenceId": "taxjar-docs-3",
-          "quote": "We currently provide API clients for the following languages: Ruby Sales Tax API, Python Sales Tax API, PHP Sales Tax API, Node Sales Tax API, C# / .NET Sales Tax API, Java Sales Tax API, Go Sales Tax API"
+          "evidenceId": "taxjar-docs-11",
+          "quote": "TaxJar expects the API key to be included in all API requests to the server using a header"
         },
         {
           "evidenceId": "taxjar-docs-23",
           "quote": "Sandbox API Endpoint"
+        },
+        {
+          "evidenceId": "taxjar-docs-28",
+          "quote": "You can generate a sandbox API token inside the TaxJar app under **Account > TaxJar API**."
+        },
+        {
+          "evidenceId": "taxjar-docs-3",
+          "quote": "We currently provide API clients for the following languages: Ruby Sales Tax API, Python Sales Tax API, PHP Sales Tax API, Node Sales Tax API, C# / .NET Sales Tax API, Java Sales Tax API, Go Sales Tax API"
         }
       ]
     }
@@ -6664,7 +6661,7 @@
     "verdict": "na",
     "quality": 0,
     "confidence": "medium",
-    "rationale": "TaxJar is a sales-tax calculation, reporting and filing SaaS with a REST API and language clients. It is not an AI agent or host that consumes external tools, so plugging MCP servers into it as a client is a category error for this kind of product. Nothing in the evidence shows any AI assistant or MCP-client capability that would make the axis apply.",
+    "rationale": "TaxJar is a sales-tax calculation, reporting and filing SaaS with an API. It is not an AI agent or assistant, so acting as an MCP client that consumes tools from MCP servers falls outside its product role. Nothing in the evidence shows any built-in AI agent feature that could take MCP servers. The llms.txt and OpenAPI probes are documentation aids for outside consumers, not client-side MCP capability, so they do not make this axis applicable.",
     "evidenceIds": [],
     "support": {
       "relation": "absent",
@@ -6679,7 +6676,7 @@
     "verdict": "none",
     "quality": 0,
     "confidence": "medium",
-    "rationale": "TaxJar is a sales-tax SaaS service, not an agent, so shipping an official MCP server is a fair question and the axis applies. The evidence shows only a REST API with API-key auth and language client libraries. None of it mentions an MCP server, and probes for llms.txt and OpenAPI specs returned 404.",
+    "rationale": "TaxJar is a SaaS sales-tax API platform, so an official MCP server is a fair question to ask, but the evidence pack never mentions one. The llms.txt file, OpenAPI spec, REST API and language SDKs are developer building blocks that could be used to build an agent integration, not an official MCP server.",
     "evidenceIds": [],
     "support": {
       "relation": "absent",
@@ -6694,7 +6691,7 @@
     "verdict": "none",
     "quality": 0,
     "confidence": "medium",
-    "rationale": "Operating a sales-tax SaaS through natural-language commands is a fair question for this kind of product, so the axis applies. The evidence only documents a conventional API with key authentication, language SDKs, platform integrations and AutoFile. Nothing shows a natural-language interface, AI assistant or agent integration, and the llms.txt and OpenAPI probes both returned 404.",
+    "rationale": "A SaaS sales-tax platform could plausibly ship a natural-language assistant or command interface, so the axis applies. The evidence only shows a conventional REST API, language SDKs, an llms.txt file and an OpenAPI spec. These are developer building blocks an AI agent could use, not a first-party way to operate TaxJar with natural-language commands.",
     "evidenceIds": [],
     "support": {
       "relation": "absent",
@@ -6709,7 +6706,7 @@
     "verdict": "none",
     "quality": 0,
     "confidence": "medium",
-    "rationale": "An official CLI is a fair question for a SaaS tax API, so the axis applies. The evidence shows only a REST API and language SDK clients (Ruby, Python, Node, and others). These are developer building blocks rather than an official command-line tool, and no CLI is documented anywhere in the pack.",
+    "rationale": "An official CLI is a fair question for a SaaS sales-tax API platform, so the axis applies. The evidence shows only language SDKs (Ruby, Python, Node and others), an OpenAPI spec and an llms.txt file. These are developer building blocks, not a first-party command-line tool, and the pack never mentions a TaxJar CLI.",
     "evidenceIds": [],
     "support": {
       "relation": "absent",
@@ -6722,20 +6719,20 @@
     "productId": "taxjar",
     "storyId": "agentic-public-api",
     "verdict": "full",
-    "quality": 8,
+    "quality": 9,
     "confidence": "high",
-    "rationale": "TaxJar has a documented public REST API. The docs cover API-key auth, version headers, and a sandbox endpoint, and the API handles rates, calculations, transactions, nexus regions and address validation. Official clients exist in seven languages, and the first-party GitHub repo maps methods to API docs. Missing for 10: a machine-readable OpenAPI spec (all candidate paths returned 404) and independent hands-on corroboration of driving the API.",
+    "rationale": "TaxJar documents a public REST Sales Tax API with API-key authentication, versioned headers and a sandbox endpoint. Official clients exist in seven languages, and the GitHub SDKs expose order, address-validation and nexus methods. Probes confirm a live llms.txt and an OpenAPI spec, which makes the API machine-discoverable for agents. Missing for 10: evidence that filing/AutoFile and account management can be driven through the API (the documented API covers calculations, transactions, categories and nexus).",
     "evidenceIds": [
-      "taxjar-docs-1",
-      "taxjar-docs-2",
-      "taxjar-docs-3",
+      "taxjar-docs-27",
       "taxjar-docs-11",
+      "taxjar-docs-3",
       "taxjar-docs-12",
-      "taxjar-docs-15",
       "taxjar-docs-23",
-      "taxjar-gh-1",
+      "taxjar-docs-15",
       "taxjar-gh-3",
+      "taxjar-gh-4",
       "taxjar-gh-6",
+      "taxjar-probe-1",
       "taxjar-probe-2"
     ],
     "support": {
@@ -6744,24 +6741,28 @@
       "subject": "As an AI-native user, I can drive the product through a documented public API",
       "citations": [
         {
-          "evidenceId": "taxjar-docs-1",
-          "quote": "You can use our API to get information on sales tax rates, categories or upload transactions."
+          "evidenceId": "taxjar-docs-27",
+          "quote": "Welcome to the TaxJar Sales Tax API! You can use our API to get information on sales tax rates, categories or upload transactions."
         },
         {
-          "evidenceId": "taxjar-docs-2",
-          "quote": "TaxJar uses API keys to allow access to the API."
-        },
-        {
-          "evidenceId": "taxjar-docs-15",
-          "quote": "You’ll learn how to set up the API client, authenticate with TaxJar, and make common requests using our sales tax API such as sales tax calculations and pushing transactions into TaxJar."
+          "evidenceId": "taxjar-docs-11",
+          "quote": "TaxJar expects the API key to be included in all API requests to the server"
         },
         {
           "evidenceId": "taxjar-docs-3",
           "quote": "We currently provide API clients for the following languages: Ruby Sales Tax API, Python Sales Tax API, PHP Sales Tax API, Node Sales Tax API, C# / .NET Sales Tax API, Java Sales Tax API, Go Sales Tax API"
         },
         {
+          "evidenceId": "taxjar-docs-23",
+          "quote": "Sandbox API Endpoint"
+        },
+        {
           "evidenceId": "taxjar-gh-3",
-          "quote": "[`createOrder` - Create order transaction](#create-order-transaction-api-docs)"
+          "quote": "`createOrder` - Create order transaction"
+        },
+        {
+          "evidenceId": "taxjar-probe-2",
+          "quote": "HTTP 200 at https://developers.taxjar.com/.well-known/openapi.json — contains \"openapi\" key"
         }
       ]
     }
@@ -6772,7 +6773,7 @@
     "verdict": "none",
     "quality": 0,
     "confidence": "medium",
-    "rationale": "Scoped API credentials are a fair question for a SaaS tax API, so the axis applies. The evidence only shows that TaxJar uses API keys passed in an Authorization header, with nothing on scopes, permissions, read-only keys or per-agent restrictions. A separate sandbox endpoint is an environment, not least-privilege credential scoping, so it earns no credit.",
+    "rationale": "TaxJar documents a single API key per account, sent as an Authorization token, and a separate sandbox token. Nothing in the evidence shows permission scopes, read-only keys, or per-agent least-privilege credentials. A sandbox token separates environments, not permissions, so it is only an adjacent control and earns no credit.",
     "evidenceIds": [],
     "support": {
       "relation": "absent",
@@ -6787,14 +6788,15 @@
     "verdict": "full",
     "quality": 9,
     "confidence": "high",
-    "rationale": "TaxJar's API reference says it provides official API clients for seven languages: Ruby, Python, PHP, Node, C#/.NET, Java and Go. The official taxjar-node GitHub repo documents concrete SDK methods such as createOrder, validateAddress and nexusRegions, and the guides walk through setting up the API client. Missing for 10: independent or community hands-on corroboration of SDK quality and maintenance.",
+    "rationale": "TaxJar's API reference lists official API clients for Ruby, Python, PHP, Node, C#/.NET, Java and Go. Its GitHub taxjar-node repo documents SDK methods such as createOrder, validateAddress and nexusRegions, and the guides cover setting up the API client, including Java JAR installation. Missing for 10: independent or hands-on corroboration of SDK quality and maintenance currency.",
     "evidenceIds": [
       "taxjar-docs-3",
       "taxjar-docs-15",
+      "taxjar-docs-33",
+      "taxjar-gh-1",
       "taxjar-gh-3",
       "taxjar-gh-4",
-      "taxjar-gh-6",
-      "taxjar-gh-1"
+      "taxjar-gh-6"
     ],
     "support": {
       "relation": "direct",
@@ -6812,6 +6814,10 @@
         {
           "evidenceId": "taxjar-gh-3",
           "quote": "[`createOrder` - Create order transaction](#create-order-transaction-api-docs)"
+        },
+        {
+          "evidenceId": "taxjar-docs-33",
+          "quote": "You can also [download the JARs manually](https://github.com/taxjar/taxjar-java#manual-installation)."
         }
       ]
     }
@@ -6822,7 +6828,7 @@
     "verdict": "none",
     "quality": 0,
     "confidence": "medium",
-    "rationale": "Webhooks are a fair axis for a SaaS sales-tax API like TaxJar, but the evidence pack never documents registrable outbound HTTP callbacks or event subscriptions. The API reference covers only request/response calls (rates, transactions, nexus, validation) authenticated by API key. The platform integrations (Shopify, Stripe, etc.) are inbound data connectors, not webhooks a programmatic consumer can receive.",
+    "rationale": "TaxJar is a SaaS sales-tax API, so outbound webhooks are a fair axis to judge it on. The evidence covers only request-driven REST endpoints, API clients, a sandbox and platform integrations. Nothing documents registrable outbound HTTP callbacks or event subscriptions.",
     "evidenceIds": [],
     "support": {
       "relation": "absent",
@@ -6836,8 +6842,8 @@
     "storyId": "ai-taxability-answers",
     "verdict": "none",
     "quality": 0,
-    "confidence": "high",
-    "rationale": "The axis applies, since a sales-tax compliance product could ship its own AI assistant. Nothing in the evidence pack shows TaxJar offering an AI that answers taxability or invoice-explanation questions from its rule base with citations. The documented features are a tax calculation API, product tax codes, nexus tracking and AutoFile, none of which is a conversational, cited explanation tool.",
+    "confidence": "medium",
+    "rationale": "Nothing in the evidence shows TaxJar shipping its own AI assistant that answers taxability or invoice-explanation questions from its rule base with citations. The evidence covers a calculation API, product tax codes, nexus tracking, AutoFile, and an llms.txt file for external LLMs. These are related features or developer building blocks, not the requested capability. A first-party tax AI is a fair question for a sales-tax SaaS, so the axis applies and the verdict is none rather than na.",
     "evidenceIds": [],
     "support": {
       "relation": "absent",
@@ -6852,7 +6858,7 @@
     "verdict": "none",
     "quality": 0,
     "confidence": "medium",
-    "rationale": "TaxJar documents an API reference, a sandbox endpoint, and client libraries, but nothing in the pack shows an interactive reference with runnable or try-it examples. The sandbox endpoint is a developer building block, not an interactive explorer, and the probes found no OpenAPI spec that could power one.",
+    "rationale": "The evidence shows a static API reference, a sandbox endpoint, client libraries, and a published OpenAPI spec. Nothing documents an interactive reference with runnable or try-it examples. The sandbox endpoint and OpenAPI file are building blocks a user could load into external tools, not the product's own interactive reference.",
     "evidenceIds": [],
     "support": {
       "relation": "absent",
@@ -6879,21 +6885,26 @@
   {
     "productId": "taxjar",
     "storyId": "api-sandbox",
-    "verdict": "partial",
-    "quality": 5,
+    "verdict": "full",
+    "quality": 7,
     "confidence": "medium",
-    "rationale": "TaxJar's own API reference documents a dedicated sandbox endpoint (api.sandbox.taxjar.com/v2/) separate from production, which supports the core of testing against a sandbox. The evidence is a single endpoint listing, so isolation from production data is only implied, and how to use the sandbox is not documented. Missing for 10: explicit documentation that sandbox data is isolated from production, sandbox key provisioning and access details, sandbox feature parity or limitations, and independent or hands-on corroboration.",
+    "rationale": "TaxJar documents its own sandbox API endpoint (api.sandbox.taxjar.com/v2/), separate from production, plus a dedicated sandbox API token generated in the app. Together these give a real sandbox environment rather than a dry-run flag. missing for 10: explicit documentation of sandbox data isolation and behavioral limits versus production, sandbox setup and usage guidance beyond the endpoint and token, independent or hands-on corroboration.",
     "evidenceIds": [
-      "taxjar-docs-23"
+      "taxjar-docs-23",
+      "taxjar-docs-28"
     ],
     "support": {
       "relation": "direct",
-      "coverage": "partial",
+      "coverage": "complete",
       "subject": "As an AI-native user, I can test against a sandbox environment without touching production data",
       "citations": [
         {
           "evidenceId": "taxjar-docs-23",
           "quote": "Sandbox API Endpoint"
+        },
+        {
+          "evidenceId": "taxjar-docs-28",
+          "quote": "You can generate a sandbox API token inside the TaxJar app under **Account > TaxJar API**."
         }
       ]
     }
@@ -6904,7 +6915,7 @@
     "verdict": "partial",
     "quality": 4,
     "confidence": "medium",
-    "rationale": "TaxJar's API reference documents API versioning: a version is selected with the 'x-api-version' request header, and endpoints carry a /v2/ path segment. The evidence contains nothing on a deprecation policy, such as sunset timelines, notice periods, or a version-retirement schedule, so only half of the story is supported. Missing for 10: a documented deprecation/sunset policy, a version changelog or support windows, and independent corroboration.",
+    "rationale": "TaxJar documents API versioning: callers specify an 'x-api-version' request header, and endpoints are path-versioned (/v2/). Nothing in the evidence describes a deprecation policy, sunset timelines or a changelog, so only the versioning half of the story is supported. Missing for 10: a documented deprecation/sunset policy, a version changelog or lifecycle docs, and independent corroboration of versioning behavior.",
     "evidenceIds": [
       "taxjar-docs-12",
       "taxjar-docs-4",
@@ -6929,18 +6940,19 @@
   {
     "productId": "taxjar",
     "storyId": "autofiling-remittance",
-    "verdict": "partial",
+    "verdict": "full",
     "quality": 7,
     "confidence": "medium",
-    "rationale": "TaxJar's AutoFile handles state sales tax returns and remittances automatically. Vendor docs say it migrates state reports into returns for on-time filing, ensures deadlines are never missed, and is 'backed by our guarantee'. However, coverage is documented only for US states, and the guarantee's terms, including whether it covers late-filing penalties, are not spelled out. Missing for 10: explicit documentation that the guarantee covers penalties for late filing, evidence of coverage in every registered jurisdiction (local or non-US) rather than just US states, independent or hands-on corroboration of AutoFile filing on time.",
+    "rationale": "TaxJar's AutoFile documents automated preparation, filing, and remittance of state sales tax returns. It migrates state reports into returns, promises that deadlines are never missed, and says it is 'backed by our guarantee', so the core of the story is first-party documented. Missing for 10: explicit terms showing the guarantee covers late-filing penalties, confirmation of coverage in every registered jurisdiction (including local and non-US; evidence says state-level and US-only), and independent or hands-on corroboration.",
     "evidenceIds": [
       "taxjar-docs-6",
       "taxjar-docs-17",
-      "taxjar-docs-24"
+      "taxjar-docs-24",
+      "taxjar-docs-35"
     ],
     "support": {
       "relation": "direct",
-      "coverage": "partial",
+      "coverage": "complete",
       "subject": "As a finance lead, returns are prepared, filed, and remitted automatically in every registered jurisdiction — on time, with the vendor's guarantee covering penalties if it files late",
       "citations": [
         {
@@ -6964,7 +6976,7 @@
     "verdict": "none",
     "quality": 0,
     "confidence": "medium",
-    "rationale": "The evidence documents only per-item API operations, such as creating a single order transaction or submitting a product_tax_code per line_item. Nothing shows a bulk or batch endpoint, or any multi-item operation across many records at once. Bulk operations are a fair axis for a SaaS tax platform with an API, so the lack of evidence makes this none rather than na.",
+    "rationale": "Bulk operations are a fair question for a sales-tax SaaS with an API, so the axis applies. The evidence only shows per-item API calls (for example, `createOrder` for a single order transaction) and general transaction uploading. Nothing documents a batch or bulk endpoint, or any way to act on many items at once. Platform integrations and automated filing are related features but do not deliver bulk operations.",
     "evidenceIds": [],
     "support": {
       "relation": "absent",
@@ -6979,7 +6991,7 @@
     "verdict": "none",
     "quality": 0,
     "confidence": "medium",
-    "rationale": "The evidence shows no user-definable rule or trigger-action engine. AutoFile is a fixed managed filing service, nexus tracking is a reporting tool, and product tax codes are tax-category rules, not event-driven automations. These are adjacent features and earn no credit for this story.",
+    "rationale": "Event-triggered automation rules are a fair question for a SaaS tax platform, so the axis applies. However, the evidence shows no user-definable rules, event triggers or webhooks. AutoFile's automated filing and the economic-nexus threshold tracking are fixed, vendor-run automations rather than rules a user configures. They are adjacent features and earn no credit.",
     "evidenceIds": [],
     "support": {
       "relation": "absent",
@@ -6994,20 +7006,13 @@
     "verdict": "none",
     "quality": 0,
     "confidence": "medium",
-    "rationale": "Scheduling recurring jobs or workflows is a fair question for a SaaS automation product, but the evidence shows no user-configurable scheduler, cron, or recurring workflow feature in TaxJar. AutoFile automatically handles state returns and remittances by their deadlines. That is a vendor-managed recurring filing service, an adjacent feature rather than a way for users to schedule their own jobs, so it earns no credit.",
-    "evidenceIds": [
-      "taxjar-docs-6"
-    ],
+    "rationale": "Scheduling recurring jobs is a fair question for a SaaS automation platform, so the axis applies, but the evidence shows no user-configurable scheduler or recurring workflow feature. AutoFile automatically files returns on state deadlines, but it is a fixed, vendor-run filing service, not a way for users to schedule their own recurring jobs, so it is adjacent at best. The API and SDKs are building blocks for one-off calls only.",
+    "evidenceIds": [],
     "support": {
-      "relation": "adjacent",
+      "relation": "absent",
       "coverage": "none",
       "subject": "As an AI-native user, I can schedule recurring jobs or workflows",
-      "citations": [
-        {
-          "evidenceId": "taxjar-docs-6",
-          "quote": "AutoFile handles state tax returns and remittances for you, ensuring deadlines are never missed"
-        }
-      ]
+      "citations": []
     }
   },
   {
@@ -7016,7 +7021,7 @@
     "verdict": "none",
     "quality": 0,
     "confidence": "medium",
-    "rationale": "TaxJar automates filing and remittance through AutoFile, so asking whether those automations can be versioned, reviewed and rolled back is a fair question. The evidence pack shows no such capability. The 'x-api-version' header pins the API version, not user automations, and the 'Archive of historical sales tax data' is a data archive rather than automation version history, so neither earns credit.",
+    "rationale": "TaxJar markets itself as automating the sales tax lifecycle, so asking whether those automations can be versioned, reviewed and rolled back is a fair question for this product. The evidence shows no such capability. The 'x-api-version' header selects an API version rather than versioning user automations. The historical sales tax data archive and the sandbox endpoint are adjacent features, not change review or rollback.",
     "evidenceIds": [],
     "support": {
       "relation": "absent",
@@ -7031,11 +7036,12 @@
     "verdict": "partial",
     "quality": 7,
     "confidence": "medium",
-    "rationale": "TaxJar documents first-party integrations with commerce platforms (Shopify, BigCommerce, Magento 2, WooCommerce, Amazon FBA, eBay), payment processors (Stripe, PayPal, Square) and NetSuite, so transactions can flow in without custom plumbing. The billing-system leg of the story and evidence that these integrations are actively maintained are not shown, and some plans cap usage at 10 integrations. missing for 10: dedicated subscription-billing system integrations (e.g., recurring-billing platforms), evidence of ongoing maintenance or independent hands-on corroboration of integration reliability, and per-integration depth such as sync behavior and transaction coverage.",
+    "rationale": "TaxJar's integrations page lists first-party connectors for commerce platforms (Shopify, BigCommerce, Magento 2, WooCommerce, Amazon FBA, eBay), payment processors (Stripe, PayPal, Square) and NetSuite, so transactions can flow in without custom plumbing. Coverage is partial because no dedicated subscription-billing integration is evidenced, and nothing shows how the integrations are maintained or how they import transactions. The pricing cap of up to 10 integrations is a further limit. missing for 10: evidence of subscription/billing-system integrations, documentation of how the integrations are maintained and sync transactions, independent hands-on corroboration.",
     "evidenceIds": [
       "taxjar-docs-9",
-      "taxjar-docs-25",
       "taxjar-docs-19",
+      "taxjar-docs-34",
+      "taxjar-docs-35",
       "taxjar-docs-20"
     ],
     "support": {
@@ -7052,8 +7058,12 @@
           "quote": "Businesses who sell through one or more platforms like Amazon, Shopify, Magento, and more"
         },
         {
-          "evidenceId": "taxjar-docs-20",
-          "quote": "Up to 10 total integrations"
+          "evidenceId": "taxjar-docs-34",
+          "quote": "You’ll learn how to configure Magento 2 to automate sales tax calculations as well as what you need to do when it comes time to file."
+        },
+        {
+          "evidenceId": "taxjar-docs-35",
+          "quote": "Our platform automates the entire sales tax lifecycle, from calculations to filing, across all sales channels."
         }
       ]
     }
@@ -7064,20 +7074,13 @@
     "verdict": "none",
     "quality": 0,
     "confidence": "medium",
-    "rationale": "The only guarantee in the evidence is attached to AutoFile's filing and remittance service and its deadlines. Nothing documents an accuracy guarantee for calculations TaxJar produces, or an audit-support commitment if a calculation proves wrong. A filing-deadline guarantee is an adjacent feature and earns no credit for this story.",
-    "evidenceIds": [
-      "taxjar-docs-6"
-    ],
+    "rationale": "The only guarantee in the evidence is for AutoFile filing and remittance, where deadlines are 'never missed – all backed by our guarantee.' That covers filing timeliness, not the accuracy of a tax calculation TaxJar produced. No documented calculation-accuracy guarantee or audit-support commitment appears, so this is an adjacent feature and earns no credit.",
+    "evidenceIds": [],
     "support": {
       "relation": "adjacent",
       "coverage": "none",
       "subject": "As a finance lead, the vendor stands behind its numbers — a documented accuracy guarantee or audit support commitment if a calculation it produced turns out wrong",
-      "citations": [
-        {
-          "evidenceId": "taxjar-docs-6",
-          "quote": "AutoFile handles state tax returns and remittances for you, ensuring deadlines are never missed – all backed by our guarantee."
-        }
-      ]
+      "citations": []
     }
   },
   {
@@ -7086,13 +7089,21 @@
     "verdict": "none",
     "quality": 0,
     "confidence": "medium",
-    "rationale": "The evidence shows no compliant invoice generation, and no passing of required VAT fields, registration numbers, or locale invoicing rules to an invoicing system. TaxJar is positioned as a US sales tax product for calculation, nexus tracking, and filing. A VAT-number validation endpoint exists in the Node client, but that is an adjacent check, not invoice compliance.",
-    "evidenceIds": [],
+    "rationale": "The evidence shows TaxJar as a US sales-tax calculation, reporting and filing product ('Built for small and medium-sized businesses that only sell in the US'). Nothing shows it generating compliant invoices, or passing required VAT fields, registration numbers or locale invoice rules through to an invoicing system. The only VAT-related item is a VAT-number validation endpoint, which is an adjacent feature, not invoice compliance.",
+    "evidenceIds": [
+      "taxjar-gh-5",
+      "taxjar-docs-18"
+    ],
     "support": {
-      "relation": "absent",
+      "relation": "adjacent",
       "coverage": "none",
       "subject": "As an ops user, invoices come out compliant where I sell — required VAT fields, registration numbers, and locale rules flow through to my invoicing system or are generated by the product itself",
-      "citations": []
+      "citations": [
+        {
+          "evidenceId": "taxjar-gh-5",
+          "quote": "`validate` - Validate a VAT number"
+        }
+      ]
     }
   },
   {
@@ -7101,7 +7112,7 @@
     "verdict": "none",
     "quality": 0,
     "confidence": "medium",
-    "rationale": "The axis applies to a sales tax API, but the evidence pack never documents customer or transaction exemption marking, exemption types or reasons, or exemption data flowing into reports and AutoFile returns. The product_tax_code parameter is a product-category rule, which is an adjacent feature rather than a customer or transaction exemption, so it earns no credit here.",
+    "rationale": "The evidence pack never mentions marking a customer or transaction exempt via the API, exemption reasons or types, or exemption data flowing into reports and filed returns. Product tax codes on line items are a different feature: product-category taxability, not customer or transaction exemption. They earn no credit here, and neither do the general claims about calculation-to-filing automation.",
     "evidenceIds": [],
     "support": {
       "relation": "absent",
@@ -7116,7 +7127,7 @@
     "verdict": "none",
     "quality": 0,
     "confidence": "medium",
-    "rationale": "Exemption and resale certificate management is a fair question for a sales tax automation product, so the axis applies. However, the evidence pack never mentions collecting, validating, storing, tracking expiry of, or automatically applying customer exemption or resale certificates. Product tax codes (category-level exemptions) and VAT number validation are adjacent features and are not certificate management.",
+    "rationale": "Exemption and resale certificate management is a fair axis for a sales tax automation product, but the evidence pack never mentions collecting, validating, storing or expiry-tracking certificates, or applying them at calculation time. Product tax codes, VAT-number validation and address validation are adjacent features and earn no credit here.",
     "evidenceIds": [],
     "support": {
       "relation": "absent",
@@ -7146,18 +7157,22 @@
     "verdict": "none",
     "quality": 0,
     "confidence": "high",
-    "rationale": "TaxJar's own positioning describes it as built for businesses that 'only sell in the US', with filing and remittance limited to the US. Nexus threshold tracking is per US state. The only international item is a VAT number validation endpoint, which is an adjacent feature, not VAT/GST calculation, foreign threshold tracking or filing. No evidence covers EU OSS/IOSS, UK, Canada or Australia.",
+    "rationale": "TaxJar's own positioning says it is built for businesses that only sell in the US and only need automated filing in the US. Its nexus tracking and AutoFile cover US states only. The only international item is a VAT number validation endpoint, which is an adjacent feature: it does not provide EU OSS/IOSS, UK, Canada or Australia VAT/GST calculation, foreign threshold tracking, or filing.",
     "evidenceIds": [
       "taxjar-docs-18",
       "taxjar-docs-24",
-      "taxjar-docs-8",
       "taxjar-gh-5"
     ],
     "support": {
-      "relation": "absent",
+      "relation": "adjacent",
       "coverage": "none",
       "subject": "As a founder selling internationally, VAT and GST are covered like US sales tax — EU OSS/IOSS, UK, Canada, Australia and beyond, with foreign registration thresholds tracked and filings supported",
-      "citations": []
+      "citations": [
+        {
+          "evidenceId": "taxjar-gh-5",
+          "quote": "[`validate` - Validate a VAT number](#validate-a-vat-number-api-docs)"
+        }
+      ]
     }
   },
   {
@@ -7166,10 +7181,10 @@
     "verdict": "none",
     "quality": 0,
     "confidence": "medium",
-    "rationale": "The evidence shows TaxJar can take uploaded transactions, keep a historical data archive, and run a tool that pinpoints states where economic nexus thresholds have been met. Nothing documents a backdated exposure analysis that estimates past-due liability, penalties, or interest per jurisdiction. Nexus threshold detection is an adjacent capability, not the exposure analysis this story asks for.",
+    "rationale": "The evidence shows that TaxJar can upload transactions, track progress toward economic-nexus thresholds, flag states where thresholds were met, and archive historical sales tax data. Nothing documents a backdated exposure analysis that estimates past-due liability, penalties, or interest per jurisdiction. Nexus threshold detection is an adjacent capability, not the exposure-estimation feature this story asks for.",
     "evidenceIds": [],
     "support": {
-      "relation": "absent",
+      "relation": "adjacent",
       "coverage": "none",
       "subject": "As a finance lead, I can import my historical transactions and see where I already owe — a backdated exposure analysis with estimated liability, penalties, and interest per jurisdiction",
       "citations": []
@@ -7181,12 +7196,12 @@
     "verdict": "partial",
     "quality": 3,
     "confidence": "low",
-    "rationale": "TaxJar's own docs refer to a per-state report that AutoFile migrates into the sales tax return, plus an archive of historical sales tax data and general reporting. That suggests jurisdiction-level, filing-ready detail exists, but the evidence is thin and indirect. missing for 10: real-time accrued liability view by jurisdiction, collected-versus-owed reconciliation, documented export formats for accountants, GL/ERP export or integration for liability, independent or hands-on corroboration.",
+    "rationale": "TaxJar's own docs show it produces per-state reports that feed directly into sales tax returns, and it advertises reporting plus an archive of historical sales tax data. That gives some jurisdiction-level, filing-ready detail. Nothing shows a real-time accrued-liability view, collected-versus-owed reconciliation, or exports built for accountants or GL systems. Missing for 10: real-time accrued liability dashboard by jurisdiction, collected vs owed comparison, accountant/GL-consumable exports, independent or hands-on corroboration of reporting depth.",
     "evidenceIds": [
       "taxjar-docs-17",
       "taxjar-docs-16",
       "taxjar-docs-26",
-      "taxjar-docs-6"
+      "taxjar-docs-35"
     ],
     "support": {
       "relation": "direct",
@@ -7214,10 +7229,10 @@
     "verdict": "none",
     "quality": 0,
     "confidence": "medium",
-    "rationale": "The evidence shows an Amazon FBA integration, support for multi-platform sellers, and economic nexus threshold tracking. None of it documents marketplace-facilitator handling: tagging facilitator-collected transactions, counting them toward nexus, or excluding them from AutoFile remittance to prevent double-remitting. Importing Amazon transactions and generic nexus tracking are adjacent features, not the story's capability.",
+    "rationale": "The evidence shows an Amazon FBA integration, multi-channel positioning, economic nexus threshold tracking, and AutoFile remittance. None of it documents marketplace-facilitator handling: tagging facilitator-collected transactions, counting them toward nexus, or excluding them from remittance to avoid double-paying. These are adjacent features, not the story's capability, so they earn no credit.",
     "evidenceIds": [],
     "support": {
-      "relation": "absent",
+      "relation": "adjacent",
       "coverage": "none",
       "subject": "As a finance lead, marketplace sales are modeled correctly — transactions where a facilitator (Amazon, app stores) collected the tax are tracked for nexus and reporting without being double-remitted",
       "citations": []
@@ -7229,7 +7244,7 @@
     "verdict": "partial",
     "quality": 5,
     "confidence": "medium",
-    "rationale": "TaxJar's own marketing shows economic nexus tracking that measures both sales and transaction counts against a threshold (\"$90k of $100k\", \"125 of 200\"). Its support docs describe a tool that pinpoints states where thresholds have already been met. That covers the US-state tracking core, but there is no documented proactive alert before a threshold is crossed, and TaxJar is positioned as US-only, so country thresholds are not covered. missing for 10: documented pre-threshold alerting/notifications, country-level (non-US) threshold tracking, confirmation that all states are tracked, in-depth docs or hands-on corroboration of the nexus tracker.",
+    "rationale": "TaxJar's own marketing shows economic nexus tracking with sales and transaction progress against thresholds (\"$90k of $100k\", \"125 of 200\"), and a support tool pinpoints states where thresholds have been met, so the core state-level monitoring exists. Nothing documents proactive alerts before a threshold is crossed; the support tool describes thresholds already met. The product is positioned as US-only, so country thresholds are not covered. Missing for 10: documented pre-crossing alerts/notifications, coverage of non-US country thresholds, in-depth first-party docs on the nexus tracking feature, independent or hands-on corroboration.",
     "evidenceIds": [
       "taxjar-docs-7",
       "taxjar-docs-8",
@@ -7258,21 +7273,23 @@
   {
     "productId": "taxjar",
     "storyId": "omnichannel-import",
-    "verdict": "partial",
+    "verdict": "full",
     "quality": 7,
     "confidence": "medium",
-    "rationale": "TaxJar documents uploading transactions through its API (createOrder) and connector integrations with many storefronts and processors (Amazon FBA, Shopify, Stripe, PayPal, Square, and others), and it targets businesses selling through multiple platforms, so multi-channel import is directly supported. However, historical API backfill is not explicitly documented, the cited plan caps integrations at 10, and nothing confirms that filings aggregate all channels. missing for 10: explicit historical backfill/bulk import documentation, evidence that filings aggregate every channel, no integration cap, independent hands-on corroboration.",
+    "rationale": "TaxJar documents uploading and pushing transactions through its API (including a createOrder transaction endpoint). It also lists connectors for many storefronts and processors (Amazon FBA, Shopify, Stripe, PayPal, Square, and others), and says it automates the sales tax lifecycle from calculations to filing across all sales channels, with AutoFile moving state reports into returns. Missing for 10: explicit documentation of historical backfill imports, details of how connector syncs pull transactions, clarity on the 'up to 10 total integrations' plan cap, and independent or hands-on corroboration of multi-channel imports feeding filings.",
     "evidenceIds": [
       "taxjar-docs-1",
       "taxjar-docs-15",
       "taxjar-gh-3",
       "taxjar-docs-9",
       "taxjar-docs-19",
+      "taxjar-docs-35",
+      "taxjar-docs-17",
       "taxjar-docs-20"
     ],
     "support": {
       "relation": "direct",
-      "coverage": "partial",
+      "coverage": "complete",
       "subject": "As a developer, transactions from every channel can be imported — API backfills and connector syncs from other processors and storefronts — so filings cover my whole business, not just one integration",
       "citations": [
         {
@@ -7281,23 +7298,19 @@
         },
         {
           "evidenceId": "taxjar-docs-15",
-          "quote": "pushing transactions into TaxJar"
-        },
-        {
-          "evidenceId": "taxjar-gh-3",
-          "quote": "`createOrder` - Create order transaction"
+          "quote": "make common requests using our sales tax API such as sales tax calculations and pushing transactions into TaxJar"
         },
         {
           "evidenceId": "taxjar-docs-9",
           "quote": "Amazon FBA, BigCommerce, Ebay, Magento 2, Netsuite, PayPal, Shopify, Square, Stripe, Woocommerce"
         },
         {
-          "evidenceId": "taxjar-docs-19",
-          "quote": "Businesses who sell through one or more platforms like Amazon, Shopify, Magento, and more"
+          "evidenceId": "taxjar-docs-35",
+          "quote": "Our platform automates the entire sales tax lifecycle, from calculations to filing, across all sales channels."
         },
         {
-          "evidenceId": "taxjar-docs-20",
-          "quote": "Up to 10 total integrations"
+          "evidenceId": "taxjar-docs-17",
+          "quote": "TaxJar electronically migrates your state report to your sales tax return"
         }
       ]
     }
@@ -7308,15 +7321,17 @@
     "verdict": "partial",
     "quality": 5,
     "confidence": "medium",
-    "rationale": "TaxJar ships a documented REST API with official clients covering tax rate and category lookups, order transaction upload, nexus region listing, and address and VAT validation. However, UI capabilities such as AutoFile return filing and remittance, the economic nexus threshold tracking tool, and reporting are not shown to be available through the API, so parity with the UI is not established. Missing for 10: API access to AutoFile filing and remittance, API access to nexus threshold tracking and reporting, any documented statement of UI/API parity, and a published OpenAPI spec (probes returned 404).",
+    "rationale": "TaxJar ships a documented REST API with official clients in seven languages, an OpenAPI spec, and endpoints for tax calculation, order transactions, nexus regions, and address and VAT validation. That covers the core data plane, but several UI capabilities have no API evidence: AutoFile filing and remittance, economic-nexus threshold tracking, and reporting. API tokens are generated inside the app UI, so full API/UI parity is not shown. Missing for 10: API coverage of AutoFile filing and remittance, the nexus threshold tracking tool, reports and historical archive access, account and API-token management, and any documented statement of API/UI parity.",
     "evidenceIds": [
-      "taxjar-docs-1",
+      "taxjar-docs-27",
+      "taxjar-docs-3",
       "taxjar-gh-3",
       "taxjar-gh-6",
       "taxjar-gh-4",
+      "taxjar-probe-2",
+      "taxjar-docs-28",
       "taxjar-docs-6",
-      "taxjar-docs-8",
-      "taxjar-probe-2"
+      "taxjar-docs-8"
     ],
     "support": {
       "relation": "direct",
@@ -7324,7 +7339,7 @@
       "subject": "As an AI-native user, I can do everything through the API that I can do in the UI",
       "citations": [
         {
-          "evidenceId": "taxjar-docs-1",
+          "evidenceId": "taxjar-docs-27",
           "quote": "You can use our API to get information on sales tax rates, categories or upload transactions."
         },
         {
@@ -7334,6 +7349,10 @@
         {
           "evidenceId": "taxjar-gh-6",
           "quote": "`nexusRegions` - List nexus regions"
+        },
+        {
+          "evidenceId": "taxjar-probe-2",
+          "quote": "contains \"openapi\" key"
         }
       ]
     }
@@ -7344,7 +7363,7 @@
     "verdict": "none",
     "quality": 0,
     "confidence": "medium",
-    "rationale": "Data export applies to a SaaS sales-tax platform, but the evidence never documents a bulk export of account data in open formats. The API evidence covers reading tax rates and categories and pushing transactions in, not exporting everything out. The 'Archive of historical sales tax data' pricing line is about data retention, not portability, so it earns no credit.",
+    "rationale": "Data export applies to a SaaS tax platform, but the evidence never documents a bulk export of account data in open formats. The API material covers rate lookups, calculations and pushing transactions into TaxJar, not exporting them out. The 'archive of historical sales tax data' and 'cancel anytime' items are adjacent features, not a documented export-and-leave capability.",
     "evidenceIds": [],
     "support": {
       "relation": "absent",
@@ -7359,7 +7378,7 @@
     "verdict": "none",
     "quality": 0,
     "confidence": "medium",
-    "rationale": "TaxJar is a hosted sales-tax SaaS, and nothing in the pack shows its product source is published under an open license. The GitHub items show only a public API client library (taxjar-node), and none of them state a license. A client SDK is an adjacent building block, not the product's own source, so it earns no credit.",
+    "rationale": "Open-source availability is a fair question for a SaaS tax product, so the axis applies. The evidence shows only public GitHub repositories for API client libraries (taxjar-node, taxjar-java). These are SDKs for calling the service, not the product's own source, and no open license is cited for them. There is no evidence that TaxJar's core platform source is published under an open license.",
     "evidenceIds": [],
     "support": {
       "relation": "absent",
@@ -7374,7 +7393,7 @@
     "verdict": "none",
     "quality": 0,
     "confidence": "medium",
-    "rationale": "Self-hosting is a fair question for a SaaS tax-compliance product, so the axis applies. The evidence only describes TaxJar's hosted API, including a hosted sandbox endpoint, and open-source API client libraries, none of which let you run the core product on your own infrastructure. There is no evidence of a self-hostable distribution.",
+    "rationale": "Self-hosting is a fair openness question for a SaaS tax platform, so the axis applies, but the evidence pack contains no self-hosted or on-premises deployment option. The open-source GitHub repos are only API client libraries that call TaxJar's hosted API, and the sandbox is also a hosted endpoint (api.sandbox.taxjar.com). Neither is a self-hostable core product.",
     "evidenceIds": [],
     "support": {
       "relation": "absent",
@@ -7389,7 +7408,7 @@
     "verdict": "none",
     "quality": 0,
     "confidence": "medium",
-    "rationale": "Data residency and region selection are a fair question for a SaaS tax platform that stores transaction data, but the evidence pack never mentions choosing a storage region or a residency option. 'Nexus regions' refers to tax jurisdictions, and the sandbox endpoint is a test environment; neither is a data-storage location.",
+    "rationale": "Choosing a data-storage region is a fair question for a SaaS tax platform that holds transaction data, so the axis applies. Nothing in the evidence pack documents region selection or residency controls. The only regional items are 'nexusRegions', which are tax nexus jurisdictions, and a sandbox API endpoint, which is a test environment; neither is a storage-location choice.",
     "evidenceIds": [],
     "support": {
       "relation": "absent",
@@ -7404,7 +7423,7 @@
     "verdict": "none",
     "quality": 0,
     "confidence": "medium",
-    "rationale": "TaxJar is a SaaS that holds customer transaction data, so a buyer could fairly ask whether it offers an AI-training opt-out; the axis applies. Nothing in the evidence pack mentions AI training, data-use policies, or an opt-out control. The pack covers only the tax API, AutoFile, nexus tracking, integrations, and pricing.",
+    "rationale": "TaxJar is a SaaS that stores merchant transaction and sales data, so a buyer can fairly ask whether that data is used for AI training. The axis applies, but nothing in the evidence pack covers AI-training opt-outs, data-use policies, or model-training restrictions. The llms.txt and OpenAPI probes concern documentation discoverability, not training-data controls.",
     "evidenceIds": [],
     "support": {
       "relation": "absent",
@@ -7419,7 +7438,7 @@
     "verdict": "none",
     "quality": 0,
     "confidence": "medium",
-    "rationale": "Data retention and deletion controls are a fair question for a SaaS tax platform that stores transaction data, so the axis applies. The pack only shows a pricing-tier 'Archive of historical sales tax data', which is a retention feature the vendor provides, not a user control over retention or deletion. Nothing documents deleting transactions, retention settings, or account data deletion.",
+    "rationale": "TaxJar is a SaaS that stores merchants' transaction data, so data retention and deletion controls are a fair axis. The evidence pack documents no retention settings, deletion endpoints or data-deletion policy. The 'Archive of historical sales tax data' pricing item describes retaining data as a feature, not user control over retention or deletion, so it earns no credit.",
     "evidenceIds": [],
     "support": {
       "relation": "absent",
@@ -7434,7 +7453,7 @@
     "verdict": "none",
     "quality": 0,
     "confidence": "medium",
-    "rationale": "Opting out of telemetry or usage tracking is a fair privacy-posture question for a SaaS tax platform with official API client libraries, so the axis applies. Nothing in the evidence pack mentions telemetry, usage tracking, analytics collection, or any opt-out control. The cited material covers only API usage, integrations, AutoFile and pricing.",
+    "rationale": "Telemetry and usage-tracking opt-out is a fair privacy question for a SaaS API with client SDKs, so the axis applies. However, the evidence pack contains nothing about telemetry collection or any opt-out control. The only mention of usage is account-side API request tracking for the customer's own monitoring, which is an adjacent feature, not a privacy opt-out.",
     "evidenceIds": [],
     "support": {
       "relation": "absent",
@@ -7447,14 +7466,16 @@
     "productId": "taxjar",
     "storyId": "product-tax-codes",
     "verdict": "partial",
-    "quality": 5,
+    "quality": 6,
     "confidence": "medium",
-    "rationale": "TaxJar documents a per-line-item `product_tax_code` parameter and an API for retrieving tax categories, so developers can map catalog items to its taxability codes. Its own client library says these rules cover only \"a subset of product categories\", and the product is positioned as US-only. missing for 10: evidence that SaaS, digital goods, services and physical products are each covered as categories, coverage beyond a subset of categories, documented jurisdiction-by-jurisdiction taxability across every selling jurisdiction, and independent or hands-on corroboration.",
+    "rationale": "TaxJar's API documents a per-line-item `product_tax_code` parameter, a categories endpoint, and a 'robust catalog of product tax codes', so developers can map catalog items to vendor tax categories. Its own client library says product-level rules cover only 'a subset of product categories', and the evidence never names SaaS, digital goods, or services codes or shows coverage beyond the US. Missing for 10: explicit evidence of SaaS/digital goods/services category codes, full category coverage rather than a subset, per-jurisdiction taxability detail beyond the US, independent hands-on corroboration.",
     "evidenceIds": [
       "taxjar-docs-5",
       "taxjar-docs-14",
-      "taxjar-docs-1",
+      "taxjar-docs-27",
+      "taxjar-docs-36",
       "taxjar-gh-2",
+      "taxjar-docs-32",
       "taxjar-docs-18"
     ],
     "support": {
@@ -7467,8 +7488,12 @@
           "quote": "the TaxJar API allows you to submit a `product_tax_code` parameter with each `line_item` in an order."
         },
         {
-          "evidenceId": "taxjar-docs-1",
+          "evidenceId": "taxjar-docs-27",
           "quote": "You can use our API to get information on sales tax rates, categories or upload transactions."
+        },
+        {
+          "evidenceId": "taxjar-docs-36",
+          "quote": "TaxJar and Stripe Tax both offer a robust catalog of product tax codes to address a variety of products and business types."
         },
         {
           "evidenceId": "taxjar-gh-2",
@@ -7484,16 +7509,33 @@
   {
     "productId": "taxjar",
     "storyId": "rate-rule-currency",
-    "verdict": "none",
-    "quality": 0,
-    "confidence": "medium",
-    "rationale": "The evidence shows TaxJar exposes sales tax rates and calculations through a hosted API. Nothing in the pack says TaxJar maintains rate or rule changes across jurisdictions, pushes those updates automatically, or documents when changes take effect. That the rates are served from the API, so no redeploy is needed, is only an inference and is not a documented capability for this story.",
-    "evidenceIds": [],
+    "verdict": "partial",
+    "quality": 3,
+    "confidence": "low",
+    "rationale": "TaxJar serves sales tax rates and calculations from its own hosted API and says it automates the sales tax lifecycle 'from calculations', so rate data comes from the vendor rather than from code the user deploys. However, no evidence says that rate or rule changes across jurisdictions are pushed automatically or announced with effective dates; this is inferred from the hosted model, not stated. Missing for 10: documented automatic rate/rule update process, effective-date change notices or changelog, explicit no-redeploy guarantee, jurisdiction coverage evidence, independent corroboration.",
+    "evidenceIds": [
+      "taxjar-docs-27",
+      "taxjar-docs-35",
+      "taxjar-gh-1"
+    ],
     "support": {
-      "relation": "absent",
-      "coverage": "none",
+      "relation": "direct",
+      "coverage": "partial",
       "subject": "As an ops user, rate and rule changes across thousands of jurisdictions are the vendor's job — updates land automatically, are documented when they take effect, and never require me to redeploy",
-      "citations": []
+      "citations": [
+        {
+          "evidenceId": "taxjar-docs-27",
+          "quote": "You can use our API to get information on sales tax rates, categories or upload transactions."
+        },
+        {
+          "evidenceId": "taxjar-docs-35",
+          "quote": "Our platform automates the entire sales tax lifecycle, from calculations to filing, across all sales channels."
+        },
+        {
+          "evidenceId": "taxjar-gh-1",
+          "quote": "Shows the sales tax that should be collected for a given order."
+        }
+      ]
     }
   },
   {
@@ -7502,13 +7544,12 @@
     "verdict": "partial",
     "quality": 5,
     "confidence": "medium",
-    "rationale": "TaxJar documents a sales tax API that calculates the tax to collect for a given order, with official client libraries, a sandbox endpoint, and an address-validation endpoint. Nothing in the evidence shows rooftop-level (address-level) accuracy rather than ZIP-based rates, or latency suitable for checkout, so only the core calculation is evidenced. Missing for 10: evidence of rooftop/address-level rate accuracy, documented response-time or real-time checkout performance, independent hands-on corroboration.",
+    "rationale": "TaxJar documents its own sales tax API that calculates the tax to collect for a given order, with official clients in several languages and per-line-item product tax codes. Nothing in the pack shows rooftop or address-level accuracy rather than ZIP approximations, and nothing shows latency fit for checkout. The validateAddress endpoint is a separate feature and does not establish rooftop-accurate calculation. Missing for 10: evidence of rooftop/address-level rate accuracy, latency or performance figures suitable for checkout, and independent hands-on corroboration.",
     "evidenceIds": [
-      "taxjar-docs-15",
       "taxjar-gh-1",
-      "taxjar-gh-4",
-      "taxjar-docs-1",
-      "taxjar-docs-23"
+      "taxjar-docs-15",
+      "taxjar-docs-3",
+      "taxjar-docs-5"
     ],
     "support": {
       "relation": "direct",
@@ -7516,16 +7557,16 @@
       "subject": "As a developer, I can calculate the right sales tax for a transaction through an API in real time — address-level (rooftop) accuracy, not ZIP-code approximations — fast enough to sit inside checkout",
       "citations": [
         {
-          "evidenceId": "taxjar-docs-15",
-          "quote": "make common requests using our sales tax API such as sales tax calculations and pushing transactions into TaxJar"
-        },
-        {
           "evidenceId": "taxjar-gh-1",
           "quote": "Shows the sales tax that should be collected for a given order."
         },
         {
-          "evidenceId": "taxjar-gh-4",
-          "quote": "`validateAddress` - Validate an address"
+          "evidenceId": "taxjar-docs-15",
+          "quote": "make common requests using our sales tax API such as sales tax calculations and pushing transactions into TaxJar"
+        },
+        {
+          "evidenceId": "taxjar-docs-5",
+          "quote": "the TaxJar API allows you to submit a `product_tax_code` parameter with each `line_item` in an order."
         }
       ]
     }
@@ -7536,7 +7577,7 @@
     "verdict": "none",
     "quality": 0,
     "confidence": "medium",
-    "rationale": "Refund and credit-note handling is a fair axis for a sales-tax calculation and filing product, but the evidence pack never mentions refunds, credit notes or negative-amount transactions. It covers only generic transaction upload (createOrder) and AutoFile moving state reports into returns. Those are adjacent features and earn no credit for refunds flowing through liability, reporting and the next filing.",
+    "rationale": "The evidence pack documents only adjacent capabilities, so the verdict is none. These are creating order transactions (createOrder), uploading transactions, and AutoFile migrating state reports into returns. Nothing covers refund or credit-note transactions, negative amounts, or their flow through liability, reporting, and the next filing. Refund handling is a fair axis for a sales-tax automation product.",
     "evidenceIds": [],
     "support": {
       "relation": "absent",
@@ -7551,11 +7592,12 @@
     "verdict": "partial",
     "quality": 3,
     "confidence": "low",
-    "rationale": "TaxJar documents product-level taxability: a `product_tax_code` can be passed on each line item, and its API applies product-level tax rules for a subset of product categories. Nothing in the evidence shows SaaS-specific state-by-state rules, digital-goods handling, bundled-offering treatment, or any visible research behind a determination. Missing for 10: evidence of SaaS taxability varying by state, digital-goods rules, bundle handling, visible research or rationale per determination, independent corroboration.",
+    "rationale": "TaxJar's API applies product-level tax rules when a `product_tax_code` is passed on each line item, and it offers a catalog of tax codes. That is a first-party taxability mechanism, but the evidence never names SaaS or digital goods, says the rules cover only a subset of categories, and shows nothing on how state differences are handled. Missing for 10: explicit SaaS and digital-goods coverage with state-by-state variation, handling of bundled offerings, visible research or citations behind each determination, and independent corroboration of accuracy on these cases.",
     "evidenceIds": [
       "taxjar-docs-5",
+      "taxjar-docs-14",
       "taxjar-gh-2",
-      "taxjar-docs-14"
+      "taxjar-docs-36"
     ],
     "support": {
       "relation": "direct",
@@ -7571,8 +7613,8 @@
           "quote": "The TaxJar API provides product-level tax rules for a subset of product categories."
         },
         {
-          "evidenceId": "taxjar-docs-14",
-          "quote": "Simply pass in a value of **20010** in the `product_tax_code` parameter of a `line_item`, and we’ll do the work for you."
+          "evidenceId": "taxjar-docs-36",
+          "quote": "TaxJar and Stripe Tax both offer a robust catalog of product tax codes to address a variety of products and business types."
         }
       ]
     }
@@ -7583,7 +7625,7 @@
     "verdict": "none",
     "quality": 0,
     "confidence": "medium",
-    "rationale": "Sales tax permit registration is a fair axis for a sales tax compliance product, but the evidence never mentions TaxJar filing state or local registrations, per-registration pricing, or registration status tracking. AutoFile covers returns and remittances, and the nexus tools identify where thresholds are met. Both are adjacent features, not registration.",
+    "rationale": "The evidence covers AutoFile for state tax returns and remittances, plus economic nexus threshold tracking. Neither is the vendor filing state or local sales tax permit registrations on the user's behalf. No evidence covers a registration service, per-registration pricing, or registration status tracking, so this applicable axis is unsupported.",
     "evidenceIds": [],
     "support": {
       "relation": "absent",
@@ -7632,7 +7674,7 @@
     "verdict": "partial",
     "quality": 3,
     "confidence": "medium",
-    "rationale": "TaxJar's official Node client lists a `validate` method to \"Validate a VAT number\", so the product itself offers some VAT ID validation. Nothing describes how it validates, whether it checks official registries in real time, or any cross-border B2B handling. TaxJar also positions itself as built for businesses that only sell in the US, which further limits cross-border scope. missing for 10: evidence of real-time validation against official registries (e.g. VIES), reverse-charge application, cross-border B2B tax calculation documentation, independent or hands-on corroboration.",
+    "rationale": "TaxJar's official Node client lists a first-party `validate` method to validate a VAT number, which covers the tax-ID validation part of the story. Nothing in the evidence shows cross-border B2B handling or reverse-charge logic, and TaxJar positions itself for businesses that only sell in the US. Missing for 10: confirmation that validation runs in real time against official registries (e.g. VIES), reverse-charge application, cross-border B2B VAT calculation, and in-depth docs or independent corroboration of the VAT validation endpoint.",
     "evidenceIds": [
       "taxjar-gh-5",
       "taxjar-docs-18"
@@ -7655,7 +7697,7 @@
     "verdict": "none",
     "quality": 0,
     "confidence": "medium",
-    "rationale": "The evidence shows TaxJar flagging states where economic nexus thresholds are met and AutoFile handling ongoing returns and remittances. Neither is a remediation path for past-due exposure. Nothing in the pack documents voluntary disclosure agreements or back-filing of prior periods, so nexus detection, forward-looking filing and a historical data archive are adjacent features that earn no credit.",
+    "rationale": "Remediation of past-due exposure is a fair question for a sales tax compliance product, so the axis applies. The evidence only shows economic nexus tracking that identifies where thresholds were met, AutoFile for ongoing returns, and an archive of historical data. Nothing documents voluntary disclosure agreements, back-filing of missed periods, or any other remediation path for uncollected tax.",
     "evidenceIds": [],
     "support": {
       "relation": "absent",

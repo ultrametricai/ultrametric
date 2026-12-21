@@ -1,17 +1,34 @@
 {
-  "hash": "b743a117e6b7bc4c1a6f29233087abda3f35586713432d5d682e39b74cf1d919",
+  "hash": "75b58e30626a7bd79aa0f0ddeb8b20b519218ebd6799ea10b129b494521a93da",
   "keyVersion": "v2",
   "verdict": {
-    "verdict": "none",
-    "quality": 0,
-    "confidence": "medium",
-    "rationale": "The evidence shows TaxJar exposes sales tax rates and calculations through a hosted API. Nothing in the pack says TaxJar maintains rate or rule changes across jurisdictions, pushes those updates automatically, or documents when changes take effect. That the rates are served from the API, so no redeploy is needed, is only an inference and is not a documented capability for this story.",
-    "evidenceIds": [],
+    "verdict": "partial",
+    "quality": 3,
+    "confidence": "low",
+    "rationale": "TaxJar serves sales tax rates and calculations from its own hosted API and says it automates the sales tax lifecycle 'from calculations', so rate data comes from the vendor rather than from code the user deploys. However, no evidence says that rate or rule changes across jurisdictions are pushed automatically or announced with effective dates; this is inferred from the hosted model, not stated. Missing for 10: documented automatic rate/rule update process, effective-date change notices or changelog, explicit no-redeploy guarantee, jurisdiction coverage evidence, independent corroboration.",
+    "evidenceIds": [
+      "taxjar-docs-27",
+      "taxjar-docs-35",
+      "taxjar-gh-1"
+    ],
     "support": {
-      "relation": "absent",
-      "coverage": "none",
+      "relation": "direct",
+      "coverage": "partial",
       "subject": "As an ops user, rate and rule changes across thousands of jurisdictions are the vendor's job — updates land automatically, are documented when they take effect, and never require me to redeploy",
-      "citations": []
+      "citations": [
+        {
+          "evidenceId": "taxjar-docs-27",
+          "quote": "You can use our API to get information on sales tax rates, categories or upload transactions."
+        },
+        {
+          "evidenceId": "taxjar-docs-35",
+          "quote": "Our platform automates the entire sales tax lifecycle, from calculations to filing, across all sales channels."
+        },
+        {
+          "evidenceId": "taxjar-gh-1",
+          "quote": "Shows the sales tax that should be collected for a given order."
+        }
+      ]
     },
     "productId": "taxjar",
     "storyId": "rate-rule-currency"
