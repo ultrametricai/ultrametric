@@ -803,9 +803,14 @@ export function parseArgs(argv: string[]): Args {
     if (a === '--process') args.process = true
     else if (a === '--bring-up') args.bringUp = true
     else if (a === '--dry-run') args.dryRun = true
-    else if (a === '--category') args.category = argv[++i]
-    else if (a === '--product') args.product = argv[++i]
-    else if (a === '--budget-urls') args.budgetUrls = Number(argv[++i])
+    else if (a === '--category' || a === '--product') {
+      const value = argv[++i]
+      if (!value?.trim() || value.startsWith('--')) {
+        throw new Error(`spike-engine: ${a} requires a value`)
+      }
+      if (a === '--category') args.category = value
+      else args.product = value
+    } else if (a === '--budget-urls') args.budgetUrls = Number(argv[++i])
     else if (a === '--issue-body') args.issueBody = argv[++i]
     else throw new Error(`spike-engine: unknown arg ${a}`)
   }

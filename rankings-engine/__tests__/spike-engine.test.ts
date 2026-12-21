@@ -233,6 +233,18 @@ describe('spike-engine cli + output', () => {
     expect(() => parseArgs(['--budget-urls', 'NaN'])).toThrow()
   })
 
+  it.each([
+    ['--product', []],
+    ['--product', ['']],
+    ['--product', ['--dry-run']],
+    ['--category', []],
+    ['--category', ['']],
+    ['--category', ['--dry-run']],
+  ] as const)('rejects an explicit %s without a value', (flag, suffix) => {
+    const argv = flag === '--product' ? ['--process', '--category', 'payments'] : ['--process']
+    expect(() => parseArgs([...argv, flag, ...suffix])).toThrow(`${flag} requires a value`)
+  })
+
   it('builds a bounded markdown issue body and validates the queue schema', () => {
     const queue = SpikeQueueSchema.parse({
       _comment: 'test',
