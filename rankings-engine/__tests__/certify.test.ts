@@ -238,6 +238,27 @@ describe('runCertify', () => {
     expect(reportTransportUnavailable(await certify(FULL_PASS_ROUTES))).toBe(false)
   })
 
+  it.each([429, 500, 503])('treats an all-HTTP %i sweep as inconclusive', async (status) => {
+    const report = await runCertify('https://acme.dev', {
+      fetcher: async () => ({ status, contentType: 'text/plain', body: 'temporarily unavailable', headers: {} }),
+    })
+    expect(report.level).toBeNull()
+    expect(reportTransportUnavailable(report)).toBe(true)
+  })
+
+  it('preserves certificates for mixed transient responses but not a definitive response', async () => {
+    const mixed = (definitive: boolean): CertifyFetcher => async (url) => {
+      if (url.endsWith('/llms.txt')) return { status: 429, contentType: 'text/plain', body: 'rate limited', headers: {} }
+      if (url.endsWith('/openapi.json')) return { status: 503, contentType: 'text/plain', body: 'unavailable', headers: {} }
+      if (definitive && url.endsWith('/robots.txt')) return { status: 404, contentType: 'text/plain', body: 'not found', headers: {} }
+      throw new Error('network unavailable')
+    }
+    const inconclusive = await runCertify('https://acme.dev', { fetcher: mixed(false) })
+    expect(reportTransportUnavailable(inconclusive)).toBe(true)
+    const conclusive = await runCertify('https://acme.dev', { fetcher: mixed(true) })
+    expect(reportTransportUnavailable(conclusive)).toBe(false)
+  })
+
   it('spot-checks structured errors off the spec servers[] and fails HTML error pages', async () => {
     const htmlError = {
       ...FULL_PASS_ROUTES,
