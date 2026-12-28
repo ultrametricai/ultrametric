@@ -8,6 +8,7 @@ import {
   LLMS_TXT_MIN_BYTES,
   mcpCandidates,
   mcpProtocolShaped,
+  reportTransportUnavailable,
   robotsBlocksAllAgents,
   runCertify,
   STRUCTURED_ERRORS_PROBE_PATH,
@@ -218,6 +219,25 @@ describe('runCertify', () => {
     expect(statusOf(await certify(routes), 'robots')).toBe('pass')
   })
 
+  it('does not grant a badge from an MCP 404 and rate-limited robots.txt', async () => {
+    const report = await certify({
+      'GET https://acme.dev/llms.txt': LLMS_OK,
+      'POST https://acme.dev/mcp': { status: 404, contentType: 'application/json', body: '{"jsonrpc":"2.0","id":1,"error":{"code":-32601,"message":"not found"}}' },
+      'GET https://acme.dev/robots.txt': { status: 429, contentType: 'text/html', body: '<html>rate limited</html>' },
+    })
+    expect(statusOf(report, 'mcp')).toBe('fail')
+    expect(statusOf(report, 'robots')).toBe('fail')
+    expect(report.level).toBeNull()
+  })
+
+  it('identifies an all-unreachable sweep as inconclusive, but not a received 404', async () => {
+    const report = await runCertify('https://acme.dev', { fetcher: async () => { throw new Error('network unavailable') } })
+    expect(report.level).toBeNull()
+    expect(reportTransportUnavailable(report)).toBe(true)
+    expect(reportTransportUnavailable(await certify({}))).toBe(false)
+    expect(reportTransportUnavailable(await certify(FULL_PASS_ROUTES))).toBe(false)
+  })
+
   it('spot-checks structured errors off the spec servers[] and fails HTML error pages', async () => {
     const htmlError = {
       ...FULL_PASS_ROUTES,
@@ -278,9 +298,17 @@ describe('pure helpers', () => {
     expect(robotsBlocksAllAgents('')).toBe(false)
   })
 
-  it('mcpProtocolShaped accepts jsonrpc bodies and 401 OAuth challenges only', () => {
+  it('mcpProtocolShaped accepts matching RPC replies and 401 OAuth challenges only', () => {
     const base = { status: 200, contentType: 'application/json', body: '', headers: {} }
-    expect(mcpProtocolShaped({ ...base, body: '{"jsonrpc":"2.0","error":{"code":-32000}}' })).toBe(true)
+    const reply = '{"jsonrpc":"2.0","id":1,"result":{"serverInfo":{"name":"acme"}}}'
+    expect(mcpProtocolShaped({ ...base, body: reply })).toBe(true)
+    expect(mcpProtocolShaped({ ...base, contentType: 'text/event-stream', body: `event: message\ndata: ${reply}\n\n` })).toBe(true)
+    expect(mcpProtocolShaped({ ...base, status: 400, body: '{"jsonrpc":"2.0","id":1,"error":{"code":-32000,"message":"protocol not supported"}}' })).toBe(true)
+    expect(mcpProtocolShaped({ ...base, status: 404, body: reply })).toBe(false)
+    expect(mcpProtocolShaped({ ...base, body: '{"jsonrpc":"2.0","error":{"code":-32000}}' })).toBe(false)
+    expect(mcpProtocolShaped({ ...base, body: '{"jsonrpc":"2.0","id":2,"result":{}}' })).toBe(false)
+    expect(mcpProtocolShaped({ ...base, body: '{"jsonrpc":"2.0","id":1,"error":{"code":-32601,"message":"method not found"}}' })).toBe(false)
+    expect(mcpProtocolShaped({ ...base, body: '{"note":"jsonrpc"}' })).toBe(false)
     expect(mcpProtocolShaped({ ...base, status: 401, headers: { 'www-authenticate': 'Bearer resource_metadata="x"' } })).toBe(true)
     expect(mcpProtocolShaped({ ...base, status: 401, body: '{"authorization_servers":["https://auth"]}' })).toBe(true)
     expect(mcpProtocolShaped({ ...base, status: 401, body: 'nope' })).toBe(false)
