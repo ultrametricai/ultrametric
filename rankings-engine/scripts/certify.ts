@@ -160,7 +160,30 @@ export function robotsBlocksAllAgents(body: string): boolean {
  * plain JSON or SSE-framed) or an auth-gated 401 that surfaces OAuth protected-resource
  * metadata — a live MCP server's challenge is itself proof the endpoint speaks the protocol. */
 export function mcpProtocolShaped(res: CertifyFetchResult): boolean {
-  if (res.body.includes('"jsonrpc"')) return true
+  const contentType = (res.contentType ?? '').toLowerCase()
+  if ((res.status >= 200 && res.status < 300) || res.status === 400) {
+    const bodies = contentType.includes('text/event-stream')
+      ? res.body.split(/\r?\n\r?\n/).map((event) =>
+          event.split(/\r?\n/).filter((line) => line.startsWith('data:'))
+            .map((line) => line.slice(5).trimStart()).join('\n'))
+      : contentType.includes('application/json') ? [res.body] : []
+    for (const body of bodies) {
+      try {
+        const reply = JSON.parse(body) as Record<string, unknown> | null
+        if (!reply || reply.jsonrpc !== '2.0' || reply.id !== 1) continue
+        const hasResult = Object.hasOwn(reply, 'result')
+        const hasError = Object.hasOwn(reply, 'error')
+        if (hasResult === hasError) continue
+        if (hasResult && res.status >= 200 && res.status < 300 &&
+            reply.result !== null && typeof reply.result === 'object' && !Array.isArray(reply.result)) return true
+        const error = reply.error as Record<string, unknown> | null | undefined
+        if (hasError && error && Number.isInteger(error.code) && typeof error.message === 'string' &&
+            error.code !== -32601) return true
+      } catch {
+        // Non-JSON or incomplete SSE event is not evidence of an initialize response.
+      }
+    }
+  }
   if (res.status === 401) {
     const challenge = res.headers['www-authenticate'] ?? ''
     if (/resource_metadata|oauth/i.test(challenge)) return true
@@ -371,8 +394,11 @@ async function checkRobots(ctx: CheckCtx): Promise<CertCheckResult> {
   const r = makeRecorder(ctx.fetcher, ctx.now)
   const url = `${ctx.origin}/robots.txt`
   const res = await r.fetch(url)
-  if (!res || res.status !== 200) {
+  if (res?.status === 404 || res?.status === 410) {
     return result('robots', 'pass', `no robots.txt at ${url} — nothing blocked`, r.requests)
+  }
+  if (!res || res.status !== 200) {
+    return result('robots', 'fail', `${url} could not be checked (${res ? `HTTP ${res.status}` : 'unreachable'})`, r.requests)
   }
   if (robotsBlocksAllAgents(res.body)) {
     return result('robots', 'fail', `${url} disallows everything for User-agent: *`, r.requests)
@@ -443,6 +469,12 @@ export function certificationLevel(checks: CertCheckResult[]): CertLevel | null 
     pass('robots') &&
     (pass('structured-errors') || by.get('structured-errors') === 'skip')
   return native ? 'agent-native' : 'agent-ready'
+}
+
+/** A sweep with no completed non-transient response cannot revoke an existing badge. */
+export function reportTransportUnavailable(report: CertReport): boolean {
+  const requests = report.checks.flatMap((check) => check.requests)
+  return requests.length > 0 && requests.every(({ status }) => status === null || status === 429 || status >= 500)
 }
 
 export const CERT_LEVEL_TITLES: Record<CertLevel, string> = {

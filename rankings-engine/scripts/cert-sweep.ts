@@ -27,7 +27,7 @@
 // The workflow commits the updated registry and reports.
 import fs from 'node:fs'
 import path from 'node:path'
-import { runCertify, type CertReport } from './certify'
+import { reportTransportUnavailable, runCertify, type CertReport } from './certify'
 import { certificationExpires, CertificationsArraySchema, type Certification } from '../../lib/certifications'
 import { ProductSchema } from '../../lib/schemas'
 import { DATA_DIR, readCategories, readJson, writeJson } from '../paths'
@@ -98,9 +98,9 @@ async function reverifyPass(): Promise<{ verified: number; renewed: number; remo
         continue
       }
       const report = await certifyOrNull(target)
-      if (!report) {
-        // Suite could not run at all (e.g. transient DNS failure) — never drop a certification
-        // on our own infrastructure hiccup; the entry still expires on schedule if this persists.
+      if (!report || reportTransportUnavailable(report)) {
+        // No usable response: preserve the prior report/date and let normal expiry apply.
+        console.log(`  KEEP ${cat.id}/${cert.productId}: sweep inconclusive (transport unavailable)`)
         kept.push(cert)
         continue
       }
