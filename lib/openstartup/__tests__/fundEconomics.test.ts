@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import {
   allocateCapitalCall,
+  dealByDealWaterfall,
   fundWaterfall,
   gpClawback,
   managementFeeSchedule,
+  type DealByDealInput,
   type FundTerms,
   type FundWaterfallInput,
   type FundWaterfallReport,
@@ -345,6 +347,328 @@ describe('fundWaterfall properties', () => {
   })
 })
 
+describe('dealByDealWaterfall: published examples', () => {
+  const lp = (commitment: number) => [{ id: 'lps', commitment }]
+  const deal = (id: string, date: string, amount: number) => ({ id, contributions: [{ date, amount }] })
+
+  describe('LeverVenture: $100 million in four deals, one written off', () => {
+    const input: DealByDealInput = {
+      terms: { preferredReturnPct: 8, catchUpPct: 80, carryPct: 20 },
+      partners: lp(100 * M),
+      investments: [
+        deal('A', '2025-01-01', 30 * M),
+        deal('B', '2025-01-01', 30 * M),
+        deal('C', '2025-01-01', 15 * M),
+        { ...deal('D', '2025-01-01', 25 * M), writeDowns: [{ date: '2029-01-01', amount: 25 * M }] },
+      ],
+      distributions: [
+        { investmentId: 'A', date: '2027-01-01', amount: 70 * M },
+        { investmentId: 'B', date: '2028-01-01', amount: 45 * M },
+        { investmentId: 'C', date: '2028-01-01', amount: 35 * M },
+      ],
+      escrowPct: 30,
+    }
+    const report = dealByDealWaterfall(input)
+
+    it('pays each deal its published tiers', () => {
+      const tiers = report.distributions.map((d) => [
+        d.returnOfCapital, d.preferredReturn, d.catchUp.limitedPartners, d.catchUp.carry, d.split.limitedPartners, d.split.carry, d.carry,
+      ])
+      expect(tiers).toEqual([
+        [30 * M, 4_992_000, 332_800, 1_331_200, 26_675_200, 6_668_800, 8 * M],
+        [30 * M, 7_791_360, 519_424, 2_077_696, 3_689_216, 922_304, 3 * M],
+        [15 * M, 3_895_680, 259_712, 1_038_848, 11_844_608, 2_961_152, 4 * M],
+      ])
+      expect(report.totals).toEqual({ contributed: 100 * M, limitedPartners: 135 * M, carry: 15 * M, profit: 50 * M })
+    })
+
+    it('claws back $5,000,000 after the ILPA release threshold clears the escrow', () => {
+      expect(report.distributions.map((d) => d.escrowed)).toEqual([2_400_000, 900_000, 1_200_000])
+      expect(report.distributions.map((d) => d.escrowReleased)).toEqual([0, 0, 4_500_000])
+      expect(report.escrow).toEqual({ balance: 0, released: true })
+      expect(report.clawback).toMatchObject({
+        carryEntitlement: 10 * M, limitedPartnerShortfall: 0, clawback: 5 * M, fromEscrow: 0, fromGeneralPartner: 5 * M,
+      })
+      expect(dealByDealWaterfall({ ...input, carryTaxes: 11 * M }).clawback.clawback).toBe(4 * M)
+    })
+
+    it('uses the published $4,500,000 escrow balance when commitments still prevent release', () => {
+      const held = dealByDealWaterfall({ ...input, partners: lp(150 * M) })
+      expect(held.escrow).toEqual({ balance: 4_500_000, released: false })
+      expect(held.clawback).toMatchObject({
+        clawback: 5 * M, fromEscrow: 4_500_000, fromGeneralPartner: 500_000,
+      })
+    })
+
+    it('matches the published European waterfall on the same cash flows', () => {
+      const whole = fundWaterfall({
+        terms: input.terms,
+        partners: input.partners,
+        contributions: [{ date: '2025-01-01', amount: 100 * M }],
+        distributions: [{ date: '2027-01-01', amount: 70 * M }, { date: '2028-01-01', amount: 80 * M }],
+      })
+      expect(whole.distributions[1]).toMatchObject({
+        returnOfCapital: 30 * M,
+        preferredReturn: 20_371_200,
+        catchUp: { limitedPartners: 1_358_080, carry: 5_432_320 },
+        split: { limitedPartners: 18_270_720, carry: 4_567_680 },
+      })
+    })
+  })
+
+  describe('Covercy: two $10 million deals at 8% simple with no catch-up', () => {
+    const input: DealByDealInput = {
+      terms: { preferredReturnPct: 8, compounding: 'simple', catchUpPct: 0, carryPct: 20 },
+      partners: lp(20 * M),
+      investments: [deal('A', '2025-01-01', 10 * M), deal('B', '2025-01-01', 10 * M)],
+      distributions: [{ investmentId: 'A', date: '2027-01-01', amount: 16 * M }, { investmentId: 'B', date: '2029-01-01', amount: 7 * M }],
+    }
+
+    it('pays the GP $880,000 on Deal A, all of it owed back after Deal B', () => {
+      const report = dealByDealWaterfall(input)
+      expect(report.distributions[0]).toMatchObject({
+        returnOfCapital: 10 * M, preferredReturn: 1.6 * M, split: { limitedPartners: 3.52 * M, carry: 880_000 },
+      })
+      expect(report.distributions[1]).toMatchObject({ limitedPartners: 7 * M, carry: 0 })
+      expect(report.totals.limitedPartners).toBe(22.12 * M)
+      expect(report.clawback).toMatchObject({ carryEntitlement: 0, clawback: 880_000 })
+    })
+
+    it('makes up a $3 million write-down before carry, with its preferred return', () => {
+      // The article charges preferred return on Deal A alone, for $280,000 of carry. § 14.3.1's
+      // contributions include the unrealized loss, so the ILPA terms charge it on $13 million:
+      // 16 − 13 − 2.08 = 0.92 to split.
+      const [a, b] = input.investments
+      const report = dealByDealWaterfall({
+        ...input, investments: [a!, { ...b!, writeDowns: [{ date: '2026-12-31', amount: 3 * M }] }], distributions: [input.distributions[0]!],
+      })
+      expect(report.distributions[0]).toMatchObject({
+        capitalBase: 13 * M, returnOfCapital: 13 * M, preferredReturn: 2.08 * M, split: { limitedPartners: 736_000, carry: 184_000 },
+      })
+    })
+  })
+
+  it("O'Connell: $600,000 of carry, $180,000 in escrow, and a $200,000 clawback", () => {
+    const input: DealByDealInput = {
+      terms: { preferredReturnPct: 8, compounding: 'simple', catchUpPct: 100, carryPct: 20 },
+      partners: lp(10 * M),
+      investments: [deal('A', '2026-01-01', 5 * M), deal('B', '2026-01-01', 5 * M)],
+      distributions: [{ investmentId: 'A', date: '2027-01-01', amount: 8 * M }, { investmentId: 'B', date: '2028-01-01', amount: 4 * M }],
+      escrowPct: 30,
+    }
+    const report = dealByDealWaterfall(input)
+    expect(report.distributions[0]).toMatchObject({
+      preferredReturn: 400_000, catchUp: { carry: 100_000 }, split: { limitedPartners: 2 * M, carry: 500_000 }, limitedPartners: 7.4 * M, escrowed: 180_000,
+    })
+    expect(report.distributions[1]!.escrowReleased).toBe(180_000)
+    expect(report.clawback).toMatchObject({ carryEntitlement: 400_000, clawback: 200_000, fromEscrow: 0, fromGeneralPartner: 200_000 })
+    // The published repayment assumes escrow remains held through the clawback.
+    const held = dealByDealWaterfall({ ...input, partners: lp(12 * M) })
+    expect(held.clawback).toMatchObject({ clawback: 200_000, fromEscrow: 180_000, fromGeneralPartner: 20_000 })
+  })
+
+  it('Umbrex: $1,000,000 of carry on the first deal, all owed back after the second', () => {
+    const report = dealByDealWaterfall({
+      terms: { preferredReturnPct: 8, catchUpPct: 100, carryPct: 20 },
+      partners: lp(20 * M),
+      investments: [deal('A', '2025-01-01', 10 * M), deal('B', '2025-01-01', 10 * M)],
+      distributions: [{ investmentId: 'A', date: '2026-01-01', amount: 15 * M }, { investmentId: 'B', date: '2027-01-01', amount: 2 * M }],
+      escrowPct: 30,
+    })
+    expect(report.distributions[0]).toMatchObject({
+      preferredReturn: 800_000, catchUp: { carry: 200_000 }, split: { limitedPartners: 3.2 * M, carry: 800_000 }, limitedPartners: 14 * M, escrowed: 300_000,
+    })
+    expect(report.clawback).toMatchObject({ carryEntitlement: 0, clawback: M, fromEscrow: 300_000, fromGeneralPartner: 700_000 })
+  })
+})
+
+describe('dealByDealWaterfall over time', () => {
+  const terms: FundTerms = { preferredReturnPct: 0, catchUpPct: 100, carryPct: 20 }
+  const partners = [{ id: 'lp', commitment: 1000 }]
+  const at = (date: string, amount: number) => ({ date, amount })
+
+  it('makes up a realized loss and expenses before a later winner pays carry', () => {
+    const report = dealByDealWaterfall({
+      terms, partners,
+      investments: [{ id: 'loser', contributions: [at('2025-01-01', 100)] }, { id: 'winner', contributions: [at('2025-01-01', 100)] }],
+      expenses: [at('2025-01-01', 10)],
+      distributions: [{ investmentId: 'loser', ...at('2026-01-01', 40) }, { investmentId: 'winner', ...at('2027-01-01', 200) }],
+    })
+    // 240 received against 210 contributed: 30 of profit, 6 of carry.
+    expect(report.distributions.map((d) => [d.capitalBase, d.returnOfCapital, d.carry])).toEqual([[110, 40, 0], [210, 170, 6]])
+    expect(report.clawback.clawback).toBe(0)
+  })
+
+  it('pays the limited partners alone after a reversed write-down leaves the GP ahead', () => {
+    const investments = [
+      { id: 'a', contributions: [at('2025-01-01', 100)] },
+      { id: 'b', contributions: [at('2025-01-01', 100)], writeDowns: [at('2025-06-01', 50), at('2026-06-01', 0)] },
+      { id: 'c', contributions: [at('2025-01-01', 100)] },
+    ]
+    const report = dealByDealWaterfall({
+      terms, partners, investments,
+      distributions: [
+        { investmentId: 'a', ...at('2026-01-01', 200) },
+        { investmentId: 'c', ...at('2027-01-01', 100) },
+        { investmentId: 'b', ...at('2028-01-01', 100) },
+        { investmentId: 'b', ...at('2028-02-01', 40) },
+      ],
+    })
+    // a: base 150, excess 50, carry 10. c: the loss is gone, base 200, and 50 of the 100 is
+    // returned capital, so the excess is 100 and carry reaches 20. b returns 50 of its cost at
+    // par and the other 50 is owed again: base 300, 100 paid, so nothing new to share. The last
+    // 40 is all profit: the excess is 140 and carry 28.
+    expect(report.distributions.map((d) => d.capitalBase)).toEqual([150, 200, 300, 300])
+    expect(report.distributions.map((d) => d.returnOfCapital)).toEqual([150, 50, 100, 0])
+    expect(report.distributions.map((d) => d.carry)).toEqual([10, 10, 0, 8])
+    expect(report.totals.carry).toBe(28)
+  })
+
+  it('charges a late write-down its preferred return from the funding date', () => {
+    // a returns 100 of cost and 10 of preferred return; full catch-up makes carry 20% of 100.
+    const report = dealByDealWaterfall({
+      terms: { ...terms, preferredReturnPct: 10 }, partners,
+      investments: [
+        { id: 'a', contributions: [at('2025-01-01', 100)] },
+        { id: 'b', contributions: [at('2025-01-01', 100)], writeDowns: [at('2026-06-01', 100)] },
+      ],
+      distributions: [{ investmentId: 'a', ...at('2026-01-01', 200) }, { investmentId: 'a', ...at('2027-01-01', 150) }],
+    })
+    expect(report.distributions[0]).toMatchObject({ preferredReturn: 10, carry: 20 })
+    // Two years at 10% on b's 100 is 21. 350 received less 200 of base is 150, so carry is 30.
+    expect(report.distributions[1]).toMatchObject({ returnOfCapital: 100, preferredReturn: 21, carry: 10 })
+  })
+
+  it('releases escrow on the last payout if it meets the threshold', () => {
+    const input: DealByDealInput = {
+      terms, partners: [{ id: 'lp', commitment: 200 }], escrowPct: 30,
+      investments: [{ id: 'a', contributions: [at('2025-01-01', 100)] }, { id: 'b', contributions: [at('2025-01-01', 100)] }],
+      distributions: [
+        { investmentId: 'a', ...at('2026-01-01', 200) }, // 180 to the LP, below 200
+        { investmentId: 'b', ...at('2027-01-01', 200) }, // the LP now has 360
+      ],
+    }
+    const report = dealByDealWaterfall(input)
+    expect(report.distributions.map((d) => [d.carry, d.escrowed, d.escrowReleased])).toEqual([[20, 6, 0], [20, 6, 12]])
+    expect(report.escrow).toEqual({ balance: 0, released: true })
+    expect(dealByDealWaterfall({ ...input, escrowPct: 0 }).escrow).toEqual({ balance: 0, released: false })
+    const later = dealByDealWaterfall({
+      ...input,
+      distributions: [...input.distributions, { investmentId: 'b', ...at('2028-01-01', 50) }],
+    })
+    expect(later.distributions.at(-1)).toMatchObject({ carry: 10, escrowed: 0, escrowReleased: 0 })
+  })
+})
+
+describe('dealByDealWaterfall properties', () => {
+  const random = rng(20261231)
+  const pick = <T,>(xs: readonly T[]) => xs[Math.floor(random() * xs.length)]!
+  const iso = (days: number) => new Date(Date.UTC(2024, 1, 29) + days * 86_400_000).toISOString().slice(0, 10)
+  const amount = (max: number) => Math.round(random() * max * 100) / 100
+  const cases = Array.from({ length: 300 }, () => {
+    const investments = Array.from({ length: 1 + Math.floor(random() * 4) }, (_, k) => {
+      const first = 1 + amount(1e6)
+      return {
+        id: `deal-${k}`,
+        contributions: [{ date: iso(Math.floor(random() * 700)), amount: first }, { date: iso(700 + Math.floor(random() * 1500)), amount: amount(1e5) }],
+        writeDowns: random() < 0.4 ? [{ date: iso(800), amount: first / 2 }, { date: iso(1800), amount: pick([0, first]) }] : undefined,
+      }
+    })
+    const input: DealByDealInput = {
+      terms: {
+        preferredReturnPct: pick([0, 6, 8]), compounding: pick(['annual', 'simple'] as const), catchUpPct: pick([0, 50, 80, 100]), carryPct: pick([0, 15, 20]),
+      },
+      partners: [{ id: 'gp', commitment: amount(1e4), affiliated: true }, { id: 'lp-1', commitment: 1 + amount(1e6) }, { id: 'lp-2', commitment: amount(1e6) }],
+      investments,
+      expenses: [{ date: iso(Math.floor(random() * 900)), amount: amount(5e4) }],
+      distributions: Array.from({ length: 1 + Math.floor(random() * 6) }, () => ({
+        investmentId: pick(investments).id, date: iso(700 + Math.floor(random() * 2500)), amount: amount(1.5e6),
+      })),
+      escrowPct: pick([0, 30, 100]),
+    }
+    return { input, report: dealByDealWaterfall(input) }
+  })
+
+  it('pays out exactly each distribution and never a negative amount', () => {
+    for (const { report } of cases) {
+      for (const d of report.distributions) {
+        const lp = [d.returnOfCapital, d.preferredReturn, d.catchUp.limitedPartners, d.split.limitedPartners]
+        expect(total(lp)).toBe(cents(d.limitedPartners))
+        expect(total([d.catchUp.carry, d.split.carry])).toBe(cents(d.carry))
+        expect(total([d.affiliated, d.limitedPartners, d.carry])).toBe(cents(d.amount))
+        expect(Math.min(...lp, d.catchUp.carry, d.split.carry, d.affiliated, d.escrowed, d.escrowReleased)).toBeGreaterThanOrEqual(0)
+      }
+      expect(total(report.distributions.map((d) => d.escrowed)) - total(report.distributions.map((d) => d.escrowReleased))).toBe(cents(report.escrow.balance))
+      expect(cents(report.clawback.fromEscrow) + cents(report.clawback.fromGeneralPartner)).toBe(cents(report.clawback.clawback))
+    }
+  })
+
+  it('never lets carry pass carryPct of the distributions above the tier 1 contributions', () => {
+    let atLimit = 0
+    for (const { input, report } of cases) {
+      let received = 0
+      let carry = 0
+      for (const d of report.distributions) {
+        received += d.limitedPartners + d.carry
+        carry += d.carry
+        const limit = (input.terms.carryPct / 100) * (received - d.capitalBase)
+        if (d.carry > 0) expect(carry).toBeLessThanOrEqual(limit + 0.02)
+        if (d.split.carry > 0 && input.terms.catchUpPct > 0) {
+          expect(Math.abs(carry - limit)).toBeLessThanOrEqual(0.02)
+          atLimit++
+        }
+      }
+    }
+    expect(atLimit).toBeGreaterThan(50)
+  })
+
+  it('equals fundWaterfall when the fund holds one investment', () => {
+    for (const { input } of cases) {
+      const contributions = [...input.expenses!, ...input.investments.flatMap((i) => i.contributions)]
+      const first = contributions.map((c) => c.date).sort()[0]!
+      const distributions = input.distributions.filter((d) => d.date >= first)
+      const one = dealByDealWaterfall({
+        ...input, expenses: [], investments: [{ id: 'only', contributions }], distributions: distributions.map((d) => ({ ...d, investmentId: 'only' })),
+      })
+      const whole = fundWaterfall({ terms: input.terms, partners: input.partners, contributions, distributions })
+      one.distributions.forEach((d, k) => {
+        const w = whole.distributions[k]!
+        for (const [x, y] of [[d.returnOfCapital, w.returnOfCapital], [d.preferredReturn, w.preferredReturn], [d.carry, w.carry]]) {
+          expect(Math.abs(x! - y!)).toBeLessThanOrEqual(0.03)
+        }
+      })
+    }
+  })
+
+  it.each([[0, 0], [8, 50], [8, 100]])('pays a $3 profit the same in one row or 100, at %i% preferred and %i% catch-up', (preferredReturnPct, catchUpPct) => {
+    const run = (profits: number[]) =>
+      dealByDealWaterfall({
+        terms: { preferredReturnPct, catchUpPct, carryPct: 20 },
+        partners: [{ id: 'lp', commitment: 100 }],
+        investments: [{ id: 'a', contributions: [{ date: '2025-01-01', amount: 100 }] }],
+        distributions: [100 + preferredReturnPct, ...profits].map((x) => ({ investmentId: 'a', date: '2026-01-01', amount: x })),
+        escrowPct: 30,
+      })
+    const one = run([3])
+    const split = run(Array.from({ length: 100 }, () => 0.03))
+    expect(split.totals).toEqual(one.totals)
+    expect(split.clawback.clawback).toBe(0)
+  })
+
+  it('pays the same carry when a distribution is split into rows', () => {
+    for (const { input, report } of cases.slice(0, 100)) {
+      const split = dealByDealWaterfall({
+        ...input,
+        distributions: input.distributions.flatMap((d) => {
+          const part = Math.floor(cents(d.amount) / 7) / 100
+          return [...Array.from({ length: 6 }, () => ({ ...d, amount: part })), { ...d, amount: (cents(d.amount) - 6 * cents(part)) / 100 }]
+        }),
+      })
+      expect(Math.abs(split.totals.carry - report.totals.carry)).toBeLessThanOrEqual(0.05)
+    }
+  })
+})
+
 describe('managementFeeSchedule', () => {
   const base = { commitmentPeriodRatePct: 2, postCommitmentRatePct: 2, postCommitmentBase: 'commitments' as const }
 
@@ -469,6 +793,22 @@ describe('input checks', () => {
   it.each(bad)('rejects %s', (_, change, message) => {
     expect(() => fundWaterfall({ ...input, ...change })).toThrow(RangeError)
     expect(() => fundWaterfall({ ...input, ...change })).toThrow(message)
+  })
+
+  it('rejects deal inputs that cannot be placed', () => {
+    const deal: DealByDealInput = {
+      terms: input.terms, partners: input.partners,
+      investments: [{ id: 'a', contributions: [{ date: '2025-01-01', amount: 100 }] }],
+      distributions: [{ investmentId: 'a', date: '2026-01-01', amount: 100 }],
+    }
+    const a = deal.investments[0]!
+    const run = (change: Partial<DealByDealInput>) => () => dealByDealWaterfall({ ...deal, ...change })
+    expect(run({ distributions: [{ investmentId: 'z', date: '2026-01-01', amount: 1 }] })).toThrow(/unknown investment/)
+    expect(run({ distributions: [{ investmentId: 'a', date: '2024-01-01', amount: 1 }] })).toThrow(/before its first contribution/)
+    expect(run({ investments: [{ ...a, writeDowns: [{ date: '2025-02-01', amount: 101 }] }] })).toThrow(/exceeds the cost/)
+    expect(run({ investments: [a, a] })).toThrow(/once/)
+    expect(run({ asOf: '2025-06-01' })).toThrow(/asOf/)
+    expect(run({ investments: [], distributions: [] })).toThrow(/at least one contribution/)
   })
 
   it('rejects inconsistent fee, call and clawback inputs', () => {

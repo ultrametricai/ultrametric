@@ -109,7 +109,7 @@ lines; edit the map, rerun the script.
 | [Unit economics](#unit-economics) | LTV/CAC, MRR movement, burn multiple, Rule of 40, magic number | Track runway · Send the board financial report · Prepare a board meeting · Save a churning customer · Roll out a pricing change | Skok; Sacks; Feld; O'Driscoll (all verified 2026-10-14) | verified; benchmarks are inputs |
 | [Deferred revenue (subscriptions)](#deferred-revenue-subscriptions) | Straight-line day-count recognition, plan-change proration | Bookkeeping close · Set up subscription billing · Roll out a pricing change | Stripe revenue-recognition subscription examples | verified; ASC 606 judgment excluded |
 | [Stock-based compensation expense](#stock-based-compensation-expense) | ASC 718 grant-date fair value, period expense, option roll-forward, disclosure tables; IFRS 2 differences flagged | Bookkeeping close · Administer an employee equity plan · Prepare for and complete an external financial audit | ASC 718-20-55 illustrations via Grant Thornton (2019); SAB 110 | verified; valuation inputs and policy elections are the preparer's |
-| [Venture fund economics](#venture-fund-economics) | Whole-fund distribution waterfall, GP clawback, management fee installments with offsets, capital calls with excused LPs | Run the fund back office | ILPA model LPA terms and sample letter; EisnerAmper; FundCount; O'Connell; AngelList | verified + property-tested; the partnership agreement controls |
+| [Venture fund economics](#venture-fund-economics) | Whole-fund and deal-by-deal distribution waterfalls, carry escrow, GP clawback, management fee installments with offsets, capital calls with excused LPs | Run the fund back office | ILPA model LPAs and sample letter; EisnerAmper; FundCount; LeverVenture; Covercy; Umbrex; O'Connell; AngelList | verified + property-tested; the partnership agreement controls |
 
 ## Module registry
 
@@ -1689,6 +1689,7 @@ and each partner's share of a capital call. The
 | Function | Inputs | Returns |
 | --- | --- | --- |
 | `fundWaterfall` | preferred return and compounding, catch-up, carry; partners and commitments; dated contributions and distributions | each distribution by tier, cumulative totals per partner, carry as a share of profit, unreturned capital and unpaid preferred return |
+| `dealByDealWaterfall` | the same terms and partners; each investment's contributions and write-downs; fund expenses; each distribution's investment; escrow percentage; taxes on the carry | each distribution by tier with its capital base and escrow, the escrow balance, and the whole-fund clawback split between escrow and the GP |
 | `gpClawback` | contributions, distributions, preferred return accrued, carry received and taxes on it, carry and catch-up | the carry the terms allow, excess carry, the limited partners' shortfall and the amount owed back |
 | `managementFeeSchedule` | commitments, both rates, the later base, installments a year, offset percentage; each installment's net invested capital and fee income | gross fee, offset and net fee per installment, credit carried forward |
 | `allocateCapitalCall` | the amount; each partner's commitment, prior contributions, affiliation and excuse status; the limit on additional calls | original and additional call per partner, remaining commitments, any shortfall |
@@ -1706,6 +1707,18 @@ Payments are whole cents, and amounts shared between partners use the largest re
 The catch-up and carry split round cumulative payments. Revised calls for an excused LP's share go to
 the other limited partners.
 
+`dealByDealWaterfall` follows the ILPA deal-by-deal model agreement. Before the GP shares in an
+investment's proceeds, the limited partners recover the cost of that investment, of every
+investment already realized, the unrealized losses on the rest, and fund expenses, with the
+preferred return on all of it since funding. The tiers are cumulative across investments, so a
+loss is made up out of the next winner. Enter only proceeds from actual dispositions. If a
+write-down reverses and the GP has been paid ahead, the limited partners take everything until
+the ratio is restored. Escrow releases on the payout that brings their receipts to commitments
+plus preferred return on all contributions. The clawback estimate uses the available escrow
+balance and actual cash flows. Interim asset valuations and final liquidation settlement
+require separate calculations. Where an agreement lets every deal stand alone, run
+`fundWaterfall` on each deal.
+
 The clawback is the greater of the excess carry and the limited partners' shortfall, capped
 at the carry received less taxes on it. The carry allowed on a cumulative profit P with
 preferred return A is the lesser of k × P and c × (P − A), or k × (P − A) without a catch-up.
@@ -1715,20 +1728,29 @@ years later, at 8% compounded annually with 20% carry. The preferred return is
 100 × (1.08^5 − 1) = $46.93 million. A full catch-up pays the GP $11.73 million and the last
 $1.33 million splits 80/20, so the GP has $12.0 million; at a 50% catch-up it has
 $6.5 million, and with none $2.6 million. `lib/openstartup/__tests__/fundEconomics.test.ts`
-replays the published table at five outcomes and four catch-up terms, EisnerAmper's
+replays the published table at five outcomes and four catch-up terms, LeverVenture's four deals
+under both waterfalls, Covercy's and Umbrex's two-deal funds, EisnerAmper's
 distribution with a GP commitment, O'Connell's two exits and $200,000 clawback, AngelList's
 two distributions without a preferred return, its management fees and its capital calls, and the
 ILPA sample letter's 50% fee offset.
 
-**Honesty boundaries.** The partnership agreement and side letters control every term. The
-waterfall is whole-fund: deal-by-deal carry, tiered carry, escrow, recycling, recallable and
-tax distributions are not modeled. All limited partners share in proportion to their
+**Honesty boundaries.** The partnership agreement and side letters control every term. Tiered
+carry, recycling, recallable and tax distributions are not modeled, and write-downs follow the
+GP's valuations. All limited partners share in proportion to their
 commitments, so a fund with excused, defaulted or fee-exempt partners needs a waterfall per
 partner. Partial first and last fee periods are not prorated. Whether a partner may be
 excused, and which fee income is credited, are legal determinations. Every result carries
 `needsReview`; no call, fee or distribution is authorized.
 
-**Sources.** ILPA Model Limited Partnership Agreement (Whole of Fund), Term Sheet, July 2020
+**Sources.** ILPA Model Limited Partnership Agreement (Deal-by-Deal Waterfall), July 2020
+(https://ilpa.org/wp-content/uploads/2020/07/ILPA-Model-Limited-Parnership-Agreement-Deal-By-Deal.pdf) ·
+LeverVenture, "European Waterfall vs American Waterfall: Worked Example"
+(https://www.leverventure.com/insights/growth-equity/european-and-american-waterfalls) ·
+Covercy, "What's the difference between an American and a European waterfall?"
+(https://www.covercy.com/learn/american-vs-european-waterfall/) · Umbrex, "Deal-by-Deal
+Distribution Waterfall"
+(https://umbrex.com/resources/frameworks/private-equity-frameworks/deal-by-deal-distribution-waterfall/) ·
+ILPA Model Limited Partnership Agreement (Whole of Fund), Term Sheet, July 2020
 (https://ilpa.org/wp-content/uploads/2020/07/ILPA-Model-LPA-Term-Sheet-WOF-Version.pdf) ·
 ILPA, Capital Calls & Distribution Notices, version 1.1
 (https://ilpa.org/wp-content/uploads/2019/05/ILPA-Best-Practices-Capital-Calls-Distribution-Notices_Version-1.1.pdf) ·
@@ -1787,8 +1809,8 @@ books.
 
 State payroll, complete option withholding, and final-paycheck calculations remain outside
 the current federal examples. Extensions require dated jurisdiction law rules and cited
-worked examples before implementation. Fund economics cover a whole-fund waterfall; deal-by-deal
-carry, tiered carry and per-partner side letters are not modeled.
+worked examples before implementation. Fund economics do not model tiered carry,
+recycled proceeds or per-partner side letters.
 
 The module admission requirements below apply to each extension. A workflow step without
 supported arithmetic stays in the process or law-rule layer. Judgment, legal interpretation,
