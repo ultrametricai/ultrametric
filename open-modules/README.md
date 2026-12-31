@@ -1711,13 +1711,13 @@ the other limited partners.
 investment's proceeds, the limited partners recover the cost of that investment, of every
 investment already realized, the unrealized losses on the rest, and fund expenses, with the
 preferred return on all of it since funding. The tiers are cumulative across investments, so a
-loss is made up out of the next winner. An investment counts as realized from its first
-distribution. If a write-down reverses and the GP has been paid ahead, the limited partners take
-everything until the ratio is restored. Escrow holds a share of the carry until they have
-received their commitments plus the preferred return on all contributions, and it pays the
-clawback first. For an interim clawback test, add a distribution of each remaining investment's
-value on the test date. Where an agreement lets every deal stand alone, run `fundWaterfall` on
-each deal.
+loss is made up out of the next winner. Enter only proceeds from actual dispositions. If a
+write-down reverses and the GP has been paid ahead, the limited partners take everything until
+the ratio is restored. Escrow releases on the payout that brings their receipts to commitments
+plus preferred return on all contributions. The clawback estimate uses the available escrow
+balance and actual cash flows. Interim asset valuations and final liquidation settlement
+require separate calculations. Where an agreement lets every deal stand alone, run
+`fundWaterfall` on each deal.
 
 The clawback is the greater of the excess carry and the limited partners' shortfall, capped
 at the carry received less taxes on it. The carry allowed on a cumulative profit P with

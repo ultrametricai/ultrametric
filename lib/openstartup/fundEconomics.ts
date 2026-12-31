@@ -14,8 +14,7 @@
 // - ILPA Model Limited Partnership Agreement (Deal-by-Deal Waterfall), July 2020
 //   (https://ilpa.org/wp-content/uploads/2020/07/ILPA-Model-Limited-Parnership-Agreement-Deal-By-Deal.pdf,
 //   read 2026-12-31): § 1.1 Disposition, Preferred Return, Realized Investment and Unrealized
-//   Loss, § 14.3 the tiers, § 14.7.1 and § 14.7.2 the final and interim clawbacks, § 14.7.3 the
-//   escrow.
+//   Loss, § 14.3 the tiers, § 14.7.1 the clawback, and § 14.7.3 the escrow.
 // - LeverVenture, "European Waterfall vs American Waterfall: Worked Example"
 //   (https://www.leverventure.com/insights/growth-equity/european-and-american-waterfalls, read
 //   2026-12-31): a $100 million fund with four deals, one written off, and a $5 million clawback.
@@ -464,6 +463,7 @@ export interface FundInvestment {
 }
 
 export interface DealDistribution extends FundCashFlow {
+  /** The investment sold or otherwise disposed of to generate these proceeds. */
   investmentId: string
 }
 
@@ -476,7 +476,7 @@ export interface DealByDealInput {
   distributions: DealDistribution[]
   /** Percentage of carry held in escrow (default 0; ILPA brackets 30). */
   escrowPct?: number
-  /** Taxes paid or payable on the carry, which cap the clawback. Default 0. */
+  /** Taxes paid or payable on the carry, net of any tax benefit from repayment. Default 0. */
   carryTaxes?: number
   /** ISO date for the escrow and clawback figures (default: the last cash flow). */
   asOf?: string
@@ -522,7 +522,7 @@ export interface DealByDealReport {
   /** The limited partners' and GP's totals. Affiliated partners are excluded. */
   totals: { contributed: number; limitedPartners: number; carry: number; profit: number }
   escrow: { balance: number; released: boolean }
-  /** gpClawback on the whole fund at asOf, as if every investment still held were worth nothing. */
+  /** Clawback exposure from actual cash flows through asOf. Includes no value for unsold assets. */
   clawback: ClawbackReport & {
     /** Preferred return accrued on all contributions, given what the limited partners received. */
     preferredReturnAccrued: number
@@ -540,7 +540,7 @@ export interface DealByDealReport {
  * passes four tiers, all cumulative across the fund's investments:
  * 1. To them until they have the contributions that funded this investment, "each Realized
  *    Investment", "aggregate Unrealized Losses" and fund expenses. An investment counts as
- *    realized from its first distribution, because a Disposition covers "all or a portion" of it.
+ *    realized from its first disposition, which can be the sale of part of the investment.
  * 2. To them until they have the preferred return on those contributions, from the date of each.
  *    An investment that enters the base late brings its return since it was funded.
  * 3. To the GP until it holds carryPct of all distributions above the tier 1 contributions.
@@ -550,10 +550,10 @@ export interface DealByDealReport {
  * 4. carryPct to the GP and the rest to the limited partners.
  *
  * § 14.7.3 holds escrowPct of the carry until the limited partners have received their
- * commitments plus the preferred return on all contributions. The test looks at distributions
- * already received, so it is applied before each distribution. § 14.7.1 then tests the whole
- * fund, and escrow pays first. For the interim test of § 14.7.2, add a distribution of each
- * remaining investment's value on the test date.
+ * commitments plus the preferred return on all contributions. Escrow releases on the payout
+ * that meets that threshold. The § 14.7.1 cash-flow estimate tests the whole fund and applies
+ * the escrow balance first. Valuing holdings for an interim clawback and final liquidation
+ * settlement require separate calculations.
  *
  * An agreement where every deal stands alone, with no make-up of other deals' losses, is
  * fundWaterfall run on each deal.
@@ -667,13 +667,6 @@ export function dealByDealWaterfall(input: DealByDealInput): DealByDealReport {
     if (upTo(deal.cost, flow.time).length === 0) fail(`${deal.id}: a distribution comes before its first contribution`)
     deal.realizedAt = Math.min(deal.realizedAt, flow.time)
 
-    let escrowReleased = 0
-    if (!released && distributed - carried >= lpCommitment + toCents(fundPreferredReturn(flow.date), 'preferred return')) {
-      released = true
-      escrowReleased = escrow
-      escrow = 0
-    }
-
     const forLps = lpPart(flow.cents)
     let left = forLps
     const pay = (amount: number) => {
@@ -707,7 +700,7 @@ export function dealByDealWaterfall(input: DealByDealInput): DealByDealReport {
     const escrowed = released ? 0 : Math.round((carried + rowCarry) * escrowRate) - Math.round(carried * escrowRate)
     carried += rowCarry
     escrow += escrowed
-    rows.push({
+    const row: DealDistributionRow = {
       date: flow.date,
       investmentId: deal.id,
       amount: dollars(flow.cents),
@@ -720,8 +713,16 @@ export function dealByDealWaterfall(input: DealByDealInput): DealByDealReport {
       limitedPartners: dollars(forLps - rowCarry),
       carry: dollars(rowCarry),
       escrowed: dollars(escrowed),
-      escrowReleased: dollars(escrowReleased),
-    })
+      escrowReleased: 0,
+    }
+    rows.push(row)
+    const lpReceipts = distributed - carried
+    if (escrowRate > 0 && !released && lpReceipts >= lpCommitment &&
+        lpReceipts - lpCommitment >= toCents(fundPreferredReturn(flow.date), 'preferred return')) {
+      released = true
+      row.escrowReleased = dollars(escrow)
+      escrow = 0
+    }
   }
 
   const contributed = sum(contributions.map((f) => f.cents))
@@ -756,7 +757,8 @@ export function dealByDealWaterfall(input: DealByDealInput): DealByDealReport {
     needsReview: true,
     notes: [
       'The partnership agreement controls which losses and expenses are made up before carry, the escrow terms and when the clawback is tested. Write-downs follow the GP\'s valuations.',
-      'Every distribution counts as a realization of its investment, so ordinary dividends, tax distributions and recycled proceeds need separate treatment.',
+      'Enter proceeds from actual investment dispositions. Ordinary dividends, tax distributions and recycled proceeds need separate treatment.',
+      'Clawback exposure uses actual cash flows. Interim valuations and the final liquidation settlement are outside this calculation.',
       'Partners share in every investment in proportion to their commitments. Excused investments and side letters need a waterfall per partner.',
     ],
   }
