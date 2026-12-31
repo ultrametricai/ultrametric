@@ -1,6 +1,7 @@
-// Venture fund economics: the whole-fund distribution waterfall (return of capital,
-// preferred return, GP catch-up, carried interest split), the clawback test, management
-// fee installments with offsets, and pro rata capital calls with excused partners.
+// Venture fund economics: the whole-fund and deal-by-deal distribution waterfalls (return of
+// capital, preferred return, GP catch-up, carried interest split), carry escrow and the clawback
+// test, management fee installments with offsets, and pro rata capital calls with excused
+// partners.
 //
 // This is the fund's own waterfall, between its limited partners and its general partner.
 // waterfall.ts is the portfolio company's, between its shareholders.
@@ -10,6 +11,20 @@
 //   (https://ilpa.org/wp-content/uploads/2020/07/ILPA-Model-LPA-Term-Sheet-WOF-Version.pdf,
 //   read 2026-12-30): Preferred Return, Distributions/Waterfall, Management Fee, Management
 //   Fee Offset, General Partner Clawback, and the excused-investor drawdown terms.
+// - ILPA Model Limited Partnership Agreement (Deal-by-Deal Waterfall), July 2020
+//   (https://ilpa.org/wp-content/uploads/2020/07/ILPA-Model-Limited-Parnership-Agreement-Deal-By-Deal.pdf,
+//   read 2026-12-31): § 1.1 Disposition, Preferred Return, Realized Investment and Unrealized
+//   Loss, § 14.3 the tiers, § 14.7.1 and § 14.7.2 the final and interim clawbacks, § 14.7.3 the
+//   escrow.
+// - LeverVenture, "European Waterfall vs American Waterfall: Worked Example"
+//   (https://www.leverventure.com/insights/growth-equity/european-and-american-waterfalls, read
+//   2026-12-31): a $100 million fund with four deals, one written off, and a $5 million clawback.
+// - Covercy, "What's the difference between an American and a European waterfall?"
+//   (https://www.covercy.com/learn/american-vs-european-waterfall/, read 2026-12-31): two deals
+//   with no catch-up.
+// - Umbrex, "Deal-by-Deal Distribution Waterfall"
+//   (https://umbrex.com/resources/frameworks/private-equity-frameworks/deal-by-deal-distribution-waterfall/,
+//   read 2026-12-31): $1 million of carry on the first deal, 30% of it in escrow, all owed back.
 // - ILPA, "Capital Calls & Distribution Notices" best practices, version 1.1
 //   (https://ilpa.org/wp-content/uploads/2019/05/ILPA-Best-Practices-Capital-Calls-Distribution-Notices_Version-1.1.pdf,
 //   read 2026-12-30): the sample letter's fee offset, $3,000,000 gross less 50% of
@@ -340,7 +355,7 @@ export function fundWaterfall(input: FundWaterfallInput): FundWaterfallReport {
     needsReview: true,
     notes: [
       'The partnership agreement controls the tiers, the preferred return convention and what counts as a contribution.',
-      'Whole-fund waterfall: carry is paid only after all contributions to date and the preferred return on them. Deal-by-deal carry, carry escrow, recallable distributions and tax distributions are not modeled.',
+      'Whole-fund waterfall: carry is paid only after all contributions to date and the preferred return on them. Recallable distributions and tax distributions are not modeled.',
       'Partners share in proportion to their commitments. Side letters, defaults and excused investments need a waterfall per partner.',
     ],
   }
@@ -430,6 +445,319 @@ export function gpClawback(input: ClawbackInput): ClawbackReport {
     needsReview: true,
     notes: [
       'The partnership agreement controls when the clawback is tested, who guarantees it and how taxes are counted. An escrow, if there is one, pays first.',
+    ],
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Deal-by-deal waterfall
+// ---------------------------------------------------------------------------
+
+export interface FundInvestment {
+  id: string
+  /** Contributions that funded this investment's cost, for the whole fund. */
+  contributions: FundCashFlow[]
+  /** Unrealized loss by date: `amount` is the cost above the investment's value from that date
+   * on, replacing any earlier figure, so 0 reverses a write-down. Ignored once the investment
+   * has paid a distribution, because its whole cost then counts. */
+  writeDowns?: FundCashFlow[]
+}
+
+export interface DealDistribution extends FundCashFlow {
+  investmentId: string
+}
+
+export interface DealByDealInput {
+  terms: FundTerms
+  partners: FundPartner[]
+  investments: FundInvestment[]
+  /** Contributions that funded fund expenses, including the management fee. */
+  expenses?: FundCashFlow[]
+  distributions: DealDistribution[]
+  /** Percentage of carry held in escrow (default 0; ILPA brackets 30). */
+  escrowPct?: number
+  /** Taxes paid or payable on the carry, which cap the clawback. Default 0. */
+  carryTaxes?: number
+  /** ISO date for the escrow and clawback figures (default: the last cash flow). */
+  asOf?: string
+}
+
+export const DealByDealInputSchema = z.object({
+  terms: FundWaterfallInputSchema.shape.terms,
+  partners: FundWaterfallInputSchema.shape.partners,
+  investments: z.array(
+    z.object({ id: z.string().min(1), contributions: z.array(cashFlow), writeDowns: z.array(cashFlow).optional() }),
+  ),
+  expenses: z.array(cashFlow).optional(),
+  distributions: z.array(cashFlow.extend({ investmentId: z.string().min(1) })),
+  escrowPct: z.number().optional(),
+  carryTaxes: z.number().optional(),
+  asOf: z.string().optional(),
+})
+
+export const dealByDealWaterfallEntry = entrySpec('dealByDealWaterfall', [{ name: 'input', schema: DealByDealInputSchema }])
+
+export interface DealDistributionRow {
+  date: string
+  investmentId: string
+  amount: number
+  affiliated: number
+  /** Contributions tier 1 covers at this date: realized cost, unrealized losses and expenses. */
+  capitalBase: number
+  returnOfCapital: number
+  preferredReturn: number
+  /** The limited partners' side includes any amount paid to them alone because the GP was ahead. */
+  catchUp: { limitedPartners: number; carry: number }
+  split: { limitedPartners: number; carry: number }
+  limitedPartners: number
+  carry: number
+  /** The part of this distribution's carry held in escrow. */
+  escrowed: number
+  /** Escrow paid to the GP on this date because the release test had been met. */
+  escrowReleased: number
+}
+
+export interface DealByDealReport {
+  distributions: DealDistributionRow[]
+  /** The limited partners' and GP's totals. Affiliated partners are excluded. */
+  totals: { contributed: number; limitedPartners: number; carry: number; profit: number }
+  escrow: { balance: number; released: boolean }
+  /** gpClawback on the whole fund at asOf, as if every investment still held were worth nothing. */
+  clawback: ClawbackReport & {
+    /** Preferred return accrued on all contributions, given what the limited partners received. */
+    preferredReturnAccrued: number
+    fromEscrow: number
+    fromGeneralPartner: number
+  }
+  asOf: string
+  needsReview: true
+  notes: string[]
+}
+
+/**
+ * Runs a deal-by-deal (American) waterfall, per § 14.3 of the ILPA deal-by-deal model agreement.
+ * Each investment's proceeds are apportioned to the partners, and the limited partners' part
+ * passes four tiers, all cumulative across the fund's investments:
+ * 1. To them until they have the contributions that funded this investment, "each Realized
+ *    Investment", "aggregate Unrealized Losses" and fund expenses. An investment counts as
+ *    realized from its first distribution, because a Disposition covers "all or a portion" of it.
+ * 2. To them until they have the preferred return on those contributions, from the date of each.
+ *    An investment that enters the base late brings its return since it was funded.
+ * 3. To the GP until it holds carryPct of all distributions above the tier 1 contributions.
+ *    With that excess E, carry already allocated G, carry k and catch-up c, the tier is
+ *    (kE − G) ÷ (c − k). When G is above kE, which a reversed write-down can cause, the tier pays
+ *    "100% to such Partner" until it is not. With no catch-up, E leaves out the preferred return.
+ * 4. carryPct to the GP and the rest to the limited partners.
+ *
+ * § 14.7.3 holds escrowPct of the carry until the limited partners have received their
+ * commitments plus the preferred return on all contributions. The test looks at distributions
+ * already received, so it is applied before each distribution. § 14.7.1 then tests the whole
+ * fund, and escrow pays first. For the interim test of § 14.7.2, add a distribution of each
+ * remaining investment's value on the test date.
+ *
+ * An agreement where every deal stands alone, with no make-up of other deals' losses, is
+ * fundWaterfall run on each deal.
+ */
+export function dealByDealWaterfall(input: DealByDealInput): DealByDealReport {
+  dealByDealWaterfallEntry.validate(input)
+  const { terms, partners, investments } = input
+  const rate = percent(terms.preferredReturnPct, 'preferredReturnPct')
+  const { carry, catchUp } = carryTerms(terms)
+  const escrowRate = percent(input.escrowPct ?? 0, 'escrowPct')
+  uniqueIds(partners.map((p) => p.id))
+  if (new Set(investments.map((i) => i.id)).size !== investments.length) fail('each investment may appear once')
+  const weights = partners.map((p) => toCents(p.commitment, `${p.id}: commitment`))
+  const lpPart = (cents: number) => sum(splitCents(cents, weights).filter((_, i) => !partners[i]!.affiliated))
+  const lpCommitment = sum(weights.filter((_, i) => !partners[i]!.affiliated))
+  if (!(lpCommitment > 0)) fail('at least one limited partner needs a commitment')
+
+  const read = (flows: readonly FundCashFlow[], what: string) =>
+    flows
+      .map((f) => ({ date: f.date, time: parseIso(f.date, what).getTime(), cents: lpPart(toCents(f.amount, `${what} on ${f.date}`)) }))
+      .sort((a, b) => a.time - b.time)
+  type Flow = ReturnType<typeof read>[number]
+  const deals = investments.map((inv) => ({
+    id: inv.id,
+    cost: read(inv.contributions, `${inv.id}: contribution`),
+    losses: read(inv.writeDowns ?? [], `${inv.id}: writeDowns`),
+    realizedAt: Infinity,
+  }))
+  const expenses = read(input.expenses ?? [], 'expenses')
+  const contributions = [...expenses, ...deals.flatMap((d) => d.cost)].sort((a, b) => a.time - b.time)
+  const start = contributions[0] ?? fail('at least one contribution is required')
+  const distributions = input.distributions
+    .map((d) => ({ ...d, cents: toCents(d.amount, `distribution on ${d.date}`), time: parseIso(d.date, 'distribution').getTime() }))
+    .sort((a, b) => a.time - b.time)
+  const last = [...contributions, ...deals.flatMap((d) => d.losses), ...distributions].reduce((a, b) => (b.time > a.time ? b : a))
+  const asOf = input.asOf ?? last.date
+  if (parseIso(asOf, 'asOf').getTime() < last.time) fail('asOf is before the last cash flow')
+  const upTo = (flows: readonly Flow[], time: number) => flows.filter((f) => f.time <= time)
+
+  for (const d of deals) {
+    for (const loss of d.losses) {
+      if (loss.cents > sum(upTo(d.cost, loss.time).map((f) => f.cents))) fail(`${d.id}: a write-down exceeds the cost to date`)
+    }
+  }
+
+  const paid: { date: string; time: number; capital: number; preferred: number }[] = []
+  const rows: DealDistributionRow[] = []
+
+  /** Tier 1's contributions at a date, in fractional cents: an unrealized loss takes the same
+   * share of each contribution to its investment. */
+  const capitalBase = (time: number) => [
+    ...upTo(expenses, time),
+    ...deals.flatMap((d) => {
+      const cost = upTo(d.cost, time)
+      if (d.realizedAt <= time) return cost
+      const loss = upTo(d.losses, time).at(-1)?.cents ?? 0
+      return loss > 0 ? cost.map((f) => ({ ...f, cents: (f.cents * loss) / sum(cost.map((c) => c.cents)) })) : []
+    }),
+  ]
+
+  /** Unpaid preferred return on `base` at a date, less every tier 1 and tier 2 payment so far.
+   * Replayed from the start, because an investment brings its earlier contributions with it. */
+  const unpaidPreferred = (base: readonly Flow[], date: string) => {
+    let capital = 0
+    let preferred = 0
+    let clock = 0
+    const accrueTo = (to: string) => {
+      const now = yearsSince(start.date, to)
+      const owed = Math.max(0, capital)
+      preferred +=
+        terms.compounding === 'simple'
+          ? owed * rate * (now - clock)
+          : (owed + Math.max(0, preferred)) * (Math.pow(1 + rate, now - clock) - 1)
+      clock = now
+    }
+    const events = [
+      ...base.map((f) => ({ date: f.date, time: f.time, capital: f.cents, preferred: 0 })),
+      ...paid.map((p) => ({ date: p.date, time: p.time, capital: -p.capital, preferred: -p.preferred })),
+    ].sort((a, b) => a.time - b.time)
+    for (const e of events) {
+      accrueTo(e.date)
+      capital += e.capital
+      preferred += e.preferred
+    }
+    accrueTo(date)
+    return Math.max(0, preferred)
+  }
+
+  /** The limited partners' preferred return on all contributions, given what they received. */
+  const fundPreferredReturn = (date: string) => {
+    const time = parseIso(date, 'date').getTime()
+    return fundWaterfall({
+      terms: { ...terms, catchUpPct: 0, carryPct: 0 },
+      partners: [{ id: 'limited partners', commitment: 1 }],
+      contributions: upTo(contributions, time).map((f) => ({ date: f.date, amount: dollars(f.cents) })),
+      distributions: rows.map((r) => ({ date: r.date, amount: r.limitedPartners })),
+      asOf: date,
+    }).totals.preferredReturnAccrued
+  }
+
+  let capitalPaid = 0
+  let preferredPaid = 0
+  let distributed = 0 // to the limited partners and the GP together
+  let catchUpPaid = 0
+  let splitPaid = 0
+  let carried = 0
+  let escrow = 0
+  let released = false
+  for (const flow of distributions) {
+    const deal = deals.find((d) => d.id === flow.investmentId) ?? fail(`unknown investment ${flow.investmentId}`)
+    if (upTo(deal.cost, flow.time).length === 0) fail(`${deal.id}: a distribution comes before its first contribution`)
+    deal.realizedAt = Math.min(deal.realizedAt, flow.time)
+
+    let escrowReleased = 0
+    if (!released && distributed - carried >= lpCommitment + toCents(fundPreferredReturn(flow.date), 'preferred return')) {
+      released = true
+      escrowReleased = escrow
+      escrow = 0
+    }
+
+    const forLps = lpPart(flow.cents)
+    let left = forLps
+    const pay = (amount: number) => {
+      const x = Math.min(left, Math.max(0, Math.round(amount)))
+      left -= x
+      return x
+    }
+    const base = capitalBase(flow.time)
+    const baseTotal = sum(base.map((f) => f.cents))
+    const returnOfCapital = pay(baseTotal - capitalPaid)
+    const preferredReturn = pay(unpaidPreferred(base, flow.date))
+    capitalPaid += returnOfCapital
+    preferredPaid += preferredReturn
+    paid.push({ date: flow.date, time: flow.time, capital: returnOfCapital, preferred: preferredReturn })
+
+    // Carry owed so far, unrounded, so that splitting a distribution into rows changes nothing.
+    const owed = catchUpPaid * catchUp + splitPaid * carry
+    const excess = distributed + returnOfCapital + preferredReturn - baseTotal - (catchUp > 0 ? 0 : preferredPaid)
+    const behind = carry * excess - owed
+    // A shortfall under a cent is the rounding of an earlier catch-up.
+    const restored = behind < -1 ? pay(-behind / carry) : 0
+    const catchUpTotal = catchUp > 0 ? pay(behind / (catchUp - carry)) : 0
+    const splitTotal = left
+    const catchUpCarry = Math.round((catchUpPaid + catchUpTotal) * catchUp) - Math.round(catchUpPaid * catchUp)
+    const splitCarry = Math.round((splitPaid + splitTotal) * carry) - Math.round(splitPaid * carry)
+    catchUpPaid += catchUpTotal
+    splitPaid += splitTotal
+    distributed += forLps
+
+    const rowCarry = catchUpCarry + splitCarry
+    const escrowed = released ? 0 : Math.round((carried + rowCarry) * escrowRate) - Math.round(carried * escrowRate)
+    carried += rowCarry
+    escrow += escrowed
+    rows.push({
+      date: flow.date,
+      investmentId: deal.id,
+      amount: dollars(flow.cents),
+      affiliated: dollars(flow.cents - forLps),
+      capitalBase: dollars(Math.round(baseTotal)),
+      returnOfCapital: dollars(returnOfCapital),
+      preferredReturn: dollars(preferredReturn),
+      catchUp: { limitedPartners: dollars(restored + catchUpTotal - catchUpCarry), carry: dollars(catchUpCarry) },
+      split: { limitedPartners: dollars(splitTotal - splitCarry), carry: dollars(splitCarry) },
+      limitedPartners: dollars(forLps - rowCarry),
+      carry: dollars(rowCarry),
+      escrowed: dollars(escrowed),
+      escrowReleased: dollars(escrowReleased),
+    })
+  }
+
+  const contributed = sum(contributions.map((f) => f.cents))
+  const preferredReturnAccrued = fundPreferredReturn(asOf)
+  const claw = gpClawback({
+    contributed: dollars(contributed),
+    distributed: dollars(distributed - carried),
+    preferredReturnAccrued,
+    carryReceived: dollars(carried),
+    carryTaxes: input.carryTaxes,
+    carryPct: terms.carryPct,
+    catchUpPct: terms.catchUpPct,
+  })
+  const clawbackCents = toCents(claw.clawback, 'clawback')
+  const fromEscrow = Math.min(escrow, clawbackCents)
+  return {
+    distributions: rows,
+    totals: {
+      contributed: dollars(contributed),
+      limitedPartners: dollars(distributed - carried),
+      carry: dollars(carried),
+      profit: dollars(distributed - contributed),
+    },
+    escrow: { balance: dollars(escrow), released },
+    clawback: {
+      ...claw,
+      preferredReturnAccrued,
+      fromEscrow: dollars(fromEscrow),
+      fromGeneralPartner: dollars(clawbackCents - fromEscrow),
+    },
+    asOf,
+    needsReview: true,
+    notes: [
+      'The partnership agreement controls which losses and expenses are made up before carry, the escrow terms and when the clawback is tested. Write-downs follow the GP\'s valuations.',
+      'Every distribution counts as a realization of its investment, so ordinary dividends, tax distributions and recycled proceeds need separate treatment.',
+      'Partners share in every investment in proportion to their commitments. Excused investments and side letters need a waterfall per partner.',
     ],
   }
 }

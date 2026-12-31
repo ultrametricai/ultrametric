@@ -217,7 +217,7 @@ export const REGISTRY_ENTRIES: readonly RegistryEntryDef[] = [
     id: 'fundEconomics',
     ns: fundEconomics,
     entry: fundEconomics.fundWaterfallEntry,
-    note: 'Whole-fund waterfall in dollars, paid in whole cents: capital, preferred return, catch-up, carry. gpClawback, managementFeeSchedule and allocateCapitalCall are separate exports. Every result carries needsReview.',
+    note: 'Whole-fund waterfall in dollars, paid in whole cents: capital, preferred return, catch-up, carry. dealByDealWaterfall, gpClawback, managementFeeSchedule and allocateCapitalCall are separate exports. Every result carries needsReview.',
     exampleArgs: [{
       terms: { preferredReturnPct: 8, catchUpPct: 100, carryPct: 20 },
       partners: [{ id: 'gp', commitment: 100, affiliated: true }, { id: 'lp', commitment: 900 }],
