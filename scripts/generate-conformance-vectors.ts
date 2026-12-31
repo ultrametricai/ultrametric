@@ -800,7 +800,7 @@ export const CONFORMANCE_MODULES: readonly ConformanceModuleDef[] = [
           'the article charges a full year for January 1 to December 31.',
         source:
           'EisnerAmper, "Calculating Waterfall Distributions When the General Partner Has Committed Capital" ' +
-          '(https://eisneramper.com/insights/real-estate/waterfall-distributions-general-partners-committed-capital-0724, read 2026-12-30)',
+          '(https://www.eisneramper.com/insights/real-estate/waterfall-distributions-general-partners-committed-capital-0724/, read 2026-12-30)',
         inputs: [{
           terms: { preferredReturnPct: 8, catchUpPct: 100, carryPct: 20 },
           partners: [{ id: 'gp', commitment: 100, affiliated: true }, { id: 'lp', commitment: 900 }],

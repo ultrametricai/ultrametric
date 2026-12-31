@@ -16,14 +16,14 @@
 //   $1,000,000 of monitoring fees = $2,500,000.
 // - EisnerAmper, "Calculating Waterfall Distributions When the General Partner Has
 //   Committed Capital"
-//   (https://eisneramper.com/insights/real-estate/waterfall-distributions-general-partners-committed-capital-0724,
+//   (https://www.eisneramper.com/insights/real-estate/waterfall-distributions-general-partners-committed-capital-0724/,
 //   read 2026-12-30): the $3,000 distribution with a 10% GP commitment.
 // - FundCount, "Distribution Waterfalls Explained: The Four Tiers"
 //   (https://www.fundcount.com/private-equity-waterfall/) and "The GP Catch-Up Clause Explained"
 //   (https://www.fundcount.com/gp-catch-up/), both read 2026-12-30: $100 million for five
 //   years at 8% compounded annually, at five outcomes and under four catch-up terms.
-// - AngelList, "Venture Capital Fee Economics" (https://learn.angellist.com/management-fees)
-//   and "How Do Capital Calls Work?" (https://learn.angellist.com/capital-calls), both read
+// - AngelList, "Venture Capital Fee Economics" (https://www.angellist.com/learn/management-fees)
+//   and "How Do Capital Calls Work?" (https://www.angellist.com/learn/capital-calls), both read
 //   2026-12-30: a $5 million fund's fee and its two distributions with no preferred return;
 //   the first two drawdowns on a $100,000 commitment.
 // - Ryan O'Connell, "Private-Fund Distribution Waterfalls: Preferred Returns, Catch-Up and
@@ -250,6 +250,8 @@ export function fundWaterfall(input: FundWaterfallInput): FundWaterfallReport {
   let preferredPaid = 0
   let lpProfit = 0
   let gpCarry = 0
+  let cumulativeCatchUp = 0
+  let cumulativeSplit = 0
   let clock = 0
   const accrueTo = (date: string) => {
     const now = yearsSince(start.date, date)
@@ -285,9 +287,12 @@ export function fundWaterfall(input: FundWaterfallInput): FundWaterfallReport {
     lpProfit += preferredReturn
 
     const catchUpTotal = catchUp > 0 ? pay((carry * (lpProfit + gpCarry) - gpCarry) / (catchUp - carry)) : 0
-    const catchUpCarry = Math.round(catchUpTotal * catchUp)
+    // Round each tier cumulatively to avoid carrying the same rounding error on every payout.
+    const catchUpCarry = Math.round((cumulativeCatchUp + catchUpTotal) * catchUp) - Math.round(cumulativeCatchUp * catchUp)
+    cumulativeCatchUp += catchUpTotal
     const splitTotal = left
-    const splitCarry = Math.round(splitTotal * carry)
+    const splitCarry = Math.round((cumulativeSplit + splitTotal) * carry) - Math.round(cumulativeSplit * carry)
+    cumulativeSplit += splitTotal
     const carried = catchUpCarry + splitCarry
     const lpShare = forLps - carried
     lpProfit += catchUpTotal - catchUpCarry + splitTotal - splitCarry
@@ -559,7 +564,9 @@ export interface CapitalCallPartner {
   commitment: number
   /** Contributed toward the commitment before this call (default 0). */
   contributed?: number
-  /** Excused from this call under the agreement or a side letter. Default false. */
+  /** The GP's own commitment or an affiliated commitment outside the LP re-call pool. Default false. */
+  affiliated?: boolean
+  /** An LP excused from this call under the agreement or a side letter. Default false. */
   excused?: boolean
 }
 
@@ -582,6 +589,7 @@ export const allocateCapitalCallEntry = entrySpec('allocateCapitalCall', [
           id: z.string().min(1),
           commitment: z.number(),
           contributed: z.number().optional(),
+          affiliated: z.boolean().optional(),
           excused: z.boolean().optional(),
         }),
       ),
@@ -614,8 +622,9 @@ export interface CapitalCallReport {
  * remaining commitment. An excused partner's share is re-called from the others "in
  * proportion to their Remaining Commitments", up to "the lesser of that Limited Partner's
  * Remaining Commitment and [50]% of the total Capital Contributions that such Limited Partner
- * was originally required to make" (ILPA term sheet). A row for the GP's own commitment
- * shares in both steps like any other. Remaining commitments are measured after the original
+ * was originally required to make" (ILPA term sheet, Excused Limited Partners, pp. 11–12).
+ * A row for the GP's own commitment shares in the original call. The revised drawdown goes
+ * to the other LPs. Remaining commitments are measured after the original
  * call, so no partner is asked for more than it has left.
  */
 export function allocateCapitalCall(input: CapitalCallInput): CapitalCallReport {
@@ -627,6 +636,7 @@ export function allocateCapitalCall(input: CapitalCallInput): CapitalCallReport 
   const commitment = partners.map((p) => toCents(p.commitment, `${p.id}: commitment`))
   if (!(sum(commitment) > 0)) fail('at least one partner needs a commitment')
   const before = partners.map((p, i) => {
+    if (p.affiliated && p.excused) fail(`${p.id}: the excused re-call applies only to LPs`)
     const contributed = toCents(p.contributed ?? 0, `${p.id}: contributed`)
     if (contributed > commitment[i]!) fail(`${p.id}: contributed exceeds the commitment`)
     return commitment[i]! - contributed
@@ -634,7 +644,10 @@ export function allocateCapitalCall(input: CapitalCallInput): CapitalCallReport 
   const share = splitCents(amount, commitment)
   const original = share.map((x, i) => (partners[i]!.excused ? 0 : Math.min(x, before[i]!)))
   const room = original.map((x, i) => before[i]! - x)
-  const caps = original.map((x, i) => (partners[i]!.excused ? 0 : Math.min(room[i]!, Math.floor(x * limit))))
+  const caps = original.map((x, i) => {
+    const { affiliated, excused } = partners[i]!
+    return affiliated || excused ? 0 : Math.min(room[i]!, Math.floor(x * limit))
+  })
   const excused = sum(share.filter((_, i) => partners[i]!.excused))
   const additional = allocateCentsCapped(
     Math.min(excused, sum(caps)) / 100,

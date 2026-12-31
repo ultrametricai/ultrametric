@@ -1691,7 +1691,7 @@ and each partner's share of a capital call. The
 | `fundWaterfall` | preferred return and compounding, catch-up, carry; partners and commitments; dated contributions and distributions | each distribution by tier, cumulative totals per partner, carry as a share of profit, unreturned capital and unpaid preferred return |
 | `gpClawback` | contributions, distributions, preferred return accrued, carry received and taxes on it, carry and catch-up | the carry the terms allow, excess carry, the limited partners' shortfall and the amount owed back |
 | `managementFeeSchedule` | commitments, both rates, the later base, installments a year, offset percentage; each installment's net invested capital and fee income | gross fee, offset and net fee per installment, credit carried forward |
-| `allocateCapitalCall` | the amount; each partner's commitment, prior contributions and excused flag; the limit on additional calls | original and additional call per partner, remaining commitments, any shortfall |
+| `allocateCapitalCall` | the amount; each partner's commitment, prior contributions, affiliation and excuse status; the limit on additional calls | original and additional call per partner, remaining commitments, any shortfall |
 
 A distribution is apportioned to the partners first, and the GP's own commitment receives its
 share without carry. The rest passes four tiers: contributions, preferred return, catch-up,
@@ -1703,6 +1703,8 @@ tier is (k(L + G) − G) ÷ (c − k).
 The preferred return runs from the date of each contribution. Time is counted in whole
 anniversaries of the first contribution plus the remaining days over the days in that year.
 Payments are whole cents, and amounts shared between partners use the largest remainder.
+The catch-up and carry split round cumulative payments. Revised calls for an excused LP's share go to
+the other limited partners.
 
 The clawback is the greater of the excess carry and the limited partners' shortfall, capped
 at the carry received less taxes on it. The carry allowed on a cumulative profit P with
@@ -1732,13 +1734,13 @@ ILPA, Capital Calls & Distribution Notices, version 1.1
 (https://ilpa.org/wp-content/uploads/2019/05/ILPA-Best-Practices-Capital-Calls-Distribution-Notices_Version-1.1.pdf) ·
 EisnerAmper, "Calculating Waterfall Distributions When the General Partner Has Committed
 Capital"
-(https://eisneramper.com/insights/real-estate/waterfall-distributions-general-partners-committed-capital-0724) ·
+(https://www.eisneramper.com/insights/real-estate/waterfall-distributions-general-partners-committed-capital-0724/) ·
 FundCount, "Distribution Waterfalls Explained: The Four Tiers"
 (https://www.fundcount.com/private-equity-waterfall/) and "The GP Catch-Up Clause Explained"
 (https://www.fundcount.com/gp-catch-up/) · Ryan O'Connell, "Private-Fund Distribution
 Waterfalls" (https://ryanoconnellfinance.com/private-equity-distribution-waterfall/) ·
-AngelList, "Venture Capital Fee Economics" (https://learn.angellist.com/management-fees)
-and "How Do Capital Calls Work?" (https://learn.angellist.com/capital-calls).
+AngelList, "Venture Capital Fee Economics" (https://www.angellist.com/learn/management-fees)
+and "How Do Capital Calls Work?" (https://www.angellist.com/learn/capital-calls).
 
 ## How the modules connect to the processes
 

@@ -186,6 +186,28 @@ describe('fundWaterfall over time', () => {
     expect(report.distributions[0]).toMatchObject({ returnOfCapital: 100, carry: 0, unreturnedCapital: 0 })
   })
 
+  it.each([
+    { tier: 'carry split', preferredReturnPct: 0, catchUpPct: 0, returned: 100, expectedCarry: 0.6 },
+    { tier: 'partial catch-up', preferredReturnPct: 8, catchUpPct: 50, returned: 108, expectedCarry: 1.5 },
+  ])('pays the same $tier when a profit distribution is split into rows', ({ preferredReturnPct, catchUpPct, returned, expectedCarry }) => {
+    const terms: FundTerms = { preferredReturnPct, catchUpPct, carryPct: 20 }
+    const input: FundWaterfallInput = {
+      terms,
+      partners: [{ id: 'lp', commitment: 100 }],
+      contributions: [{ date: '2025-01-01', amount: 100 }],
+      distributions: [{ date: '2026-01-01', amount: returned }],
+    }
+    const profit = { date: '2026-01-01', amount: 3 }
+    const single = fundWaterfall({ ...input, distributions: [...input.distributions, profit] })
+    const split = fundWaterfall({
+      ...input,
+      distributions: [...input.distributions, ...Array.from({ length: 100 }, () => ({ ...profit, amount: 0.03 }))],
+    })
+    expect(single.totals.carry).toBe(expectedCarry)
+    expect(split.totals).toEqual(single.totals)
+    expect(clawbackOf(split, terms).clawback).toBe(0)
+  })
+
   it('reopens the first two tiers for a call made after carry was paid, and the clawback recovers the overpayment', () => {
     const terms: FundTerms = { preferredReturnPct: 0, catchUpPct: 0, carryPct: 20 }
     const input: FundWaterfallInput = {
@@ -391,6 +413,19 @@ describe('allocateCapitalCall', () => {
     const capped = allocateCapitalCall({ amount: 400, partners, additionalLimitPct: 20 })
     expect(capped.partners.map((p) => p.additionalCall)).toEqual([20, 20, 20, 0])
     expect(capped.shortfall).toBe(40)
+  })
+
+  it('includes the GP commitment in the original call and reallocates the excused share only to LPs', () => {
+    const report = allocateCapitalCall({
+      amount: 300,
+      partners: [
+        { id: 'gp', commitment: 1000, affiliated: true },
+        { id: 'lp', commitment: 1000 },
+        { id: 'excused', commitment: 1000, excused: true },
+      ],
+    })
+    expect(report.partners.map((p) => [p.originalCall, p.additionalCall])).toEqual([[100, 0], [100, 50], [0, 0]])
+    expect(report).toMatchObject({ totalCalled: 250, shortfall: 50 })
   })
 
   it('conserves cents and never exceeds a remaining commitment or the limit', () => {
