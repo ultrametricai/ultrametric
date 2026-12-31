@@ -21,6 +21,7 @@ import * as deFranchiseTax from '../lib/openstartup/deFranchiseTax'
 import * as deadlines from '../lib/openstartup/deadlines'
 import * as deferredRevenue from '../lib/openstartup/deferredRevenue'
 import * as form3921 from '../lib/openstartup/form3921'
+import * as fundEconomics from '../lib/openstartup/fundEconomics'
 import * as election83b from '../lib/openstartup/election83b'
 import * as equityComp from '../lib/openstartup/equityComp'
 import * as optionTax from '../lib/openstartup/optionTax'
@@ -782,6 +783,73 @@ export const CONFORMANCE_MODULES: readonly ConformanceModuleDef[] = [
               ],
             },
           ],
+        },
+      },
+    ],
+  },
+  {
+    id: 'fundEconomics',
+    ns: fundEconomics,
+    fn: 'fundWaterfall',
+    cases: [
+      {
+        name: 'eisneramper-gp-commitment',
+        description:
+          '$3,000 from $1,000 contributed, 10% of it by the GP: the GP takes 300 pro rata, then the LP 900 of capital and ' +
+          '72 of preferred return, the GP 18 of catch-up, and 1,710 splits 1,368 / 342. Dated on the anniversary, because ' +
+          'the article charges a full year for January 1 to December 31.',
+        source:
+          'EisnerAmper, "Calculating Waterfall Distributions When the General Partner Has Committed Capital" ' +
+          '(https://eisneramper.com/insights/real-estate/waterfall-distributions-general-partners-committed-capital-0724, read 2026-12-30)',
+        inputs: [{
+          terms: { preferredReturnPct: 8, catchUpPct: 100, carryPct: 20 },
+          partners: [{ id: 'gp', commitment: 100, affiliated: true }, { id: 'lp', commitment: 900 }],
+          contributions: [{ date: '2025-01-01', amount: 1000 }],
+          distributions: [{ date: '2026-01-01', amount: 3000 }],
+        }],
+        expected: {
+          distributions: [{
+            affiliated: 300, returnOfCapital: 900, preferredReturn: 72,
+            catchUp: { limitedPartners: 0, carry: 18 }, split: { limitedPartners: 1368, carry: 342 },
+          }],
+          partners: [{ id: 'gp', distributed: 300 }, { id: 'lp', distributed: 2340 }],
+        },
+      },
+      {
+        name: 'fundcount-160m-half-catch-up',
+        description:
+          '$160 million five years after $100 million was called, 8% compounded annually, 50% catch-up: $46.93 million of ' +
+          'preferred return, then the remaining $13.07 million splits evenly, so the GP has $6.5 million.',
+        source: 'FundCount, "The GP Catch-Up Clause Explained" (https://www.fundcount.com/gp-catch-up/, read 2026-12-30)',
+        tolerance: 50_000,
+        inputs: [{
+          terms: { preferredReturnPct: 8, catchUpPct: 50, carryPct: 20 },
+          partners: [{ id: 'lps', commitment: 100_000_000 }],
+          contributions: [{ date: '2025-01-01', amount: 100_000_000 }],
+          distributions: [{ date: '2030-01-01', amount: 160_000_000 }],
+        }],
+        expected: { distributions: [{ preferredReturn: 46_930_000 }], totals: { carry: 6_500_000 } },
+      },
+      {
+        name: 'oconnell-two-exits',
+        description:
+          'Two exits against $10 million at 8% simple. The first $8 million is all capital; the second $4 million pays ' +
+          '$2 million of capital, $960,000 of preferred return, $240,000 of catch-up and an 80/20 split of $800,000.',
+        source:
+          'Ryan O\'Connell, "Private-Fund Distribution Waterfalls" ' +
+          '(https://ryanoconnellfinance.com/private-equity-distribution-waterfall/, read 2026-12-30)',
+        inputs: [{
+          terms: { preferredReturnPct: 8, compounding: 'simple', catchUpPct: 100, carryPct: 20 },
+          partners: [{ id: 'lp', commitment: 10_000_000 }],
+          contributions: [{ date: '2026-01-01', amount: 10_000_000 }],
+          distributions: [{ date: '2027-01-01', amount: 8_000_000 }, { date: '2028-01-01', amount: 4_000_000 }],
+        }],
+        expected: {
+          distributions: [
+            { returnOfCapital: 8_000_000, carry: 0, unpaidPreferredReturn: 800_000 },
+            { returnOfCapital: 2_000_000, preferredReturn: 960_000, catchUp: { carry: 240_000 }, split: { limitedPartners: 640_000, carry: 160_000 } },
+          ],
+          totals: { limitedPartners: 11_600_000, carry: 400_000 },
         },
       },
     ],

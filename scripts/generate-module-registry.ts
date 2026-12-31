@@ -25,6 +25,7 @@ import * as deferredRevenue from '../lib/openstartup/deferredRevenue'
 import * as election83b from '../lib/openstartup/election83b'
 import * as equityComp from '../lib/openstartup/equityComp'
 import * as form3921 from '../lib/openstartup/form3921'
+import * as fundEconomics from '../lib/openstartup/fundEconomics'
 import * as grant409aSanity from '../lib/openstartup/grant409aSanity'
 import * as optionTax from '../lib/openstartup/optionTax'
 import * as payrollTax from '../lib/openstartup/payrollTax'
@@ -211,6 +212,18 @@ export const REGISTRY_ENTRIES: readonly RegistryEntryDef[] = [
         { exerciseId: 'ex-1', employeeRef: 'holder-a', optionType: 'ISO', grantDate: '2023-03-15', exerciseDate: '2025-06-02', exercisePricePerShare: 0.42, fmvPerShareOnExerciseDate: 1.85, sharesTransferred: 12_000 },
       ],
     ],
+  },
+  {
+    id: 'fundEconomics',
+    ns: fundEconomics,
+    entry: fundEconomics.fundWaterfallEntry,
+    note: 'Whole-fund waterfall in dollars, paid in whole cents: capital, preferred return, catch-up, carry. gpClawback, managementFeeSchedule and allocateCapitalCall are separate exports. Every result carries needsReview.',
+    exampleArgs: [{
+      terms: { preferredReturnPct: 8, catchUpPct: 100, carryPct: 20 },
+      partners: [{ id: 'gp', commitment: 100, affiliated: true }, { id: 'lp', commitment: 900 }],
+      contributions: [{ date: '2025-01-01', amount: 1000 }],
+      distributions: [{ date: '2026-01-01', amount: 3000 }],
+    }],
   },
   {
     id: 'grant409aSanity',

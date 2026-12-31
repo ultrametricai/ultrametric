@@ -1,0 +1,179 @@
+{
+  "module": "fundEconomics",
+  "entrypoint": "fundWaterfall",
+  "implementation": {
+    "file": "lib/openstartup/fundEconomics.ts",
+    "sha256": "6fadb5c50c4f1dd5c66890dea2ebe8c3dcaadd87464b0804ed9b770385c08315"
+  },
+  "readme": "open-modules/conformance/README.md",
+  "cases": [
+    {
+      "name": "eisneramper-gp-commitment",
+      "description": "$3,000 from $1,000 contributed, 10% of it by the GP: the GP takes 300 pro rata, then the LP 900 of capital and 72 of preferred return, the GP 18 of catch-up, and 1,710 splits 1,368 / 342. Dated on the anniversary, because the article charges a full year for January 1 to December 31.",
+      "source": "EisnerAmper, \"Calculating Waterfall Distributions When the General Partner Has Committed Capital\" (https://eisneramper.com/insights/real-estate/waterfall-distributions-general-partners-committed-capital-0724, read 2026-12-30)",
+      "inputs": [
+        {
+          "terms": {
+            "preferredReturnPct": 8,
+            "catchUpPct": 100,
+            "carryPct": 20
+          },
+          "partners": [
+            {
+              "id": "gp",
+              "commitment": 100,
+              "affiliated": true
+            },
+            {
+              "id": "lp",
+              "commitment": 900
+            }
+          ],
+          "contributions": [
+            {
+              "date": "2025-01-01",
+              "amount": 1000
+            }
+          ],
+          "distributions": [
+            {
+              "date": "2026-01-01",
+              "amount": 3000
+            }
+          ]
+        }
+      ],
+      "expected": {
+        "distributions": [
+          {
+            "affiliated": 300,
+            "returnOfCapital": 900,
+            "preferredReturn": 72,
+            "catchUp": {
+              "limitedPartners": 0,
+              "carry": 18
+            },
+            "split": {
+              "limitedPartners": 1368,
+              "carry": 342
+            }
+          }
+        ],
+        "partners": [
+          {
+            "id": "gp",
+            "distributed": 300
+          },
+          {
+            "id": "lp",
+            "distributed": 2340
+          }
+        ]
+      }
+    },
+    {
+      "name": "fundcount-160m-half-catch-up",
+      "description": "$160 million five years after $100 million was called, 8% compounded annually, 50% catch-up: $46.93 million of preferred return, then the remaining $13.07 million splits evenly, so the GP has $6.5 million.",
+      "source": "FundCount, \"The GP Catch-Up Clause Explained\" (https://www.fundcount.com/gp-catch-up/, read 2026-12-30)",
+      "tolerance": 50000,
+      "inputs": [
+        {
+          "terms": {
+            "preferredReturnPct": 8,
+            "catchUpPct": 50,
+            "carryPct": 20
+          },
+          "partners": [
+            {
+              "id": "lps",
+              "commitment": 100000000
+            }
+          ],
+          "contributions": [
+            {
+              "date": "2025-01-01",
+              "amount": 100000000
+            }
+          ],
+          "distributions": [
+            {
+              "date": "2030-01-01",
+              "amount": 160000000
+            }
+          ]
+        }
+      ],
+      "expected": {
+        "distributions": [
+          {
+            "preferredReturn": 46930000
+          }
+        ],
+        "totals": {
+          "carry": 6500000
+        }
+      }
+    },
+    {
+      "name": "oconnell-two-exits",
+      "description": "Two exits against $10 million at 8% simple. The first $8 million is all capital; the second $4 million pays $2 million of capital, $960,000 of preferred return, $240,000 of catch-up and an 80/20 split of $800,000.",
+      "source": "Ryan O'Connell, \"Private-Fund Distribution Waterfalls\" (https://ryanoconnellfinance.com/private-equity-distribution-waterfall/, read 2026-12-30)",
+      "inputs": [
+        {
+          "terms": {
+            "preferredReturnPct": 8,
+            "compounding": "simple",
+            "catchUpPct": 100,
+            "carryPct": 20
+          },
+          "partners": [
+            {
+              "id": "lp",
+              "commitment": 10000000
+            }
+          ],
+          "contributions": [
+            {
+              "date": "2026-01-01",
+              "amount": 10000000
+            }
+          ],
+          "distributions": [
+            {
+              "date": "2027-01-01",
+              "amount": 8000000
+            },
+            {
+              "date": "2028-01-01",
+              "amount": 4000000
+            }
+          ]
+        }
+      ],
+      "expected": {
+        "distributions": [
+          {
+            "returnOfCapital": 8000000,
+            "carry": 0,
+            "unpaidPreferredReturn": 800000
+          },
+          {
+            "returnOfCapital": 2000000,
+            "preferredReturn": 960000,
+            "catchUp": {
+              "carry": 240000
+            },
+            "split": {
+              "limitedPartners": 640000,
+              "carry": 160000
+            }
+          }
+        ],
+        "totals": {
+          "limitedPartners": 11600000,
+          "carry": 400000
+        }
+      }
+    }
+  ]
+}

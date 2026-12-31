@@ -1,0 +1,662 @@
+// Venture fund economics: the whole-fund distribution waterfall (return of capital,
+// preferred return, GP catch-up, carried interest split), the clawback test, management
+// fee installments with offsets, and pro rata capital calls with excused partners.
+//
+// This is the fund's own waterfall, between its limited partners and its general partner.
+// waterfall.ts is the portfolio company's, between its shareholders.
+//
+// Sources (each formula's doc comment names the one it uses):
+// - ILPA Model Limited Partnership Agreement (Whole of Fund), Term Sheet, July 2020
+//   (https://ilpa.org/wp-content/uploads/2020/07/ILPA-Model-LPA-Term-Sheet-WOF-Version.pdf,
+//   read 2026-12-30): Preferred Return, Distributions/Waterfall, Management Fee, Management
+//   Fee Offset, General Partner Clawback, and the excused-investor drawdown terms.
+// - ILPA, "Capital Calls & Distribution Notices" best practices, version 1.1
+//   (https://ilpa.org/wp-content/uploads/2019/05/ILPA-Best-Practices-Capital-Calls-Distribution-Notices_Version-1.1.pdf,
+//   read 2026-12-30): the sample letter's fee offset, $3,000,000 gross less 50% of
+//   $1,000,000 of monitoring fees = $2,500,000.
+// - EisnerAmper, "Calculating Waterfall Distributions When the General Partner Has
+//   Committed Capital"
+//   (https://eisneramper.com/insights/real-estate/waterfall-distributions-general-partners-committed-capital-0724,
+//   read 2026-12-30): the $3,000 distribution with a 10% GP commitment.
+// - FundCount, "Distribution Waterfalls Explained: The Four Tiers"
+//   (https://www.fundcount.com/private-equity-waterfall/) and "The GP Catch-Up Clause Explained"
+//   (https://www.fundcount.com/gp-catch-up/), both read 2026-12-30: $100 million for five
+//   years at 8% compounded annually, at five outcomes and under four catch-up terms.
+// - AngelList, "Venture Capital Fee Economics" (https://learn.angellist.com/management-fees)
+//   and "How Do Capital Calls Work?" (https://learn.angellist.com/capital-calls), both read
+//   2026-12-30: a $5 million fund's fee and its two distributions with no preferred return;
+//   the first two drawdowns on a $100,000 commitment.
+// - Ryan O'Connell, "Private-Fund Distribution Waterfalls: Preferred Returns, Catch-Up and
+//   Carried Interest"
+//   (https://ryanoconnellfinance.com/private-equity-distribution-waterfall/, read
+//   2026-12-30): two exits at 8% simple, and the same deals paid deal by deal, where the GP
+//   owes back $200,000.
+//
+// Conventions stated here rather than taken from a source:
+// - Time is measured in years from the first contribution: whole anniversaries plus the
+//   remaining days over the days in that year, so five years at 8% compounds to exactly
+//   1.08^5. Annual compounding between anniversaries is (1 + rate)^years.
+// - On one date, contributions count before distributions.
+// - Payments are whole cents. Amounts shared between partners use the largest remainder.
+// - Every limited partner contributes and receives in proportion to its commitment, so one
+//   waterfall serves them all. Side letters, defaults and excused investments break that and
+//   need a waterfall per partner.
+// The limited partnership agreement controls. Educational model, not legal, tax or
+// investment advice: needsReview on every result.
+// ---------------------------------------------------------------------------
+
+import { z } from 'zod'
+import { addMonthsClamped, parseIso } from './calendar'
+import { entrySpec } from './entryValidation'
+import { allocateCents, allocateCentsCapped } from './waterfall'
+
+const DAY_MS = 86_400_000
+
+const fail = (message: string): never => {
+  throw new RangeError(message)
+}
+
+/** Dollars to whole cents, refusing negatives and amounts too large to hold exactly. */
+function toCents(dollars: number, what: string): number {
+  if (!(dollars >= 0)) fail(`${what} must be >= 0`)
+  const cents = Math.round(dollars * 100)
+  if (!Number.isSafeInteger(cents)) fail(`${what} is too large`)
+  return cents
+}
+
+const dollars = (cents: number) => cents / 100
+const sum = (values: readonly number[]) => values.reduce((n, v) => n + v, 0)
+
+function percent(value: number, what: string, max = 100): number {
+  if (!(value >= 0 && value <= max)) fail(`${what} must be between 0 and ${max}`)
+  return value / 100
+}
+
+function carryTerms(terms: { carryPct: number; catchUpPct: number }) {
+  const carry = percent(terms.carryPct, 'carryPct')
+  const catchUp = percent(terms.catchUpPct, 'catchUpPct')
+  if (carry >= 1) fail('carryPct must be below 100')
+  if (catchUp > 0 && catchUp <= carry) fail('catchUpPct must be 0 or above carryPct: at or below it the catch-up never ends')
+  return { carry, catchUp }
+}
+
+function uniqueIds(ids: readonly string[]): void {
+  if (new Set(ids).size !== ids.length) fail('each partner may appear once')
+}
+
+/** Splits whole cents by weight and returns whole cents that sum to the total. */
+const splitCents = (cents: number, weights: readonly number[]) =>
+  allocateCents(cents / 100, weights).map((x) => Math.round(x * 100))
+
+// ---------------------------------------------------------------------------
+// Distribution waterfall
+// ---------------------------------------------------------------------------
+
+export interface FundPartner {
+  id: string
+  /** Capital commitment in dollars: the partner's share of every contribution and distribution. */
+  commitment: number
+  /** The general partner's own commitment (and its affiliates'). It receives its pro rata
+   * share of each distribution and bears no carried interest. Default false. */
+  affiliated?: boolean
+}
+
+export interface FundCashFlow {
+  /** ISO date. */
+  date: string
+  /** Dollars for the whole fund, including any affiliated share. */
+  amount: number
+}
+
+export interface FundTerms {
+  /** Annual preferred return, percent. 0 for a fund without one. */
+  preferredReturnPct: number
+  /** 'annual' (default): unpaid preferred return compounds. 'simple': it accrues on
+   * unreturned capital only. */
+  compounding?: 'annual' | 'simple'
+  /** The GP's share of each dollar in the catch-up tier: 100 is a full catch-up, 0 is none (a
+   * hard hurdle). A partial catch-up must exceed carryPct, or it would never end. */
+  catchUpPct: number
+  /** Carried interest, percent of profit. */
+  carryPct: number
+}
+
+export interface FundWaterfallInput {
+  terms: FundTerms
+  partners: FundPartner[]
+  /** Every contribution, including those that paid fees and expenses. */
+  contributions: FundCashFlow[]
+  distributions: FundCashFlow[]
+  /** ISO date for the closing balances (default: the last cash flow). */
+  asOf?: string
+}
+
+const cashFlow = z.object({ date: z.string(), amount: z.number() })
+export const FundWaterfallInputSchema = z.object({
+  terms: z.object({
+    preferredReturnPct: z.number(),
+    compounding: z.enum(['annual', 'simple']).optional(),
+    catchUpPct: z.number(),
+    carryPct: z.number(),
+  }),
+  partners: z.array(z.object({ id: z.string().min(1), commitment: z.number(), affiliated: z.boolean().optional() })),
+  contributions: z.array(cashFlow),
+  distributions: z.array(cashFlow),
+  asOf: z.string().optional(),
+})
+
+/** Registered entrypoint arguments (open-modules/registry.json). */
+export const fundWaterfallEntry = entrySpec('fundWaterfall', [{ name: 'input', schema: FundWaterfallInputSchema }])
+
+export interface FundDistributionRow {
+  date: string
+  amount: number
+  /** Paid to affiliated partners on their own commitments, outside the tiers. */
+  affiliated: number
+  returnOfCapital: number
+  preferredReturn: number
+  catchUp: { limitedPartners: number; carry: number }
+  split: { limitedPartners: number; carry: number }
+  /** All tiers' payments to the limited partners. */
+  limitedPartners: number
+  /** Carried interest paid to the general partner. */
+  carry: number
+  /** The limited partners' unreturned capital after this distribution. */
+  unreturnedCapital: number
+  /** Their accrued and unpaid preferred return after this distribution. */
+  unpaidPreferredReturn: number
+}
+
+export interface FundWaterfallReport {
+  distributions: FundDistributionRow[]
+  partners: { id: string; affiliated: boolean; contributed: number; distributed: number }[]
+  /** The limited partners' totals, which the carry terms apply to. Affiliated partners are excluded. */
+  totals: {
+    contributed: number
+    limitedPartners: number
+    carry: number
+    /** Preferred return accrued to asOf, paid or not (gpClawback takes it). */
+    preferredReturnAccrued: number
+    /** Distributions (including carry) less contributions; negative for a loss. */
+    profit: number
+    /** Carry as a percentage of profit, or null when there is no profit. */
+    carryPctOfProfit: number | null
+  }
+  asOf: string
+  unreturnedCapital: number
+  unpaidPreferredReturn: number
+  needsReview: true
+  notes: string[]
+}
+
+/** Years from `start` to `date`: whole anniversaries, then days over the days in that year. */
+function yearsSince(start: string, date: string): number {
+  const t = parseIso(date, 'date').getTime()
+  let years = parseIso(date, 'date').getUTCFullYear() - parseIso(start, 'date').getUTCFullYear()
+  if (parseIso(addMonthsClamped(start, years * 12), 'date').getTime() > t) years -= 1
+  const from = parseIso(addMonthsClamped(start, years * 12), 'date').getTime()
+  const to = parseIso(addMonthsClamped(start, (years + 1) * 12), 'date').getTime()
+  return years + Math.round((t - from) / DAY_MS) / Math.round((to - from) / DAY_MS)
+}
+
+/**
+ * Runs a whole-fund (European) waterfall over dated contributions and distributions.
+ *
+ * Each distribution is first apportioned to the partners; an affiliated partner's share goes
+ * straight to it (ILPA term sheet, Distributions/Waterfall: "Amounts apportioned to
+ * Affiliated Partners will be distributed to that Affiliated Partner"; EisnerAmper Section
+ * 1.1). The rest passes the four ILPA tiers:
+ * 1. To the limited partners until cumulative distributions equal their contributions.
+ * 2. To them until they have the Preferred Return, "compounded annually and calculated daily"
+ *    from receipt of each contribution until it is distributed.
+ * 3. catchUpPct to the GP and the rest to the limited partners until the GP holds carryPct of
+ *    the distributions under tiers 2 and 3. With L and G the profit distributions so far to
+ *    each side, k the carry and c the catch-up, the tier is X = (k(L + G) − G) ÷ (c − k). On a
+ *    first distribution that is FundCount's "Carry rate × Preferred return ÷ (Catch-up rate −
+ *    Carry rate)".
+ * 4. carryPct to the GP and the rest to the limited partners.
+ * L and G are cumulative over the fund, so a capital call after carry has been paid reopens
+ * tiers 1 and 2 before the GP shares again.
+ */
+export function fundWaterfall(input: FundWaterfallInput): FundWaterfallReport {
+  fundWaterfallEntry.validate(input)
+  const { terms, partners } = input
+  const rate = percent(terms.preferredReturnPct, 'preferredReturnPct')
+  const { carry, catchUp } = carryTerms(terms)
+  uniqueIds(partners.map((p) => p.id))
+  const weights = partners.map((p) => toCents(p.commitment, `${p.id}: commitment`))
+  const isLp = partners.map((p) => !p.affiliated)
+  const lpWeights = weights.map((w, i) => (isLp[i] ? w : 0))
+  if (!(sum(lpWeights) > 0)) fail('at least one limited partner needs a commitment')
+  if (input.contributions.length === 0) fail('at least one contribution is required')
+
+  const flows = [
+    ...input.contributions.map((f) => ({ ...f, kind: 'contribution' as const })),
+    ...input.distributions.map((f) => ({ ...f, kind: 'distribution' as const })),
+  ].map((f) => ({ ...f, cents: toCents(f.amount, `${f.kind} on ${f.date}`), time: parseIso(f.date, f.kind).getTime() }))
+  // Sorting is stable, so contributions stay ahead of distributions on the same date.
+  flows.sort((a, b) => a.time - b.time)
+  const start = flows[0]!
+  if (start.kind !== 'contribution') fail('the first cash flow must be a contribution')
+  const last = flows[flows.length - 1]!
+  const asOf = input.asOf ?? last.date
+  if (parseIso(asOf, 'asOf').getTime() < last.time) fail('asOf is before the last cash flow')
+
+  const contributed = partners.map(() => 0)
+  const distributed = partners.map(() => 0)
+  const add = (target: number[], parts: readonly number[]) => parts.forEach((x, i) => (target[i]! += x))
+  let unreturned = 0
+  let preferred = 0 // accrued and unpaid, in fractional cents
+  let preferredPaid = 0
+  let lpProfit = 0
+  let gpCarry = 0
+  let clock = 0
+  const accrueTo = (date: string) => {
+    const now = yearsSince(start.date, date)
+    preferred +=
+      terms.compounding === 'simple'
+        ? unreturned * rate * (now - clock)
+        : (unreturned + preferred) * (Math.pow(1 + rate, now - clock) - 1)
+    clock = now
+  }
+
+  const rows: FundDistributionRow[] = []
+  for (const flow of flows) {
+    accrueTo(flow.date)
+    const parts = splitCents(flow.cents, weights)
+    const forLps = sum(parts.filter((_, i) => isLp[i]))
+    if (flow.kind === 'contribution') {
+      add(contributed, parts)
+      unreturned += forLps
+      continue
+    }
+    let left = forLps
+    const pay = (cents: number) => {
+      const paid = Math.min(left, Math.max(0, Math.round(cents)))
+      left -= paid
+      return paid
+    }
+    const returnOfCapital = pay(unreturned)
+    unreturned -= returnOfCapital
+    const preferredReturn = pay(preferred)
+    // Drop the fraction of a cent that rounding leaves once the tier is paid in full.
+    preferred = preferredReturn >= Math.round(preferred) ? 0 : preferred - preferredReturn
+    preferredPaid += preferredReturn
+    lpProfit += preferredReturn
+
+    const catchUpTotal = catchUp > 0 ? pay((carry * (lpProfit + gpCarry) - gpCarry) / (catchUp - carry)) : 0
+    const catchUpCarry = Math.round(catchUpTotal * catchUp)
+    const splitTotal = left
+    const splitCarry = Math.round(splitTotal * carry)
+    const carried = catchUpCarry + splitCarry
+    const lpShare = forLps - carried
+    lpProfit += catchUpTotal - catchUpCarry + splitTotal - splitCarry
+    gpCarry += carried
+    add(distributed, parts.map((x, i) => (isLp[i] ? 0 : x)))
+    add(distributed, splitCents(lpShare, lpWeights))
+    rows.push({
+      date: flow.date,
+      amount: dollars(flow.cents),
+      affiliated: dollars(flow.cents - forLps),
+      returnOfCapital: dollars(returnOfCapital),
+      preferredReturn: dollars(preferredReturn),
+      catchUp: { limitedPartners: dollars(catchUpTotal - catchUpCarry), carry: dollars(catchUpCarry) },
+      split: { limitedPartners: dollars(splitTotal - splitCarry), carry: dollars(splitCarry) },
+      limitedPartners: dollars(lpShare),
+      carry: dollars(carried),
+      unreturnedCapital: dollars(unreturned),
+      unpaidPreferredReturn: dollars(Math.round(preferred)),
+    })
+  }
+  accrueTo(asOf)
+
+  const lpContributed = sum(contributed.filter((_, i) => isLp[i]))
+  const lpDistributed = sum(distributed.filter((_, i) => isLp[i]))
+  const profit = lpDistributed + gpCarry - lpContributed
+  return {
+    distributions: rows,
+    partners: partners.map((p, i) => ({
+      id: p.id,
+      affiliated: !isLp[i],
+      contributed: dollars(contributed[i]!),
+      distributed: dollars(distributed[i]!),
+    })),
+    totals: {
+      contributed: dollars(lpContributed),
+      limitedPartners: dollars(lpDistributed),
+      carry: dollars(gpCarry),
+      preferredReturnAccrued: dollars(preferredPaid + Math.round(preferred)),
+      profit: dollars(profit),
+      carryPctOfProfit: profit > 0 ? (gpCarry / profit) * 100 : null,
+    },
+    asOf,
+    unreturnedCapital: dollars(unreturned),
+    unpaidPreferredReturn: dollars(Math.round(preferred)),
+    needsReview: true,
+    notes: [
+      'The partnership agreement controls the tiers, the preferred return convention and what counts as a contribution.',
+      'Whole-fund waterfall: carry is paid only after all contributions to date and the preferred return on them. Deal-by-deal carry, carry escrow, recallable distributions and tax distributions are not modeled.',
+      'Partners share in proportion to their commitments. Side letters, defaults and excused investments need a waterfall per partner.',
+    ],
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Clawback
+// ---------------------------------------------------------------------------
+
+export interface ClawbackInput {
+  /** The limited partners' total contributions, in dollars. */
+  contributed: number
+  /** Distributions the limited partners received, in dollars. */
+  distributed: number
+  /** Preferred return accrued on their contributions, paid or not (fundWaterfall's
+   * totals.preferredReturnAccrued). */
+  preferredReturnAccrued: number
+  /** Carried interest the general partner received, in dollars. */
+  carryReceived: number
+  /** Taxes paid or payable on the carry, which cap the repayment. Default 0. */
+  carryTaxes?: number
+  carryPct: number
+  /** As in FundTerms: 0 is a hard hurdle, otherwise above carryPct. */
+  catchUpPct: number
+}
+
+export const gpClawbackEntry = entrySpec('gpClawback', [
+  {
+    name: 'input',
+    schema: z.object({
+      contributed: z.number(),
+      distributed: z.number(),
+      preferredReturnAccrued: z.number(),
+      carryReceived: z.number(),
+      carryTaxes: z.number().optional(),
+      carryPct: z.number(),
+      catchUpPct: z.number(),
+    }),
+  },
+])
+
+export interface ClawbackReport {
+  /** The carry the terms allow on the fund's cumulative result. */
+  carryEntitlement: number
+  excessCarry: number
+  /** What the limited partners lack of their contributions plus preferred return. */
+  limitedPartnerShortfall: number
+  /** Carry received less taxes on it: the most the GP repays. */
+  afterTaxCarry: number
+  clawback: number
+  needsReview: true
+  notes: string[]
+}
+
+/**
+ * The amount the GP owes back, per the ILPA term sheet (General Partner Clawback): the lesser
+ * of (3) the greater of the excess carry and the limited partners' shortfall and (4) the carry
+ * received less the taxes on it.
+ *
+ * Excess carry is what the GP received above what it "should have received". That entitlement
+ * runs the cumulative result through the tiers once. With profit P (all distributions, carry
+ * included, less contributions), preferred return A, carry k and catch-up c, it is 0 up to
+ * P = A, then the lesser of k × P and c × (P − A), or k × (P − A) with no catch-up.
+ * The shortfall is contributions plus preferred return less distributions received.
+ */
+export function gpClawback(input: ClawbackInput): ClawbackReport {
+  gpClawbackEntry.validate(input)
+  const contributed = toCents(input.contributed, 'contributed')
+  const distributed = toCents(input.distributed, 'distributed')
+  const preferred = toCents(input.preferredReturnAccrued, 'preferredReturnAccrued')
+  const received = toCents(input.carryReceived, 'carryReceived')
+  const taxes = toCents(input.carryTaxes ?? 0, 'carryTaxes')
+  if (taxes > received) fail('carryTaxes exceed carryReceived')
+  const { carry, catchUp } = carryTerms(input)
+  const profit = distributed + received - contributed
+  const overHurdle = Math.max(0, profit - preferred)
+  const entitlement = Math.round(catchUp > 0 ? Math.min(carry * Math.max(0, profit), catchUp * overHurdle) : carry * overHurdle)
+  const excess = Math.max(0, received - entitlement)
+  const shortfall = Math.max(0, contributed + preferred - distributed)
+  const afterTax = received - taxes
+  return {
+    carryEntitlement: dollars(entitlement),
+    excessCarry: dollars(excess),
+    limitedPartnerShortfall: dollars(shortfall),
+    afterTaxCarry: dollars(afterTax),
+    clawback: dollars(Math.min(Math.max(excess, shortfall), afterTax)),
+    needsReview: true,
+    notes: [
+      'The partnership agreement controls when the clawback is tested, who guarantees it and how taxes are counted. An escrow, if there is one, pays first.',
+    ],
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Management fee
+// ---------------------------------------------------------------------------
+
+export interface FeeInstallment {
+  period: 'commitment' | 'post_commitment'
+  /** Acquisition cost of investments still held (not realized, written off or permanently
+   * written down). Required after the commitment period when the base is net invested capital. */
+  netInvestedCapital?: number
+  /** Monitoring, director and transaction fees the manager received since the last installment. */
+  feeIncome?: number
+}
+
+export interface ManagementFeeInput {
+  /** Commitments that pay the fee, in dollars. */
+  commitments: number
+  /** Annual rate during the commitment period, on commitments. */
+  commitmentPeriodRatePct: number
+  /** Annual rate afterwards. */
+  postCommitmentRatePct: number
+  /** The base afterwards. */
+  postCommitmentBase: 'commitments' | 'net_invested_capital'
+  /** Default 4 (ILPA: "payable in quarterly instalments in advance"). */
+  installmentsPerYear?: 1 | 2 | 4
+  /** Share of fee income credited against the fee (default 100). */
+  offsetPct?: number
+  installments: FeeInstallment[]
+}
+
+export const managementFeeScheduleEntry = entrySpec('managementFeeSchedule', [
+  {
+    name: 'input',
+    schema: z.object({
+      commitments: z.number(),
+      commitmentPeriodRatePct: z.number(),
+      postCommitmentRatePct: z.number(),
+      postCommitmentBase: z.enum(['commitments', 'net_invested_capital']),
+      installmentsPerYear: z.union([z.literal(1), z.literal(2), z.literal(4)]).optional(),
+      offsetPct: z.number().optional(),
+      installments: z.array(
+        z.object({
+          period: z.enum(['commitment', 'post_commitment']),
+          netInvestedCapital: z.number().optional(),
+          feeIncome: z.number().optional(),
+        }),
+      ),
+    }),
+  },
+])
+
+export interface ManagementFeeReport {
+  installments: {
+    base: number
+    grossFee: number
+    /** Credit used against this installment. */
+    offset: number
+    netFee: number
+    /** Credit left for later installments. */
+    offsetCarriedForward: number
+  }[]
+  totalGross: number
+  totalOffset: number
+  totalNet: number
+  /** Credit never used. On termination the ILPA terms pay it to the limited partners. */
+  unusedOffset: number
+  needsReview: true
+  notes: string[]
+}
+
+/**
+ * Management fee installments: base × annual rate ÷ installments per year. The ILPA term
+ * sheet charges a rate on commitments until the commitment period ends, then a rate on
+ * contributed acquisition cost less investments realized, written off or permanently written
+ * down. Its offset reduces each installment "(but not below zero)" by the fee income received
+ * since the last one, and "any excess of Fee Income will roll forward". A partial offset (the
+ * ILPA sample letter credits 50%) is offsetPct.
+ */
+export function managementFeeSchedule(input: ManagementFeeInput): ManagementFeeReport {
+  managementFeeScheduleEntry.validate(input)
+  const commitments = toCents(input.commitments, 'commitments')
+  const during = percent(input.commitmentPeriodRatePct, 'commitmentPeriodRatePct')
+  const after = percent(input.postCommitmentRatePct, 'postCommitmentRatePct')
+  const offsetRate = percent(input.offsetPct ?? 100, 'offsetPct')
+  const perYear = input.installmentsPerYear ?? 4
+  let credit = 0
+  let ended = false
+  const rows = input.installments.map((item, i) => {
+    const what = `installments[${i}]`
+    const post = item.period === 'post_commitment'
+    if (ended && !post) fail(`${what}: the commitment period has already ended`)
+    ended = post
+    const onInvested = post && input.postCommitmentBase === 'net_invested_capital'
+    if (onInvested && item.netInvestedCapital === undefined) fail(`${what}: netInvestedCapital is required`)
+    const base = onInvested ? toCents(item.netInvestedCapital!, `${what}: netInvestedCapital`) : commitments
+    const gross = Math.round((base * (post ? after : during)) / perYear)
+    credit += Math.round(toCents(item.feeIncome ?? 0, `${what}: feeIncome`) * offsetRate)
+    const offset = Math.min(credit, gross)
+    credit -= offset
+    return { base, gross, offset, credit }
+  })
+  const gross = sum(rows.map((r) => r.gross))
+  const offset = sum(rows.map((r) => r.offset))
+  return {
+    installments: rows.map((r) => ({
+      base: dollars(r.base),
+      grossFee: dollars(r.gross),
+      offset: dollars(r.offset),
+      netFee: dollars(r.gross - r.offset),
+      offsetCarriedForward: dollars(r.credit),
+    })),
+    totalGross: dollars(gross),
+    totalOffset: dollars(offset),
+    totalNet: dollars(gross - offset),
+    unusedOffset: dollars(credit),
+    needsReview: true,
+    notes: [
+      'The partnership agreement and side letters control the rates, the base, waivers and which fee income is credited. Partial first and last periods are not prorated.',
+    ],
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Capital calls
+// ---------------------------------------------------------------------------
+
+export interface CapitalCallPartner {
+  id: string
+  commitment: number
+  /** Contributed toward the commitment before this call (default 0). */
+  contributed?: number
+  /** Excused from this call under the agreement or a side letter. Default false. */
+  excused?: boolean
+}
+
+export interface CapitalCallInput {
+  /** Dollars the fund is calling. */
+  amount: number
+  partners: CapitalCallPartner[]
+  /** The most an excused partner's share can add to another partner's call, as a percentage of
+   * what that partner was first asked for (default 50, the ILPA term sheet's bracketed figure). */
+  additionalLimitPct?: number
+}
+
+export const allocateCapitalCallEntry = entrySpec('allocateCapitalCall', [
+  {
+    name: 'input',
+    schema: z.object({
+      amount: z.number(),
+      partners: z.array(
+        z.object({
+          id: z.string().min(1),
+          commitment: z.number(),
+          contributed: z.number().optional(),
+          excused: z.boolean().optional(),
+        }),
+      ),
+      additionalLimitPct: z.number().optional(),
+    }),
+  },
+])
+
+export interface CapitalCallReport {
+  partners: {
+    id: string
+    /** Pro rata share of the call by commitment; 0 when excused. */
+    originalCall: number
+    /** Share of the excused amount. */
+    additionalCall: number
+    call: number
+    remainingCommitment: number
+  }[]
+  totalCalled: number
+  /** The part of the call nobody can be asked for. */
+  shortfall: number
+  remainingCommitments: number
+  needsReview: true
+  notes: string[]
+}
+
+/**
+ * Allocates a capital call in proportion to commitments (AngelList, capital calls: a call for
+ * 20% of committed capital asks each LP for 20% of its commitment), never above a partner's
+ * remaining commitment. An excused partner's share is re-called from the others "in
+ * proportion to their Remaining Commitments", up to "the lesser of that Limited Partner's
+ * Remaining Commitment and [50]% of the total Capital Contributions that such Limited Partner
+ * was originally required to make" (ILPA term sheet). A row for the GP's own commitment
+ * shares in both steps like any other. Remaining commitments are measured after the original
+ * call, so no partner is asked for more than it has left.
+ */
+export function allocateCapitalCall(input: CapitalCallInput): CapitalCallReport {
+  allocateCapitalCallEntry.validate(input)
+  const amount = toCents(input.amount, 'amount')
+  const limit = percent(input.additionalLimitPct ?? 50, 'additionalLimitPct')
+  const { partners } = input
+  uniqueIds(partners.map((p) => p.id))
+  const commitment = partners.map((p) => toCents(p.commitment, `${p.id}: commitment`))
+  if (!(sum(commitment) > 0)) fail('at least one partner needs a commitment')
+  const before = partners.map((p, i) => {
+    const contributed = toCents(p.contributed ?? 0, `${p.id}: contributed`)
+    if (contributed > commitment[i]!) fail(`${p.id}: contributed exceeds the commitment`)
+    return commitment[i]! - contributed
+  })
+  const share = splitCents(amount, commitment)
+  const original = share.map((x, i) => (partners[i]!.excused ? 0 : Math.min(x, before[i]!)))
+  const room = original.map((x, i) => before[i]! - x)
+  const caps = original.map((x, i) => (partners[i]!.excused ? 0 : Math.min(room[i]!, Math.floor(x * limit))))
+  const excused = sum(share.filter((_, i) => partners[i]!.excused))
+  const additional = allocateCentsCapped(
+    Math.min(excused, sum(caps)) / 100,
+    room.map((x, i) => (caps[i]! > 0 ? x : 0)),
+    caps.map(dollars),
+  ).map((x) => Math.round(x * 100))
+  const call = original.map((x, i) => x + additional[i]!)
+  const called = sum(call)
+  return {
+    partners: partners.map((p, i) => ({
+      id: p.id,
+      originalCall: dollars(original[i]!),
+      additionalCall: dollars(additional[i]!),
+      call: dollars(call[i]!),
+      remainingCommitment: dollars(before[i]! - call[i]!),
+    })),
+    totalCalled: dollars(called),
+    shortfall: dollars(amount - called),
+    remainingCommitments: dollars(sum(before) - called),
+    needsReview: true,
+    notes: [
+      'The partnership agreement and side letters control who is excused, the notice period and what counts against a commitment. The authorized GP approves the amounts before notices go out.',
+    ],
+  }
+}

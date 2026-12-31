@@ -109,6 +109,7 @@ lines; edit the map, rerun the script.
 | [Unit economics](#unit-economics) | LTV/CAC, MRR movement, burn multiple, Rule of 40, magic number | Track runway · Send the board financial report · Prepare a board meeting · Save a churning customer · Roll out a pricing change | Skok; Sacks; Feld; O'Driscoll (all verified 2026-10-14) | verified; benchmarks are inputs |
 | [Deferred revenue (subscriptions)](#deferred-revenue-subscriptions) | Straight-line day-count recognition, plan-change proration | Bookkeeping close · Set up subscription billing · Roll out a pricing change | Stripe revenue-recognition subscription examples | verified; ASC 606 judgment excluded |
 | [Stock-based compensation expense](#stock-based-compensation-expense) | ASC 718 grant-date fair value, period expense, option roll-forward, disclosure tables; IFRS 2 differences flagged | Bookkeeping close · Administer an employee equity plan · Prepare for and complete an external financial audit | ASC 718-20-55 illustrations via Grant Thornton (2019); SAB 110 | verified; valuation inputs and policy elections are the preparer's |
+| [Venture fund economics](#venture-fund-economics) | Whole-fund distribution waterfall, GP clawback, management fee installments with offsets, capital calls with excused LPs | Run the fund back office | ILPA model LPA terms and sample letter; EisnerAmper; FundCount; O'Connell; AngelList | verified + property-tested; the partnership agreement controls |
 
 ## Module registry
 
@@ -1676,6 +1677,69 @@ https://www.sec.gov/interps/account/sabcodet4.htm · PwC, "Financial statement p
 guide, §7.6, change in capital structure (ASC 260-10-55-12) —
 https://viewpoint.pwc.com/dt/us/en/pwc/accounting_guides/financial_statement_/financial_statement___18_US/chapter_7_earnings_p_US/76_change_in_capital_US.html
 
+### Venture fund economics
+
+**Serves:** [Run the fund back office](https://ultrametric.ai/processes/run-the-fund-back-office) (n1 `allocateCapitalCall`, n4 `managementFeeSchedule`)
+
+`lib/openstartup/fundEconomics.ts` computes a fund's own money: how distributions split
+between limited partners and the general partner, what the GP owes back, the management fee,
+and each partner's share of a capital call. The
+[liquidity-event waterfall](#liquidity-event-waterfall) covers a portfolio company's sale.
+
+| Function | Inputs | Returns |
+| --- | --- | --- |
+| `fundWaterfall` | preferred return and compounding, catch-up, carry; partners and commitments; dated contributions and distributions | each distribution by tier, cumulative totals per partner, carry as a share of profit, unreturned capital and unpaid preferred return |
+| `gpClawback` | contributions, distributions, preferred return accrued, carry received and taxes on it, carry and catch-up | the carry the terms allow, excess carry, the limited partners' shortfall and the amount owed back |
+| `managementFeeSchedule` | commitments, both rates, the later base, installments a year, offset percentage; each installment's net invested capital and fee income | gross fee, offset and net fee per installment, credit carried forward |
+| `allocateCapitalCall` | the amount; each partner's commitment, prior contributions and excused flag; the limit on additional calls | original and additional call per partner, remaining commitments, any shortfall |
+
+A distribution is apportioned to the partners first, and the GP's own commitment receives its
+share without carry. The rest passes four tiers: contributions, preferred return, catch-up,
+and the carry split. The tiers are cumulative, so a call made after carry has been paid
+returns the new capital and its preferred return before the GP shares again. With profit
+distributions L to the limited partners and G to the GP, carry k and catch-up c, the catch-up
+tier is (k(L + G) − G) ÷ (c − k).
+
+The preferred return runs from the date of each contribution. Time is counted in whole
+anniversaries of the first contribution plus the remaining days over the days in that year.
+Payments are whole cents, and amounts shared between partners use the largest remainder.
+
+The clawback is the greater of the excess carry and the limited partners' shortfall, capped
+at the carry received less taxes on it. The carry allowed on a cumulative profit P with
+preferred return A is the lesser of k × P and c × (P − A), or k × (P − A) without a catch-up.
+
+**Worked example.** FundCount's fund calls $100 million and distributes $160 million five
+years later, at 8% compounded annually with 20% carry. The preferred return is
+100 × (1.08^5 − 1) = $46.93 million. A full catch-up pays the GP $11.73 million and the last
+$1.33 million splits 80/20, so the GP has $12.0 million; at a 50% catch-up it has
+$6.5 million, and with none $2.6 million. `lib/openstartup/__tests__/fundEconomics.test.ts`
+replays the published table at five outcomes and four catch-up terms, EisnerAmper's
+distribution with a GP commitment, O'Connell's two exits and $200,000 clawback, AngelList's
+two distributions without a preferred return, its management fees and its capital calls, and the
+ILPA sample letter's 50% fee offset.
+
+**Honesty boundaries.** The partnership agreement and side letters control every term. The
+waterfall is whole-fund: deal-by-deal carry, tiered carry, escrow, recycling, recallable and
+tax distributions are not modeled. All limited partners share in proportion to their
+commitments, so a fund with excused, defaulted or fee-exempt partners needs a waterfall per
+partner. Partial first and last fee periods are not prorated. Whether a partner may be
+excused, and which fee income is credited, are legal determinations. Every result carries
+`needsReview`; no call, fee or distribution is authorized.
+
+**Sources.** ILPA Model Limited Partnership Agreement (Whole of Fund), Term Sheet, July 2020
+(https://ilpa.org/wp-content/uploads/2020/07/ILPA-Model-LPA-Term-Sheet-WOF-Version.pdf) ·
+ILPA, Capital Calls & Distribution Notices, version 1.1
+(https://ilpa.org/wp-content/uploads/2019/05/ILPA-Best-Practices-Capital-Calls-Distribution-Notices_Version-1.1.pdf) ·
+EisnerAmper, "Calculating Waterfall Distributions When the General Partner Has Committed
+Capital"
+(https://eisneramper.com/insights/real-estate/waterfall-distributions-general-partners-committed-capital-0724) ·
+FundCount, "Distribution Waterfalls Explained: The Four Tiers"
+(https://www.fundcount.com/private-equity-waterfall/) and "The GP Catch-Up Clause Explained"
+(https://www.fundcount.com/gp-catch-up/) · Ryan O'Connell, "Private-Fund Distribution
+Waterfalls" (https://ryanoconnellfinance.com/private-equity-distribution-waterfall/) ·
+AngelList, "Venture Capital Fee Economics" (https://learn.angellist.com/management-fees)
+and "How Do Capital Calls Work?" (https://learn.angellist.com/capital-calls).
+
 ## How the modules connect to the processes
 
 `open-processes/business-logic-map.json` is the wiring: task-level (which modules
@@ -1721,8 +1785,8 @@ books.
 
 State payroll, complete option withholding, and final-paycheck calculations remain outside
 the current federal examples. Extensions require dated jurisdiction law rules and cited
-worked examples before implementation. VC fund capital-call allocation and management-fee
-math remain candidates pending a citable worked example; bespoke fund terms remain inputs.
+worked examples before implementation. Fund economics cover a whole-fund waterfall; deal-by-deal
+carry, tiered carry and per-partner side letters are not modeled.
 
 The module admission requirements below apply to each extension. A workflow step without
 supported arithmetic stays in the process or law-rule layer. Judgment, legal interpretation,
