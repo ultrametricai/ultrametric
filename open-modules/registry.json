@@ -1930,6 +1930,213 @@
       }
     },
     {
+      "id": "fundEconomics",
+      "title": "Venture fund economics",
+      "file": "lib/openstartup/fundEconomics.ts",
+      "readme": "open-modules/README.md#venture-fund-economics",
+      "status": "verified + property-tested; the partnership agreement controls",
+      "exports": [
+        "allocateCapitalCall",
+        "fundWaterfall",
+        "gpClawback",
+        "managementFeeSchedule"
+      ],
+      "entrypoint": {
+        "function": "fundWaterfall",
+        "signature": "fundWaterfall(input)",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "array",
+          "description": "Positional arguments of fundWaterfall",
+          "prefixItems": [
+            {
+              "title": "input",
+              "type": "object",
+              "properties": {
+                "terms": {
+                  "type": "object",
+                  "properties": {
+                    "preferredReturnPct": {
+                      "type": "number"
+                    },
+                    "compounding": {
+                      "type": "string",
+                      "enum": [
+                        "annual",
+                        "simple"
+                      ]
+                    },
+                    "catchUpPct": {
+                      "type": "number"
+                    },
+                    "carryPct": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "preferredReturnPct",
+                    "catchUpPct",
+                    "carryPct"
+                  ]
+                },
+                "partners": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "commitment": {
+                        "type": "number"
+                      },
+                      "affiliated": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "commitment"
+                    ]
+                  }
+                },
+                "contributions": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "date": {
+                        "type": "string"
+                      },
+                      "amount": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "date",
+                      "amount"
+                    ]
+                  }
+                },
+                "distributions": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "date": {
+                        "type": "string"
+                      },
+                      "amount": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "date",
+                      "amount"
+                    ]
+                  }
+                },
+                "asOf": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "terms",
+                "partners",
+                "contributions",
+                "distributions"
+              ]
+            }
+          ],
+          "items": false,
+          "minItems": 1,
+          "maxItems": 1
+        },
+        "note": "Whole-fund waterfall in dollars, paid in whole cents: capital, preferred return, catch-up, carry. gpClawback, managementFeeSchedule and allocateCapitalCall are separate exports. Every result carries needsReview.",
+        "example": {
+          "args": [
+            {
+              "terms": {
+                "preferredReturnPct": 8,
+                "catchUpPct": 100,
+                "carryPct": 20
+              },
+              "partners": [
+                {
+                  "id": "gp",
+                  "commitment": 100,
+                  "affiliated": true
+                },
+                {
+                  "id": "lp",
+                  "commitment": 900
+                }
+              ],
+              "contributions": [
+                {
+                  "date": "2025-01-01",
+                  "amount": 1000
+                }
+              ],
+              "distributions": [
+                {
+                  "date": "2026-01-01",
+                  "amount": 3000
+                }
+              ]
+            }
+          ],
+          "resultShape": {
+            "distributions": [
+              {
+                "date": "string",
+                "amount": "number",
+                "affiliated": "number",
+                "returnOfCapital": "number",
+                "preferredReturn": "number",
+                "catchUp": {
+                  "limitedPartners": "number",
+                  "carry": "number"
+                },
+                "split": {
+                  "limitedPartners": "number",
+                  "carry": "number"
+                },
+                "limitedPartners": "number",
+                "carry": "number",
+                "unreturnedCapital": "number",
+                "unpaidPreferredReturn": "number"
+              }
+            ],
+            "partners": [
+              {
+                "id": "string",
+                "affiliated": "boolean",
+                "contributed": "number",
+                "distributed": "number"
+              }
+            ],
+            "totals": {
+              "contributed": "number",
+              "limitedPartners": "number",
+              "carry": "number",
+              "preferredReturnAccrued": "number",
+              "profit": "number",
+              "carryPctOfProfit": "number"
+            },
+            "asOf": "string",
+            "unreturnedCapital": "number",
+            "unpaidPreferredReturn": "number",
+            "needsReview": "boolean",
+            "notes": [
+              "string"
+            ]
+          }
+        }
+      }
+    },
+    {
       "id": "grant409aSanity",
       "title": "409A grant sanity",
       "file": "lib/openstartup/grant409aSanity.ts",
