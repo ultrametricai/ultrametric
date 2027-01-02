@@ -1716,9 +1716,12 @@ loss is made up out of the next winner. Enter only proceeds from actual disposit
 write-down reverses and the GP has been paid ahead, the limited partners take everything until
 the ratio is restored. Escrow releases on the payout that brings their receipts to commitments
 plus preferred return on all contributions. The clawback estimate uses the available escrow
-balance and actual cash flows. `interimClawback` runs the § 14.7.2 interim test separately:
-actual cash flows set actual carry and escrow release first, then remaining assets (net of § 18.3.2.1 liabilities) are hypothetically distributed on `asOf` without altering actual carry received or releasing escrow, while the repayment cap and escrow funding use actual balances. Where an agreement lets every deal stand alone, run
-`fundWaterfall` on each deal.
+balance and actual cash flows. `interimClawback` runs the § 14.7.2 interim test separately.
+It distributes the remaining asset value, net of § 18.3.2.1 liabilities, through the
+deal-by-deal tiers on `asOf`. The calculation carries forward actual capital and preferred
+return payments in their respective tiers. Actual carry and escrow determine the repayment
+cap and funding. Prior interim repayments and limited partner givebacks are outside this
+calculation. Where an agreement lets every deal stand alone, run `fundWaterfall` on each deal.
 
 The clawback is the greater of the excess carry and the limited partners' shortfall, capped
 at the carry received less taxes on it. The carry allowed on a cumulative profit P with

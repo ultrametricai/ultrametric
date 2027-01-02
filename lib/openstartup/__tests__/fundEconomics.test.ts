@@ -725,11 +725,11 @@ describe('interimClawback', () => {
       asOf: '2027-01-01',
     }
     // Actual LP receipts are $14M (< $20M commitment), so $300k stays in escrow.
-    // At $8.5M remaining value, combined LP receipts ($22.5M) exceed commitment + $2.08M pref,
+    // At $8.5M remaining value, combined LP receipts ($22.5M) exceed commitment + $2.4M pref,
     // yet actual escrow must stay held and cover the $300k interim clawback first.
     const report = interimClawback({ ...base, remainingAssetValue: 8.5 * M })
     expect(report.actual.escrow).toEqual({ balance: 300_000, released: false })
-    expect(report.totals).toMatchObject({ contributed: 20 * M, limitedPartners: 22.5 * M, carry: M, profit: 3.5 * M, preferredReturnAccrued: 2_080_000 })
+    expect(report.totals).toMatchObject({ contributed: 20 * M, limitedPartners: 22.5 * M, carry: M, profit: 3.5 * M, preferredReturnAccrued: 2_400_000 })
     expect(report.clawback).toMatchObject({
       carryEntitlement: 700_000, excessCarry: 300_000, limitedPartnerShortfall: 0, clawback: 300_000, fromEscrow: 300_000, fromGeneralPartner: 0,
     })
@@ -764,6 +764,22 @@ describe('interimClawback', () => {
     expect(insolvent.clawback.clawback).toBe(90)
   })
 
+  it('keeps accruing preferred return on capital that the historical payouts did not return', () => {
+    const report = interimClawback({
+      terms: { preferredReturnPct: 8, compounding: 'simple', catchUpPct: 100, carryPct: 20 },
+      partners: lp(200),
+      investments: [deal('A', '2025-01-01', 100), deal('B', '2025-01-01', 100)],
+      distributions: [{ investmentId: 'A', date: '2026-01-01', amount: 160 }],
+      remainingAssetValue: 68,
+      asOf: '2027-01-01',
+    })
+    // A paid $8 of preference and returned $100 of capital. B earned $16 over two years.
+    expect(report.actual).toMatchObject({ contributed: 200, limitedPartners: 148, carry: 12 })
+    expect(report.hypotheticalLiquidation).toMatchObject({ limitedPartners: 68, carry: 0 })
+    expect(report.totals.preferredReturnAccrued).toBe(24)
+    expect(report.clawback).toMatchObject({ carryEntitlement: 4, excessCarry: 8, limitedPartnerShortfall: 8, clawback: 8 })
+  })
+
   it('returns zero clawback when no actual distributions have paid carry', () => {
     const report = interimClawback({
       terms: { preferredReturnPct: 8, catchUpPct: 100, carryPct: 20 },
@@ -778,7 +794,7 @@ describe('interimClawback', () => {
     expect(report.clawback).toMatchObject({ carryEntitlement: 100, excessCarry: 0, afterTaxCarry: 0, clawback: 0 })
   })
 
-  it('matches dealByDealWaterfall at zero value, preserves actual escrow, and is monotone in asset value', () => {
+  it('preserves actual carry and escrow, and is monotone in asset value', () => {
     const random = rng(20270101)
     const pick = <T,>(xs: readonly T[]) => xs[Math.floor(random() * xs.length)]!
     const iso = (days: number) => new Date(Date.UTC(2024, 1, 29) + days * 86_400_000).toISOString().slice(0, 10)
@@ -803,9 +819,13 @@ describe('interimClawback', () => {
       }
       const actual = dealByDealWaterfall(dealInput)
       const atZero = interimClawback({ ...dealInput, remainingAssetValue: 0 })
-      expect(atZero.clawback.clawback).toBe(actual.clawback.clawback)
-      expect(atZero.clawback.fromEscrow).toBe(actual.clawback.fromEscrow)
-      expect(atZero.clawback.fromGeneralPartner).toBe(actual.clawback.fromGeneralPartner)
+      expect(atZero.actual).toEqual({
+        contributed: actual.totals.contributed,
+        limitedPartners: actual.totals.limitedPartners,
+        carry: actual.totals.carry,
+        escrow: actual.escrow,
+      })
+      expect(atZero.hypotheticalLiquidation).toMatchObject({ limitedPartners: 0, carry: 0 })
 
       const val1 = amount(2e6)
       const val2 = val1 + amount(2e6)

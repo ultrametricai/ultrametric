@@ -564,6 +564,10 @@ export interface DealByDealReport {
  * fundWaterfall run on each deal.
  */
 export function dealByDealWaterfall(input: DealByDealInput): DealByDealReport {
+  return replayDealByDealWaterfall(input).report
+}
+
+function replayDealByDealWaterfall(input: DealByDealInput) {
   dealByDealWaterfallEntry.validate(input)
   const { terms, partners, investments } = input
   const rate = percent(terms.preferredReturnPct, 'preferredReturnPct')
@@ -667,29 +671,19 @@ export function dealByDealWaterfall(input: DealByDealInput): DealByDealReport {
   let carried = 0
   let escrow = 0
   let released = false
-  for (const flow of distributions) {
-    const deal = deals.find((d) => d.id === flow.investmentId) ?? fail(`unknown investment ${flow.investmentId}`)
-    if (upTo(deal.cost, flow.time).length === 0) fail(`${deal.id}: a distribution comes before its first contribution`)
-    deal.realizedAt = Math.min(deal.realizedAt, flow.time)
-
-    const forLps = lpPart(flow.cents)
+  const allocate = (forLps: number, baseTotal: number, preferredDue: number) => {
     let left = forLps
     const pay = (amount: number) => {
       const x = Math.min(left, Math.max(0, Math.round(amount)))
       left -= x
       return x
     }
-    const base = capitalBase(flow.time)
-    const baseTotal = sum(base.map((f) => f.cents))
     const returnOfCapital = pay(baseTotal - capitalPaid)
-    const preferredReturn = pay(unpaidPreferred(base, flow.date))
-    capitalPaid += returnOfCapital
-    preferredPaid += preferredReturn
-    paid.push({ date: flow.date, time: flow.time, capital: returnOfCapital, preferred: preferredReturn })
+    const preferredReturn = pay(preferredDue)
 
     // Carry owed so far, unrounded, so that splitting a distribution into rows changes nothing.
     const owed = catchUpPaid * catchUp + splitPaid * carry
-    const excess = distributed + returnOfCapital + preferredReturn - baseTotal - (catchUp > 0 ? 0 : preferredPaid)
+    const excess = distributed + returnOfCapital + preferredReturn - baseTotal - (catchUp > 0 ? 0 : preferredPaid + preferredReturn)
     const behind = carry * excess - owed
     // A shortfall under a cent is the rounding of an earlier catch-up.
     const restored = behind < -1 ? pay(-behind / carry) : 0
@@ -697,6 +691,22 @@ export function dealByDealWaterfall(input: DealByDealInput): DealByDealReport {
     const splitTotal = left
     const catchUpCarry = Math.round((catchUpPaid + catchUpTotal) * catchUp) - Math.round(catchUpPaid * catchUp)
     const splitCarry = Math.round((splitPaid + splitTotal) * carry) - Math.round(splitPaid * carry)
+    return { returnOfCapital, preferredReturn, restored, catchUpTotal, catchUpCarry, splitTotal, splitCarry }
+  }
+
+  for (const flow of distributions) {
+    const deal = deals.find((d) => d.id === flow.investmentId) ?? fail(`unknown investment ${flow.investmentId}`)
+    if (upTo(deal.cost, flow.time).length === 0) fail(`${deal.id}: a distribution comes before its first contribution`)
+    deal.realizedAt = Math.min(deal.realizedAt, flow.time)
+
+    const forLps = lpPart(flow.cents)
+    const base = capitalBase(flow.time)
+    const baseTotal = sum(base.map((f) => f.cents))
+    const { returnOfCapital, preferredReturn, restored, catchUpTotal, catchUpCarry, splitTotal, splitCarry } =
+      allocate(forLps, baseTotal, unpaidPreferred(base, flow.date))
+    capitalPaid += returnOfCapital
+    preferredPaid += preferredReturn
+    paid.push({ date: flow.date, time: flow.time, capital: returnOfCapital, preferred: preferredReturn })
     catchUpPaid += catchUpTotal
     splitPaid += splitTotal
     distributed += forLps
@@ -743,7 +753,7 @@ export function dealByDealWaterfall(input: DealByDealInput): DealByDealReport {
   })
   const clawbackCents = toCents(claw.clawback, 'clawback')
   const fromEscrow = Math.min(escrow, clawbackCents)
-  return {
+  const report: DealByDealReport = {
     distributions: rows,
     totals: {
       contributed: dollars(contributed),
@@ -767,6 +777,14 @@ export function dealByDealWaterfall(input: DealByDealInput): DealByDealReport {
       'Partners share in every investment in proportion to their commitments. Excused investments and side letters need a waterfall per partner.',
     ],
   }
+  const liquidate = (forLps: number) => {
+    // At hypothetical liquidation all investment costs enter tier 1. Only actual payments
+    // from the capital and preferred-return tiers reduce what remains owed in those tiers.
+    const preferredDue = unpaidPreferred(contributions, asOf)
+    const { catchUpCarry, splitCarry } = allocate(forLps, contributed, preferredDue)
+    return { carry: catchUpCarry + splitCarry, preferredAccrued: preferredPaid + Math.round(preferredDue) }
+  }
+  return { report, liquidate }
 }
 // ---------------------------------------------------------------------------
 // Interim clawback
@@ -827,8 +845,9 @@ export interface InterimClawbackReport {
  * Actual cash flows run through `dealByDealWaterfall` first so remaining asset valuations never
  * alter actual carry received, escrow deposits or escrow release. Remaining assets are then
  * reduced by debts, liquidation expenses and reserves (§ 18.3.2.1), apportioned across partners
- * by commitment, and hypothetically distributed on `asOf` under § 18.3.2.2 without changing
- * preferred return accrued through `asOf`. The § 14.7.1 clawback test runs on the combined
+ * by commitment, and hypothetically distributed on `asOf` through the deal-by-deal tiers under
+ * § 18.3.2.2. The remaining capital and preferred return use the actual payments in each tier.
+ * The § 14.7.1 clawback test runs on the combined
  * actual and hypothetical totals, while the after-tax cap and escrow funding use actual carry
  * received and the actual escrow balance held on `asOf` (§ 14.7.2).
  */
@@ -837,16 +856,7 @@ export function interimClawback(input: InterimClawbackInput): InterimClawbackRep
   const remainingAssetCents = toCents(input.remainingAssetValue, 'remainingAssetValue')
   const liabilitiesCents = toCents(input.liquidationLiabilities ?? 0, 'liquidationLiabilities')
 
-  const actual = dealByDealWaterfall({
-    terms: input.terms,
-    partners: input.partners,
-    investments: input.investments,
-    expenses: input.expenses,
-    distributions: input.distributions,
-    escrowPct: input.escrowPct,
-    carryTaxes: input.carryTaxes,
-    asOf: input.asOf,
-  })
+  const { report: actual, liquidate } = replayDealByDealWaterfall(input)
 
   const { carry, catchUp } = carryTerms(input.terms)
   const weights = input.partners.map((p) => toCents(p.commitment, `${p.id}: commitment`))
@@ -858,14 +868,15 @@ export function interimClawback(input: InterimClawbackInput): InterimClawbackRep
   const contributed = toCents(actual.totals.contributed, 'contributed')
   const actualLp = toCents(actual.totals.limitedPartners, 'limitedPartners')
   const actualCarry = toCents(actual.totals.carry, 'carry')
-  const preferred = toCents(actual.clawback.preferredReturnAccrued, 'preferredReturnAccrued')
   const taxes = toCents(input.carryTaxes ?? 0, 'carryTaxes')
   const actualEscrow = toCents(actual.escrow.balance, 'escrow')
 
   const totalProceeds = actualLp + actualCarry + hypotheticalForLps
   const profit = totalProceeds - contributed
+  const { carry: allocatedCarry, preferredAccrued: preferred } = liquidate(hypotheticalForLps)
   const entitlement = carryEntitlementCents(profit, preferred, carry, catchUp)
-  const hypotheticalCarry = Math.max(0, Math.min(hypotheticalForLps, entitlement - actualCarry))
+  // Rounding the payout tiers must not create excess carry in a hypothetical distribution.
+  const hypotheticalCarry = Math.min(allocatedCarry, Math.max(0, entitlement - actualCarry))
   const hypotheticalLp = hypotheticalForLps - hypotheticalCarry
 
   const totalLp = actualLp + hypotheticalLp
