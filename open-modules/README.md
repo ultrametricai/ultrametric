@@ -109,7 +109,7 @@ lines; edit the map, rerun the script.
 | [Unit economics](#unit-economics) | LTV/CAC, MRR movement, burn multiple, Rule of 40, magic number | Track runway · Send the board financial report · Prepare a board meeting · Save a churning customer · Roll out a pricing change | Skok; Sacks; Feld; O'Driscoll (all verified 2026-10-14) | verified; benchmarks are inputs |
 | [Deferred revenue (subscriptions)](#deferred-revenue-subscriptions) | Straight-line day-count recognition, plan-change proration | Bookkeeping close · Set up subscription billing · Roll out a pricing change | Stripe revenue-recognition subscription examples | verified; ASC 606 judgment excluded |
 | [Stock-based compensation expense](#stock-based-compensation-expense) | ASC 718 grant-date fair value, period expense, option roll-forward, disclosure tables; IFRS 2 differences flagged | Bookkeeping close · Administer an employee equity plan · Prepare for and complete an external financial audit | ASC 718-20-55 illustrations via Grant Thornton (2019); SAB 110 | verified; valuation inputs and policy elections are the preparer's |
-| [Venture fund economics](#venture-fund-economics) | Whole-fund and deal-by-deal distribution waterfalls, carry escrow, GP clawback, management fee installments with offsets, capital calls with excused LPs | Run the fund back office | ILPA model LPAs and sample letter; EisnerAmper; FundCount; LeverVenture; Covercy; Umbrex; O'Connell; AngelList | verified + property-tested; the partnership agreement controls |
+| [Venture fund economics](#venture-fund-economics) | Whole-fund and deal-by-deal distribution waterfalls, carry escrow, final and interim GP clawback, management fee installments with offsets, capital calls with excused LPs | Run the fund back office | ILPA model LPAs and sample letter; EisnerAmper; FundCount; LeverVenture; Covercy; Umbrex; O'Connell; AngelList | verified + property-tested; the partnership agreement controls |
 
 ## Module registry
 
@@ -1691,6 +1691,7 @@ and each partner's share of a capital call. The
 | `fundWaterfall` | preferred return and compounding, catch-up, carry; partners and commitments; dated contributions and distributions | each distribution by tier, cumulative totals per partner, carry as a share of profit, unreturned capital and unpaid preferred return |
 | `dealByDealWaterfall` | the same terms and partners; each investment's contributions and write-downs; fund expenses; each distribution's investment; escrow percentage; taxes on the carry | each distribution by tier with its capital base and escrow, the escrow balance, and the whole-fund clawback split between escrow and the GP |
 | `gpClawback` | contributions, distributions, preferred return accrued, carry received and taxes on it, carry and catch-up | the carry the terms allow, excess carry, the limited partners' shortfall and the amount owed back |
+| `interimClawback` | the deal-by-deal inputs plus remaining asset value on `asOf` and any liquidation liabilities | actual cash-flow totals and escrow, hypothetical liquidation split, and the § 14.7.2 interim clawback capped at actual after-tax carry |
 | `managementFeeSchedule` | commitments, both rates, the later base, installments a year, offset percentage; each installment's net invested capital and fee income | gross fee, offset and net fee per installment, credit carried forward |
 | `allocateCapitalCall` | the amount; each partner's commitment, prior contributions, affiliation and excuse status; the limit on additional calls | original and additional call per partner, remaining commitments, any shortfall |
 
@@ -1715,9 +1716,12 @@ loss is made up out of the next winner. Enter only proceeds from actual disposit
 write-down reverses and the GP has been paid ahead, the limited partners take everything until
 the ratio is restored. Escrow releases on the payout that brings their receipts to commitments
 plus preferred return on all contributions. The clawback estimate uses the available escrow
-balance and actual cash flows. Interim asset valuations and final liquidation settlement
-require separate calculations. Where an agreement lets every deal stand alone, run
-`fundWaterfall` on each deal.
+balance and actual cash flows. `interimClawback` runs the § 14.7.2 interim test separately.
+It distributes the remaining asset value, net of § 18.3.2.1 liabilities, through the
+deal-by-deal tiers on `asOf`. The calculation carries forward actual capital and preferred
+return payments in their respective tiers. Actual carry and escrow determine the repayment
+cap and funding. Prior interim repayments and limited partner givebacks are outside this
+calculation. Where an agreement lets every deal stand alone, run `fundWaterfall` on each deal.
 
 The clawback is the greater of the excess carry and the limited partners' shortfall, capped
 at the carry received less taxes on it. The carry allowed on a cumulative profit P with

@@ -13,8 +13,9 @@
 //   Fee Offset, General Partner Clawback, and the excused-investor drawdown terms.
 // - ILPA Model Limited Partnership Agreement (Deal-by-Deal Waterfall), July 2020
 //   (https://ilpa.org/wp-content/uploads/2020/07/ILPA-Model-Limited-Parnership-Agreement-Deal-By-Deal.pdf,
-//   read 2026-12-31): § 1.1 Disposition, Preferred Return, Realized Investment and Unrealized
-//   Loss, § 14.3 the tiers, § 14.7.1 the clawback, and § 14.7.3 the escrow.
+//   read 2026-12-31 and 2027-01-01): § 1.1 Disposition, Preferred Return, Realized Investment and
+//   Unrealized Loss, § 14.3 the tiers, § 14.7.1 the clawback, § 14.7.2 the interim clawback,
+//   § 14.7.3 the escrow, and § 18.3.2 winding-up priority.
 // - LeverVenture, "European Waterfall vs American Waterfall: Worked Example"
 //   (https://www.leverventure.com/insights/growth-equity/european-and-american-waterfalls, read
 //   2026-12-31): a $100 million fund with four deals, one written off, and a $5 million clawback.
@@ -420,6 +421,11 @@ export interface ClawbackReport {
  * P = A, then the lesser of k × P and c × (P − A), or k × (P − A) with no catch-up.
  * The shortfall is contributions plus preferred return less distributions received.
  */
+function carryEntitlementCents(profit: number, preferred: number, carry: number, catchUp: number): number {
+  const overHurdle = Math.max(0, profit - preferred)
+  return Math.round(catchUp > 0 ? Math.min(carry * Math.max(0, profit), catchUp * overHurdle) : carry * overHurdle)
+}
+
 export function gpClawback(input: ClawbackInput): ClawbackReport {
   gpClawbackEntry.validate(input)
   const contributed = toCents(input.contributed, 'contributed')
@@ -430,8 +436,7 @@ export function gpClawback(input: ClawbackInput): ClawbackReport {
   if (taxes > received) fail('carryTaxes exceed carryReceived')
   const { carry, catchUp } = carryTerms(input)
   const profit = distributed + received - contributed
-  const overHurdle = Math.max(0, profit - preferred)
-  const entitlement = Math.round(catchUp > 0 ? Math.min(carry * Math.max(0, profit), catchUp * overHurdle) : carry * overHurdle)
+  const entitlement = carryEntitlementCents(profit, preferred, carry, catchUp)
   const excess = Math.max(0, received - entitlement)
   const shortfall = Math.max(0, contributed + preferred - distributed)
   const afterTax = received - taxes
@@ -552,13 +557,17 @@ export interface DealByDealReport {
  * § 14.7.3 holds escrowPct of the carry until the limited partners have received their
  * commitments plus the preferred return on all contributions. Escrow releases on the payout
  * that meets that threshold. The § 14.7.1 cash-flow estimate tests the whole fund and applies
- * the escrow balance first. Valuing holdings for an interim clawback and final liquidation
- * settlement require separate calculations.
+ * the escrow balance first. For an interim clawback with remaining asset values kept separate from actual
+ * cash flows, call `interimClawback`.
  *
  * An agreement where every deal stands alone, with no make-up of other deals' losses, is
  * fundWaterfall run on each deal.
  */
 export function dealByDealWaterfall(input: DealByDealInput): DealByDealReport {
+  return replayDealByDealWaterfall(input).report
+}
+
+function replayDealByDealWaterfall(input: DealByDealInput) {
   dealByDealWaterfallEntry.validate(input)
   const { terms, partners, investments } = input
   const rate = percent(terms.preferredReturnPct, 'preferredReturnPct')
@@ -662,29 +671,19 @@ export function dealByDealWaterfall(input: DealByDealInput): DealByDealReport {
   let carried = 0
   let escrow = 0
   let released = false
-  for (const flow of distributions) {
-    const deal = deals.find((d) => d.id === flow.investmentId) ?? fail(`unknown investment ${flow.investmentId}`)
-    if (upTo(deal.cost, flow.time).length === 0) fail(`${deal.id}: a distribution comes before its first contribution`)
-    deal.realizedAt = Math.min(deal.realizedAt, flow.time)
-
-    const forLps = lpPart(flow.cents)
+  const allocate = (forLps: number, baseTotal: number, preferredDue: number) => {
     let left = forLps
     const pay = (amount: number) => {
       const x = Math.min(left, Math.max(0, Math.round(amount)))
       left -= x
       return x
     }
-    const base = capitalBase(flow.time)
-    const baseTotal = sum(base.map((f) => f.cents))
     const returnOfCapital = pay(baseTotal - capitalPaid)
-    const preferredReturn = pay(unpaidPreferred(base, flow.date))
-    capitalPaid += returnOfCapital
-    preferredPaid += preferredReturn
-    paid.push({ date: flow.date, time: flow.time, capital: returnOfCapital, preferred: preferredReturn })
+    const preferredReturn = pay(preferredDue)
 
     // Carry owed so far, unrounded, so that splitting a distribution into rows changes nothing.
     const owed = catchUpPaid * catchUp + splitPaid * carry
-    const excess = distributed + returnOfCapital + preferredReturn - baseTotal - (catchUp > 0 ? 0 : preferredPaid)
+    const excess = distributed + returnOfCapital + preferredReturn - baseTotal - (catchUp > 0 ? 0 : preferredPaid + preferredReturn)
     const behind = carry * excess - owed
     // A shortfall under a cent is the rounding of an earlier catch-up.
     const restored = behind < -1 ? pay(-behind / carry) : 0
@@ -692,6 +691,22 @@ export function dealByDealWaterfall(input: DealByDealInput): DealByDealReport {
     const splitTotal = left
     const catchUpCarry = Math.round((catchUpPaid + catchUpTotal) * catchUp) - Math.round(catchUpPaid * catchUp)
     const splitCarry = Math.round((splitPaid + splitTotal) * carry) - Math.round(splitPaid * carry)
+    return { returnOfCapital, preferredReturn, restored, catchUpTotal, catchUpCarry, splitTotal, splitCarry }
+  }
+
+  for (const flow of distributions) {
+    const deal = deals.find((d) => d.id === flow.investmentId) ?? fail(`unknown investment ${flow.investmentId}`)
+    if (upTo(deal.cost, flow.time).length === 0) fail(`${deal.id}: a distribution comes before its first contribution`)
+    deal.realizedAt = Math.min(deal.realizedAt, flow.time)
+
+    const forLps = lpPart(flow.cents)
+    const base = capitalBase(flow.time)
+    const baseTotal = sum(base.map((f) => f.cents))
+    const { returnOfCapital, preferredReturn, restored, catchUpTotal, catchUpCarry, splitTotal, splitCarry } =
+      allocate(forLps, baseTotal, unpaidPreferred(base, flow.date))
+    capitalPaid += returnOfCapital
+    preferredPaid += preferredReturn
+    paid.push({ date: flow.date, time: flow.time, capital: returnOfCapital, preferred: preferredReturn })
     catchUpPaid += catchUpTotal
     splitPaid += splitTotal
     distributed += forLps
@@ -738,7 +753,7 @@ export function dealByDealWaterfall(input: DealByDealInput): DealByDealReport {
   })
   const clawbackCents = toCents(claw.clawback, 'clawback')
   const fromEscrow = Math.min(escrow, clawbackCents)
-  return {
+  const report: DealByDealReport = {
     distributions: rows,
     totals: {
       contributed: dollars(contributed),
@@ -758,8 +773,161 @@ export function dealByDealWaterfall(input: DealByDealInput): DealByDealReport {
     notes: [
       'The partnership agreement controls which losses and expenses are made up before carry, the escrow terms and when the clawback is tested. Write-downs follow the GP\'s valuations.',
       'Enter proceeds from actual investment dispositions. Ordinary dividends, tax distributions and recycled proceeds need separate treatment.',
-      'Clawback exposure uses actual cash flows. Interim valuations and the final liquidation settlement are outside this calculation.',
+      'Clawback exposure uses actual cash flows. Use interimClawback to test against remaining asset valuations without altering actual carry or escrow.',
       'Partners share in every investment in proportion to their commitments. Excused investments and side letters need a waterfall per partner.',
+    ],
+  }
+  const liquidate = (forLps: number) => {
+    // At hypothetical liquidation all investment costs enter tier 1. Only actual payments
+    // from the capital and preferred-return tiers reduce what remains owed in those tiers.
+    const preferredDue = unpaidPreferred(contributions, asOf)
+    const { catchUpCarry, splitCarry } = allocate(forLps, contributed, preferredDue)
+    return { carry: catchUpCarry + splitCarry, preferredAccrued: preferredPaid + Math.round(preferredDue) }
+  }
+  return { report, liquidate }
+}
+// ---------------------------------------------------------------------------
+// Interim clawback
+// ---------------------------------------------------------------------------
+
+export interface InterimClawbackInput extends DealByDealInput {
+  /** Fair value of the fund's remaining assets on asOf, for the whole fund, in dollars. */
+  remainingAssetValue: number
+  /** Fund debts, liquidation expenses and reserves paid before partners under § 18.3.2.1. Default 0. */
+  liquidationLiabilities?: number
+}
+
+export const InterimClawbackInputSchema = DealByDealInputSchema.extend({
+  remainingAssetValue: z.number(),
+  liquidationLiabilities: z.number().optional(),
+})
+
+export const interimClawbackEntry = entrySpec('interimClawback', [{ name: 'input', schema: InterimClawbackInputSchema }])
+
+export interface InterimClawbackReport {
+  /** Actual cash-flow totals from distributions through asOf, excluding remaining asset values. */
+  actual: {
+    contributed: number
+    limitedPartners: number
+    carry: number
+    escrow: { balance: number; released: boolean }
+  }
+  /** Hypothetical final distribution of remaining assets on asOf under § 18.3.2. */
+  hypotheticalLiquidation: {
+    remainingAssetValue: number
+    liquidationLiabilities: number
+    netValue: number
+    affiliated: number
+    limitedPartners: number
+    carry: number
+  }
+  /** Combined actual cash flows and hypothetical liquidation (LP side, excluding affiliated share). */
+  totals: {
+    contributed: number
+    limitedPartners: number
+    carry: number
+    profit: number
+    preferredReturnAccrued: number
+  }
+  /** Interim clawback under § 14.7.2, capped at actual after-tax carry and funded from actual escrow first. */
+  clawback: ClawbackReport & {
+    fromEscrow: number
+    fromGeneralPartner: number
+  }
+  asOf: string
+  needsReview: true
+  notes: string[]
+}
+
+/**
+ * Evaluates an interim clawback on `asOf` per § 14.7.2 of the ILPA deal-by-deal model agreement.
+ *
+ * Actual cash flows run through `dealByDealWaterfall` first so remaining asset valuations never
+ * alter actual carry received, escrow deposits or escrow release. Remaining assets are then
+ * reduced by debts, liquidation expenses and reserves (§ 18.3.2.1), apportioned across partners
+ * by commitment, and hypothetically distributed on `asOf` through the deal-by-deal tiers under
+ * § 18.3.2.2. The remaining capital and preferred return use the actual payments in each tier.
+ * The § 14.7.1 clawback test runs on the combined
+ * actual and hypothetical totals, while the after-tax cap and escrow funding use actual carry
+ * received and the actual escrow balance held on `asOf` (§ 14.7.2).
+ */
+export function interimClawback(input: InterimClawbackInput): InterimClawbackReport {
+  interimClawbackEntry.validate(input)
+  const remainingAssetCents = toCents(input.remainingAssetValue, 'remainingAssetValue')
+  const liabilitiesCents = toCents(input.liquidationLiabilities ?? 0, 'liquidationLiabilities')
+
+  const { report: actual, liquidate } = replayDealByDealWaterfall(input)
+
+  const { carry, catchUp } = carryTerms(input.terms)
+  const weights = input.partners.map((p) => toCents(p.commitment, `${p.id}: commitment`))
+  const netValueCents = Math.max(0, remainingAssetCents - liabilitiesCents)
+  const netParts = splitCents(netValueCents, weights)
+  const hypotheticalForLps = sum(netParts.filter((_, i) => !input.partners[i]!.affiliated))
+  const hypotheticalAffiliated = netValueCents - hypotheticalForLps
+
+  const contributed = toCents(actual.totals.contributed, 'contributed')
+  const actualLp = toCents(actual.totals.limitedPartners, 'limitedPartners')
+  const actualCarry = toCents(actual.totals.carry, 'carry')
+  const taxes = toCents(input.carryTaxes ?? 0, 'carryTaxes')
+  const actualEscrow = toCents(actual.escrow.balance, 'escrow')
+
+  const totalProceeds = actualLp + actualCarry + hypotheticalForLps
+  const profit = totalProceeds - contributed
+  const { carry: allocatedCarry, preferredAccrued: preferred } = liquidate(hypotheticalForLps)
+  const entitlement = carryEntitlementCents(profit, preferred, carry, catchUp)
+  // Rounding the payout tiers must not create excess carry in a hypothetical distribution.
+  const hypotheticalCarry = Math.min(allocatedCarry, Math.max(0, entitlement - actualCarry))
+  const hypotheticalLp = hypotheticalForLps - hypotheticalCarry
+
+  const totalLp = actualLp + hypotheticalLp
+  const totalCarry = actualCarry + hypotheticalCarry
+  const excess = Math.max(0, totalCarry - entitlement)
+  const shortfall = Math.max(0, contributed + preferred - totalLp)
+  const afterTax = actualCarry - taxes
+  const clawbackCents = Math.min(Math.max(excess, shortfall), afterTax)
+  const fromEscrow = Math.min(actualEscrow, clawbackCents)
+
+  return {
+    actual: {
+      contributed: actual.totals.contributed,
+      limitedPartners: actual.totals.limitedPartners,
+      carry: actual.totals.carry,
+      escrow: actual.escrow,
+    },
+    hypotheticalLiquidation: {
+      remainingAssetValue: dollars(remainingAssetCents),
+      liquidationLiabilities: dollars(liabilitiesCents),
+      netValue: dollars(netValueCents),
+      affiliated: dollars(hypotheticalAffiliated),
+      limitedPartners: dollars(hypotheticalLp),
+      carry: dollars(hypotheticalCarry),
+    },
+    totals: {
+      contributed: dollars(contributed),
+      limitedPartners: dollars(totalLp),
+      carry: dollars(totalCarry),
+      profit: dollars(profit),
+      preferredReturnAccrued: dollars(preferred),
+    },
+    clawback: {
+      carryEntitlement: dollars(entitlement),
+      excessCarry: dollars(excess),
+      limitedPartnerShortfall: dollars(shortfall),
+      afterTaxCarry: dollars(afterTax),
+      clawback: dollars(clawbackCents),
+      fromEscrow: dollars(fromEscrow),
+      fromGeneralPartner: dollars(clawbackCents - fromEscrow),
+      needsReview: true,
+      notes: [
+        'Interim clawback under ILPA § 14.7.2: hypothetical liquidation uses the GP-determined asset value on asOf, while the repayment cap and escrow funding use actual carry and escrow held on asOf.',
+      ],
+    },
+    asOf: actual.asOf,
+    needsReview: true,
+    notes: [
+      'The partnership agreement controls interim clawback dates, how remaining assets are valued, whether prior interim repayments reduce future carry and how taxes are counted.',
+      'Remaining asset values are kept separate from actual cash flows: hypothetical proceeds do not increase actual carry received or release actual carry escrow.',
+      'Prior interim clawback advances, tax distributions and limited partner givebacks (§ 16.3) are not modeled.',
     ],
   }
 }
